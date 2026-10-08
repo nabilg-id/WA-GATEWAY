@@ -907,14 +907,14 @@ $R->post('/api/v1/schedules/preview', function (array $p): void {
     $errors = Validate::rejectUnknown(
         $body,
         ['device_code', 'device_id', 'rows', 'csv', 'delay_min_sec', 'delay_max_sec',
-         'default_time', 'message']
+         'default_time', 'message', 'start_at']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
     }
 
     $device = sched_require_device($body);
-    $parsed = sched_parse($body);
+    $parsed = sched_spread($body, sched_parse($body));
     if ($parsed['error'] !== '') {
         ApiResponse::validation(['fields' => ['file' => $parsed['error']]]);
     }
@@ -925,14 +925,23 @@ $R->post('/api/v1/schedules/preview', function (array $p): void {
     ApiResponse::ok([
         // Sengaja TIDAK menulis apa pun: preview dipakai user untuk
         // memeriksa file sebelum menekan "Simpan".
-        'valid'      => count($checked['items']),
-        'rejected'   => $checked['rejected'],
-        'duplicates' => $parsed['duplicates'],
-        'overflow'   => $parsed['overflow'],
-        'total_rows' => $parsed['total_rows'],
-        'mapped'     => $parsed['mapped'],
-        'header'     => $parsed['header'],
-        'gap'        => ['min' => $gap['min'], 'max' => $gap['max']],
+        'valid'       => count($checked['items']),
+        'rejected'    => $checked['rejected'],
+        'duplicates'  => $parsed['duplicates'],
+        'overflow'    => $parsed['overflow'],
+        'total_rows'  => $parsed['total_rows'],
+        'mapped'      => $parsed['mapped'],
+        'header'      => $parsed['header'],
+        'gap'         => ['min' => $gap['min'], 'max' => $gap['max']],
+        'spread_from' => $parsed['spread_from'] ?? null,
+        'items'       => array_map(static function (array $i): array {
+            return [
+                'row'          => $i['row'] ?? null,
+                'phone'        => $i['data']['target_phone'] ?? null,
+                'text'         => $i['data']['text'] ?? null,
+                'scheduled_at' => $i['data']['scheduled_at'] ?? null,
+            ];
+        }, $checked['items']),
     ]);
 });
 
@@ -942,14 +951,14 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
     $errors = Validate::rejectUnknown(
         $body,
         ['device_code', 'device_id', 'rows', 'csv', 'delay_min_sec', 'delay_max_sec',
-         'default_time', 'message']
+         'default_time', 'message', 'start_at']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
     }
 
     $device = sched_require_device($body);
-    $parsed = sched_parse($body);
+    $parsed = sched_spread($body, sched_parse($body));
     if ($parsed['error'] !== '') {
         ApiResponse::validation(['fields' => ['file' => $parsed['error']]]);
     }
@@ -988,6 +997,7 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
         'overflow'    => $parsed['overflow'],
         'total_rows'  => $parsed['total_rows'],
         'gap'         => ['min' => $gap['min'], 'max' => $gap['max']],
+        'spread_from' => $parsed['spread_from'] ?? null,
         'message'     => count($ids) . ' pesan dijadwalkan. Jarak antar pesan '
                       . $gap['min'] . '-' . $gap['max'] . ' detik.',
     ], null, 201);
@@ -1319,11 +1329,65 @@ function sched_parse(array $body): array
         $defaults['message'] = $msg;
     }
 
+    // Tanggal mulai satu kali untuk seluruh file. Kalau ada, kolom
+    // tanggal/jam di file jadi OPSIONAL dan jawabannya dihitung dari
+    // titik ini memakai jarak antar pesan yang dipilih operator.
+    $startRaw = Validate::str($body, 'start_at', '');
+    if ($startRaw !== '') {
+        $base = Schedule::normalizeBaseTime($startRaw);
+        if ($base === null) {
+            ApiResponse::validation([
+                'fields' => ['start_at' => 'Tanggal mulai tidak valid. '
+                    . 'Contoh: 09/10/2026 14:30 atau "besok 09:00".'],
+            ]);
+        }
+        $defaults['start_at'] = $base;
+    }
+
     $parsed = $hasCsv
         ? Schedule::itemsFromCsv((string) $body['csv'], $defaults)
         : Schedule::itemsFromRows((array) $body['rows'], $defaults);
 
     return sched_cap($parsed);
+}
+
+/**
+ * Sebarkan jadwal dari satu tanggal mulai, kalau file tidak punya waktu sendiri.
+ *
+ * Dua sumber waktu, dan keduanya harus dipercaya dari sumbernya:
+ *   - file punya kolom tanggal/jam  -> waktu itu yang dipakai, apa adanya
+ *   - file tidak punya, ada start_at -> dihitung dari start_at + gap
+ *
+ * Kalau gap tidak dipakai di kasus kedua, `delay_min_sec`/`delay_max_sec`
+ * hanya jadi angka yang tampil di UI tapi tidak pernah berefek.
+ *
+ * @param array<string,mixed> $body
+ * @param array<string,mixed> $parsed
+ * @return array<string,mixed>
+ */
+function sched_spread(array $body, array $parsed): array
+{
+    if (!empty($parsed['has_dates'])) {
+        return $parsed;
+    }
+
+    $base = (string) ($parsed['items'][0]['data']['scheduled_at'] ?? '');
+    if ($base === '') {
+        // Tidak ada start_at dan tidak ada tanggal -> sudah ditolak di
+        // sched_parse(). Kalau sampai sini, jangan menebak.
+        return $parsed;
+    }
+
+    $gap = sched_gap($body);
+    $parsed['items'] = Schedule::applyGap(
+        $parsed['items'],
+        $base,
+        $gap['min'],
+        $gap['max']
+    );
+    $parsed['spread_from'] = $base;
+
+    return $parsed;
 }
 
 /**

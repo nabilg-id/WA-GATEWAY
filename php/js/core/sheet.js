@@ -221,6 +221,11 @@ const Sheet = {
    * Template CSV siap unduh, supaya user tahu format yang diharapkan
    * tanpa perlu menebak nama kolom.
    *
+   * Header sengaja punya kolom tanggal/jam (opsional) plus satu contoh
+   * TANPA kolom tanggal. Dua-duanya harus bisa diimpor ulang: kalau hanya
+   * yang bertanggal yang jalan, user yang mengikuti template lalu mengosongkan
+   * tanggal akan gagal tanpa tahu kenapa.
+   *
    * @returns {string}
    */
   template: function () {
@@ -228,6 +233,22 @@ const Sheet = {
       + '081234567890,Halo kak,09/10/2026,14:30\r\n'
       + '081234567891,"Promo,-special",besok 08:00,\r\n'
       + '081234567892,Terima kasih sudah belanja,lusa 19:30,\r\n';
+  },
+
+  /**
+   * Template paling sederhana: tanpa kolom tanggal sama sekali.
+   *
+   * Ini alur yang paling sering dipakai broadcast - pilih SATU tanggal di
+   * form, lalu semua baris dikirim berjarak otomatis. Kolom tanggal/jam di
+   * file cuma perlu kalau memang mau waktu berbeda per pengirim.
+   *
+   * @returns {string}
+   */
+  templateSimple: function () {
+    return 'nomor,pesan\r\n'
+      + '081234567890,Halo kak promo hari ini\r\n'
+      + '081234567891,"Promo,-special, 50%"\r\n'
+      + '081234567892,Terima kasih sudah belanja\r\n';
   },
 
   /**
@@ -252,10 +273,13 @@ const Sheet = {
     const header = all[0];
     const mapped = Sheet.mapHeader(header);
 
+    // Kolom tanggal TIDAK wajib di browser. Kalau operator sudah memilih
+    // satu tanggal mulai di form, waktu tiap baris dihitung server dari
+    // titik itu memakai jarak antar pesan. Menuntut kolom tanggal di
+    // semua baris hanya memaksa mengisi kolom yang isinya sama N kali.
     const missing = [];
     if (mapped.phone === null) missing.push('nomor');
     if (mapped.message === null) missing.push('pesan');
-    if (mapped.date === null) missing.push('tanggal/jam');
 
     if (missing.length) {
       return {

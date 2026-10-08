@@ -498,6 +498,155 @@ T::eq('rows kosong -> tidak ada item', 0, count($res['items']));
 T::ok('rows kosong -> ada error', ($res['error'] ?? '') !== '');
 
 // ===========================================================================
+// ===========================================================================
+T::group('SCHEDULE SATU TANGGAL -> N PESAN BERJARAK');
+
+// Alur broadcast yang sebenarnya dipakai: file cuma berisi nomor + pesan,
+// operator memilih SATU tanggal/jam, dan sistem yangArabicingen sebarkan
+// waktunya. Sebelumnya kolom tanggal WAJIB ada di tiap baris, jadi alur ini
+// mustahil - padahal itulah yang dipakai orang untuk broadcast.
+
+// --- 1. File tanpa kolom tanggal, tapi start_at diberikan -------------------
+
+$noDateCsv = "nomor,pesan\n"
+           . "081234567890,promo A\n"
+           . "081298765432,promo B\n"
+           . "081377766655,promo C\n";
+
+$res = Schedule::itemsFromCsv($noDateCsv, ['start_at' => '2026-10-09 10:00:00'], $now);
+T::eq('file tanpa kolom tanggal: tidak ada error', '', (string) ($res['error'] ?? 'x'));
+T::eq('file tanpa kolom tanggal: 3 baris valid', 3, count($res['items']));
+T::eq('file tanpa kolom tanggal: tidak ada yang ditolak', 0, count($res['rejected']));
+
+// Semua baris mulai dari start_at yang sama;PENYEBARAN nanti di applyGap().
+// Kalau langsung dipakai apa adanya, 3 pesan keluar pada detik yang sama.
+$st = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $res['items']);
+T::eq('semua baris mulai dari start_at', ['2026-10-09 10:00:00', '2026-10-09 10:00:00', '2026-10-09 10:00:00'], $st);
+
+// --- 2. applyGap() benar-benar LATIH membuat jarak -------------------------
+
+$spread = Schedule::applyGap($res['items'], '2026-10-09 10:00:00', 60, 60);
+$times  = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $spread);
+T::eq('gap 60s: tiga pesan tepat 60 detik apart', [
+    '2026-10-09 10:00:00',
+    '2026-10-09 10:01:00',
+    '2026-10-09 10:02:00',
+], $times);
+
+// Tidak ada dua pesan pada waktu yang sama - itu yang bikin kena ban.
+$dupes = count($times) !== count(array_unique($times));
+T::ok('tidak ada dua pesan pada waktu sama', !$dupes, json_encode($times));
+
+// Jarak pasti naik, tidak pernah sama/backwards.
+$prev = null; $ascending = true;
+foreach ($times as $t) {
+    if ($prev !== null && strtotime($t) <= strtotime($prev)) { $ascending = false; break; }
+    $prev = $t;
+}
+T::ok('jarak selalu menaik', $ascending, json_encode($times));
+
+// --- 3. Rentang gap dipakai, bukan hanya min -------------------------------
+
+$spread2 = Schedule::applyGap($res['items'], '2026-10-09 10:00:00', 30, 90);
+$t2 = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $spread2);
+$deltas = [];
+for ($i = 1; $i < count($t2); $i++) {
+    $deltas[] = strtotime($t2[$i]) - strtotime($t2[$i - 1]);
+}
+$inRange = true;
+foreach ($deltas as $d) { if ($d < 30 || $d > 90) { $inRange = false; } }
+T::ok('setiap jarak di dalam rentang 30-90 detik', $inRange, json_encode($deltas));
+
+// --- 4. File TANPA tanggal dan TANPA start_at harus ditolak ---------------
+
+$resBad = Schedule::itemsFromCsv($noDateCsv, [], $now);
+T::ok('tanpa tanggal dan tanpa start_at -> ditolak', ($resBad['error'] ?? '') !== '',
+    json_encode($resBad['error'] ?? ''));
+T::ok('pesan error menyebut cara memperbaiki',
+    stripos((string) ($resBad['error'] ?? ''), 'tanggal') !== false
+    || stripos((string) ($resBad['error'] ?? ''), 'mulai') !== false,
+    (string) ($resBad['error'] ?? ''));
+
+// --- 5. File DENGAN tanggal per baris: file yang dipercaya, TIDAK di-spread
+
+// Tanggal ditulis ISO supaya tidak ambigu: format file ini dd/mm/yyyy,
+// jadi "10/11/2026" berarti 10 November, bukan 11 Oktober.
+$d1 = '2026-10-11 08:00:00';
+$d2 = '2026-10-11 08:00:00';   // sengaja sama: user yang menentukannya
+$d3 = '2026-10-12 20:00:00';
+$withDates = "nomor,pesan,tanggal,jam\n"
+           . "081234567890,a,2026-10-11,08:00:00\n"
+           . "081298765432,b,2026-10-11,08:00:00\n"
+           . "081377766655,c,2026-10-12,20:00:00\n";
+
+$resKeep = Schedule::itemsFromCsv($withDates, ['start_at' => '2026-10-09 10:00:00'], $now);
+T::eq('file bertanggal: 3 baris valid', 3, count($resKeep['items']));
+T::ok('file bertanggal ditandai punya tanggal', ($resKeep['has_dates'] ?? false) === true);
+$kept = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $resKeep['items']);
+T::eq('file bertanggal: waktu dari file dipakai, bukan start_at', [
+    $d1, $d2, $d3,
+], $kept);
+
+// File tanpa kolom tanggal harus ditandai begitu, supaya api.php tahu
+// boleh memakai applyGap().
+T::ok('file tanpa tanggal ditandai tidak punya tanggal',
+    ($res['has_dates'] ?? true) === false);
+
+// Dan applyGap() TIDAK boleh dipakai kalau file sudah punya waktu sendiri.
+$spreadKeep = Schedule::applyGap($resKeep['items'], '2026-10-09 10:00:00', 60, 60, false);
+$keptAfter = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $spreadKeep);
+T::eq('applyGap respect=false tidak mengubah waktu', $kept, $keptAfter);
+
+// --- 6. Baris yang ditolak tidak membuat lompatan pada jadwal ---------------
+
+$mixed = "nomor,pesan\n"
+       . "081234567890,ok-1\n"
+       . "bukan-nomor,akan ditolak\n"
+       . "081298765432,ok-2\n"
+       . "081377766655,ok-3\n";
+$resMixed = Schedule::itemsFromCsv($mixed, ['start_at' => '2026-10-09 10:00:00'], $now);
+T::eq('baris cacat ditolak', 1, count($resMixed['rejected']));
+T::eq('baris sah tetap 3', 3, count($resMixed['items']));
+
+$sp = Schedule::applyGap($resMixed['items'], '2026-10-09 10:00:00', 60, 60);
+$tm = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $sp);
+T::eq('baris yang ditolak tidak menambah jeda', [
+    '2026-10-09 10:00:00',
+    '2026-10-09 10:01:00',
+    '2026-10-09 10:02:00',
+], $tm);
+
+// --- 7. Row/row tidak hilang dan urutan terjaga ---------------------------
+
+$rowsIn = [
+    ['nomor' => '081234567890', 'pesan' => 'satu'],
+    ['nomor' => '081298765432', 'pesan' => 'dua'],
+];
+$resRows = Schedule::itemsFromRows($rowsIn, ['start_at' => '2026-10-09 10:00:00'], $now);
+T::eq('itemsFromRows tanpa tanggal juga boleh', 2, count($resRows['items']));
+$spRows = Schedule::applyGap($resRows['items'], '2026-10-09 10:00:00', 60, 60);
+$tr = array_map(static function ($i) { return $i['data']['text']; }, $spRows);
+T::eq('urutan pesan terjaga', ['satu', 'dua'], $tr);
+
+// --- 8. Batch besar: 200 pesan x 60s harus monotonic -----------------------
+
+$bigCsv = "nomor,pesan\n";
+for ($i = 1; $i <= 200; $i++) {
+    $bigCsv .= '0812345678' . str_pad((string) ($i % 100), 2, '0', STR_PAD_LEFT) . ",pesan {$i}\n";
+}
+$resBig = Schedule::itemsFromCsv($bigCsv, ['start_at' => '2026-10-09 00:00:00'], $now);
+T::eq('200 baris terbaca', 200, count($resBig['items']));
+$spBig = Schedule::applyGap($resBig['items'], '2026-10-09 00:00:00', 60, 60);
+$tb = array_map(static function ($i) { return $i['data']['scheduled_at']; }, $spBig);
+$prevB = null; $mono = true;
+foreach ($tb as $t) {
+    if ($prevB !== null && strtotime($t) <= strtotime($prevB)) { $mono = false; break; }
+    $prevB = $t;
+}
+T::ok('200 pesan selalu menaik', $mono);
+T::eq('200 pesan x 60s = 199 menit', strtotime('2026-10-09 03:19:00'), strtotime((string) $prevB));
+
+// ===========================================================================
 T::group('Integrasi DB - tabel scheduled_messages');
 
 if (!TestDb::available()) {

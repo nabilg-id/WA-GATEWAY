@@ -463,15 +463,75 @@ Dijalankan langsung ke `http://localhost/wa-gateway/`, bukan ke test harness:
 
 ### Batasan yang perlu diketahui
 
-- **Kolom `tanggal` dan `jam` wajib ada di setiap file.** Tidak ada cara
-  memilih satu tanggal lalu insistentkan N pesan dengan jarak tertentu — itu
-  alur yang biasa dipakai broadcast, dan sekarang belum ada.
 - `.xlsx` asli tidak bisa dibaca tanpa library. Yang didukung **CSV** (*Save As*
   dari Excel) atau **TSV** (copy-paste). Tombol **Unduh Template** disediakan,
   dan test menjamin template itu harus bisa diimpor ulang.
 - Migrasi wajib dijalankan di hosting:
   `php/install/migration-2026-10-schedule.sql`. Instalasi baru otomatis dapat
   dari `schema.sql`.
+
+---
+
+## WA Schedule — satu tanggal, N pesan disebar otomatis
+
+Versi pertama memaksa kolom `tanggal` **dan** `jam` ada di setiap baris file.
+Artinya alur broadcast yang sebenarnya dipakai orang mustahil: pilih satu
+tanggal, unggah daftar, dan sistem yang sebarkan waktunya.
+
+Lebih buruk, `delay_min_sec`/`delay_max_sec` **tidak pernah dipakai menghitung
+waktu** — `createBulk()` menulis `scheduled_at` apa adanya dari file. Jadi
+"jarak antar pesan" yang tampil di Pengaturan hanya metadata. Ini kelas bug
+yang sama seperti `MESSAGE_DELAY_MIN`: angka tampil, tidak berefek. Difference-nya
+saja, di versi pertama test tetap hijau karena gap-nya memang tidak diuji.
+
+### Yang ditambahkan
+
+| Lapis | Perubahan |
+|---|---|
+| `lib/schedule.php` | `normalizeBaseTime()`, `applyGap()`, kolom tanggal jadi opsional, `has_dates` |
+| `api.php` | `start_at` diterima di `import`/`preview`, `sched_spread()` |
+| `js/core/sheet.js` | Parser tidak mewajibkan tanggal, `templateSimple()` |
+| `js/pages/jadwal.js` | Input **Tanggal Mulai**, kirim `start_at`, template dua versi |
+
+### Dua sumber waktu, keduanya dipercaya dari sumbernya
+
+| Isi file | Yang dipakai |
+|---|---|
+| Punya kolom `tanggal`/`jam`/`kapan` | Waktu itu apa adanya — **tidak** dihitung ulang |
+| Tidak punya, ada `Tanggal Mulai` | Dihitung dari titik itu memakai jarak |
+
+Kalau file bertanggal ikut di-"sebar", pilihan eksplisit user ditimpa.
+`applyGap(..., spread: false)` ada supaya jalur itu tidak terpakai; test
+menassert-nya.
+
+### Yang dijaga test
+
+- 3 pesan dari 1 tanggal → `14:38:00`, `14:39:00`, `14:40:00` (gap 60s).
+- Tidak ada dua pesan pada detik yang sama.
+- Rentang acak 30-90 dipakai: semua jarak di dalam rentang.
+- Baris cacat **tidak** memakai satu slot jeda pun.
+- 200 pesan × 60s tetap menaik.
+- Tanpa tanggal **dan** tanpa `Tanggal Mulai` → ditolak, dengan pesan yang
+  menyebut kedua jalan keluar.
+- File bertanggal tidak di-spread.
+- `start_at` tidak valid → 422.
+- Preview mengembalikan waktu yang sudah berjarak dan tidak menulis apa pun.
+
+Mutation test: `applyGap()` dimatikan → 4 assertion gagal, ketiganya
+menunjukkan `["14:30:48","14:30:48","14:30:48"]` — tiga pesan keluar pada
+detik yang sama persis, pola paling cepat bikin nomor kena ban.
+
+### Bug yang ditemukan test (lagi sabotage, bukan kode)
+
+`$batch` di `test_schedule_http.php` tertimpa variabel milik suite lain, lalu
+ikut dihapus di blok pembersihan. Akibatnya `cancel batch` di grup berikutnya
+menerima batch yang sudah tidak ada — **lulus karena salah alasan**. Nama
+variabel dipisah dan alasannya ditulis di komentar supaya tidak terulang.
+
+Dua kegagalan lain di smoke test manual juga salah di test-nya sendiri:
+statement SQL mengambil tiga kolom tapi `FETCH_COLUMN` dipakai, jadi yang
+dibandingkan `import_row`, bukan `scheduled_at` — assertion diam-diam salah
+walaupun hijau.
 
 ---
 
@@ -483,14 +543,14 @@ tidak pernah disimpan di repo — angka itu tidak ada dasarnya.
 
 Sekarang ada dua suite, keduanya persisten:
 
-**PHP** — `php tests/run.php`, 6 suite, 468 assertion:
+**PHP** — `php tests/run.php`, 6 suite, 509 assertion:
 
 | Suite | Assertion | Fokus |
 |---|---|---|
 | `test_unit.php` | 86 | Validasi, router, envelope respons, integrasi DB, zona waktu |
 | `test_http.php` | 41 | Guard auth, CSRF, zona QR, loop resurrect, konsistensi token bridge |
-| `test_schedule.php` | 212 | Parse header/CSV/TSV, normalisasi nomor, jadwal berjarak |
-| `test_schedule_http.php` | 97 | Import, dispatch atomik, idempotensi, device terhapus |
+| `test_schedule.php` | 235 | Parse header/CSV/TSV, normalisasi nomor, jadwal berjarak |
+| `test_schedule_http.php` | 115 | Import, satu tanggal -> N pesan, dispatch atomik, idempotensi |
 | `test_watchdog.php` | 11 | Heartbeat basi vs segar vs status jujur |
 | `test_safety.php` | 21 | Token cron, guard hapus riwayat, filter |
 
@@ -502,7 +562,7 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\test_register.php
 ```
 
-**Node** — `npm test`, 128 test, `node --test` bawaan (nol dependency baru):
+**Node** — `npm test`, 140 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
@@ -512,6 +572,7 @@ php tests\test_register.php
 | `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
 | `tests/unit/scheduleDispatcher.test.js` | Dispatcher tidak bisa kirim dua kali |
 | `tests/unit/sheet.test.js` | Parser CSV/TSV + normalisasi nomor |
+| `tests/unit/sheetStartAt.test.js` | Kolom tanggal opsional + template bisa diimpor ulang |
 | `tests/unit/jadwalPage.test.js` | Halaman jadwal |
 | `tests/unit/dependencies.test.js` | Hygiene dependency |
 
@@ -528,6 +589,7 @@ dan memastikan test gagal:
 | Jeda anti-ban | Gagal: 3 test, `delays.length` 0 |
 | `tick()` lewat `runBatch()` | Gagal: 2 test, `delays.length` 0 — jeda tidak jalan di produksi |
 | `fmtSec()` + `miniStat()` | Gagal: `NaN` + regresi `undefined` tampil sebagai teks |
+| `applyGap()` (sebar dari 1 tanggal) | Gagal: 4 test — 3 pesan pada detik yang sama |
 
 Awalnya test resurrect **lulus padahal bug-nya masih ada**, karena path-nya
 salah (`/gateway/status` tidak pernah ada; yang benar
@@ -560,9 +622,6 @@ memanggil `tick()` — bukan `runBatch()` — supaya tidak bisa lolos lagi.
 - `test_register.php` belum masuk `run.php`
 - `config.maxRetryAttempts` di Node (`src/config.js`) mati — keputusan retry
   diambil PHP dari `MAX_RETRY_ATTEMPTS`. Tidak berbahaya, tapi duplikat
-- WA Schedule masih mewajibkan kolom `tanggal` + `jam` di tiap baris; belum ada
-  alur "pilih satu tanggal, sebarkan N pesan berjarak"
-- `.xlsx` asli tidak bisa diimport (butuh library); hanya CSV/TSV
 - XAMPP menyajikan salinan terpisah, bukan symlink — kode harus disalin manual
   tiap perubahan. Tidak ada script sync di repo
 - Media sending (gambar/audio/dokumen/sticker) — butuh kolom baru di 2 tabel,

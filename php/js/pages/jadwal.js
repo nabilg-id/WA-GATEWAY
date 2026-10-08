@@ -64,6 +64,14 @@ const PageJadwal = {
       onchange: readPickedFile
     });
 
+    // Tanggal mulai SATU KALI untuk seluruh file. Kalau file punya kolom
+    // tanggal sendiri, kolom itu yang dipakai. Kalau tidak, semua baris
+    // dihitung dari titik ini memakai jarak antar pesan.
+    const startInput = el('input', {
+      type: 'text', id: 'schedStartAt', autocomplete: 'off',
+      placeholder: '09/10/2026 14:30'
+    });
+
     const node = el('div', {}, [
       /* ---- ringkasan ---- */
       el('div', { class: 'grid grid-5', style: 'margin-bottom:18px', id: 'jadwalStats' },
@@ -74,7 +82,7 @@ const PageJadwal = {
         el('div', { class: 'card-head' }, [
           el('div', {}, [
             el('h3', { text: 'Jadwalkan dari File' }),
-            el('div', { class: 'sub', text: 'Format CSV dari Excel. Kolom: nomor, pesan, tanggal, jam' })
+            el('div', { class: 'sub', text: 'Format CSV dari Excel. Wajib: nomor, pesan. Tanggal/jam opsional.' })
           ]),
           el('div', { class: 'spacer' }),
           el('button', {
@@ -103,6 +111,16 @@ const PageJadwal = {
           'semua pesan keluar beruntun - itu pola paling cepat membuat nomor kena ban.'),
 
         el('div', { class: 'form-row' }, [
+          el('label', { text: 'Tanggal Mulai' }),
+          startInput,
+          el('div', { class: 'help' },
+            'Isi kalau file tidak punya kolom tanggal/jam. Semua pesan dikirim ' +
+            'mulai dari waktu ini, lalu berikutnya dijaraki di atas. Boleh tulis ' +
+            '"besok 09:00". Kalau file sudah punya kolom tanggal, kolom itu ' +
+            'yang dipakai dan isian ini diabaikan.')
+        ]),
+
+        el('div', { class: 'form-row' }, [
           el('label', { text: 'File (CSV) atau Tempel Teks' }),
           fileInput,
           el('div', { class: 'help' },
@@ -113,7 +131,7 @@ const PageJadwal = {
           el('label', { text: 'Tempel Data (alternatif file)' }),
           el('textarea', {
             id: 'schedPaste', style: 'min-height:120px',
-            placeholder: 'nomor,pesan,tanggal,jam\n081234567890,Halo kak,09/10/2026,14:30'
+            placeholder: 'nomor,pesan\n081234567890,Halo kak, promo hari ini\n081298765432,Halo kak juga'
           })
         ]),
 
@@ -373,16 +391,30 @@ function buildImportPayload() {
     return { ok: false, payload: null, error: parsed.error };
   }
 
-  return {
-    ok: true,
-    error: '',
-    payload: {
-      device_code: device,
-      rows: parsed.rows,
-      delay_min_sec: val('schedGapMin') || '30',
-      delay_max_sec: val('schedGapMax') || '90'
-    }
+  const hasDateCol = parsed.mapped.date !== null
+    || parsed.mapped.time !== null
+    || parsed.mapped.when !== null;
+
+  // start_at hanya relevan kalau file tidak punya waktu sendiri. Kalau
+  // dikirim bareng file bertanggal, server mengabaikannya - tapi lebih baik
+  // tidak dikirim sama sekali supaya tidak membingungkan saat debugging.
+  const startAt = val('schedStartAt');
+  if (!hasDateCol && !startAt) {
+    return {
+      ok: false, payload: null,
+      error: 'Isi "Tanggal Mulai", atau tambahkan kolom tanggal/jam di file.'
+    };
+  }
+
+  const payload = {
+    device_code: device,
+    rows: parsed.rows,
+    delay_min_sec: val('schedGapMin') || '30',
+    delay_max_sec: val('schedGapMax') || '90'
   };
+  if (!hasDateCol) payload.start_at = startAt;
+
+  return { ok: true, error: '', payload: payload };
 }
 
 /** Periksa file tanpa menyimpan. */
@@ -516,14 +548,39 @@ function cancelOne(id) {
   });
 }
 
-/** Unduh template CSV supaya user tahu format yang diharapkan. */
+/**
+ * Unduh template CSV supaya user tahu format yang diharapkan.
+ *
+ * Dua versi karena ada dua alur yang sama-sama sah:
+ *   - dengan tanggal : waktu berbeda per pengirim
+ *   - tanpa tanggal  : satu tanggal untuk semua, dijaraki otomatis
+ *
+ * Pilih dulu lewat confirm supaya tidak perlu dua tombol yang berdempet.
+ */
 function downloadTemplate() {
-  const blob = new Blob(['﻿' + Sheet.template()], { type: 'text/csv;charset=utf-8' });
+  const withDate = confirm(
+    'Pilih format template:\n\n' +
+    'OK     = pakai kolom tanggal/jam (waktu berbeda tiap pengirim)\n' +
+    'Batal  = TANPA kolom tanggal (satu tanggal untuk semua, dijaraki otomatis)'
+  );
+
+  const csv = withDate ? Sheet.template() : Sheet.templateSimple();
+  const name = withDate
+    ? 'template-wa-schedule.csv'
+    : 'template-wa-schedule-tanpa-tanggal.csv';
+
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const a = el('a', { href: url, download: 'template-wa-schedule.csv' });
+  const a = el('a', { href: url, download: name });
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  Toast.show('Template diunduh. Buka di Excel, isi, lalu simpan ulang sebagai CSV.', 'ok', 5000);
+  Toast.show(
+    withDate
+      ? 'Template dengan tanggal diunduh. Isi kolom tanggal/jam, lalu simpan ulang sebagai CSV.'
+      : 'Template tanpa tanggal diunduh. Isi nomor + pesan, lalu isi "Tanggal Mulai" di form.',
+    'ok',
+    6000
+  );
 }

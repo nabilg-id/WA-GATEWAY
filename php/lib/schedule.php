@@ -194,6 +194,105 @@ final class Schedule
         return date('Y-m-d H:i:s', $prev + self::pickGapSec($min, $max));
     }
 
+    /**
+     * Waktu mulai dari form -> 'Y-m-d H:i:s', atau null kalau tidak dibaca.
+     *
+     * Form "tanggal mulai" sengaja menerima tulisan bebas supaya operator
+     * bisa mengetik "besok 09:00" seperti di parseWhen(). Bedanya: di sini
+     * tidak ada kolom jam terpisah, jadi teks harus memuat keduanya.
+     *
+     * @param mixed $raw
+     */
+    public static function normalizeBaseTime($raw): ?string
+    {
+        if ($raw === null || $raw === '' || is_array($raw) || is_object($raw)) {
+            return null;
+        }
+        $v = trim((string) $raw);
+        if ($v === '') {
+            return null;
+        }
+
+        $ts = strtotime($v);
+        if ($ts === false) {
+            return null;
+        }
+
+        return date('Y-m-d H:i:s', $ts);
+    }
+
+    /**
+     * Sebarkan waktu kirim dari satu titik mulai, seauan gap yang dipilih.
+     *
+     * Ini yang membuat alur "satu tanggal, N pesan" benar-benar berjarak.
+     * Tanpa fungsi ini, `delay_min_sec`/`delay_max_sec` hanya tersimpan di
+     * database tanpa pernah dipakai - nilai yang tampil di UI tapi tidak
+     * berefek, persis kelas bug yang sama seperti MESSAGE_DELAY_MIN dulu.
+     *
+     * Aturan:
+     *   - pesan pertama tepat pada $base
+     *   - pesan berikutnya = sebelumnya + gap acak dalam [min, max]
+     *   - gap tidak pernah 0, jadi dua pesan tidak pernah pada detik sama
+     *   - hanya baris yang valid ikut dihitung; baris yang ditolak tidak
+     *    消费 satu slot jeda pun
+     *
+     * @param array<int,array> $items hasil itemsFromCsv()/itemsFromRows()
+     * @param string            $base  'Y-m-d H:i:s'
+     * @param int               $min   gap minimum (detik)
+     * @param int               $max   gap maksimum (detik)
+     * @param bool              $spread false = jangan sentuh waktu yang sudah ada
+     * @return array<int,array> salinan baru; $items tidak diubah
+     */
+    public static function applyGap(
+        array $items,
+        string $base,
+        $min,
+        $max,
+        bool $spread = true
+    ): array {
+        if ($items === []) {
+            return [];
+        }
+
+        // spread=false: file sudah punya waktu sendiri per baris, itu yang
+        // diperbuat user. Menimpanya dengan hitungan kita berarti mengabaikan
+        // pilihan eksplisit dia.
+        if (!$spread) {
+            return array_map(static function (array $i) { return $i; }, $items);
+        }
+
+        $startTs = strtotime($base);
+        if ($startTs === false) {
+            $startTs = time();
+        }
+
+        $gap  = self::normalizeGap($min, $max);
+        $prev = $startTs;
+
+        $out = [];
+        foreach ($items as $item) {
+            $copy = $item;
+
+            if (($copy['ok'] ?? false) === false) {
+                // Baris cacat tidak dihitung, tapi juga tidak menghapus
+                // jadwalnya sendiri.
+                $out[] = $copy;
+                continue;
+            }
+
+            if (!isset($copy['data']) || !is_array($copy['data'])) {
+                $out[] = $copy;
+                continue;
+            }
+
+            $copy['data']['scheduled_at'] = date('Y-m-d H:i:s', $prev);
+            $prev = $prev + self::pickGapSec($gap['min'], $gap['max']);
+            $out[] = $copy;
+        }
+
+        return $out;
+    }
+
     // =====================================================================
     // Parsing isi file import
     // =====================================================================
@@ -647,13 +746,30 @@ final class Schedule
         // ---- waktu kirim -------------------------------------------------
         $dateRaw  = self::cell($row, $map['date'] ?? null);
         $timeRaw  = self::cell($row, $map['time'] ?? null);
+        $whenRaw  = self::cell($row, $map['when'] ?? null);
         $defaultT = (string) ($defaults['default_time'] ?? '09:00');
+        $startAt  = trim((string) ($defaults['start_at'] ?? ''));
 
         $scheduledAt = null;
-        if ($dateRaw === '' && $timeRaw === '') {
-            $errors[] = 'waktu kirim tidak terisi';
+        if ($dateRaw === '' && $timeRaw === '' && $whenRaw === '') {
+            // Tidak ada waktu di baris ini. Boleh kalau operator sudah
+            // memilih tanggal mulai satu kali untuk seluruh file - waktu
+            // tiap baris dihitung nanti oleh applyGap() dari titik itu.
+            if ($startAt !== '') {
+                $scheduledAt = self::normalizeBaseTime($startAt);
+                if ($scheduledAt === null) {
+                    $errors[] = 'tanggal mulai tidak valid';
+                }
+            } else {
+                $errors[] = 'waktu kirim tidak terisi';
+            }
         } else {
-            $scheduledAt = self::parseWhen($dateRaw, $timeRaw, $now, $defaultT);
+            $scheduledAt = self::parseWhen(
+                $dateRaw !== '' ? $dateRaw : $whenRaw,
+                $timeRaw,
+                $now,
+                $defaultT
+            );
             if ($scheduledAt === null) {
                 $errors[] = 'waktu kirim tidak valid';
             }
@@ -827,14 +943,20 @@ final class Schedule
      * Pesan errornya menyebut kolom yang kurang, bukan "import gagal" -
      * user harus tahu apa yang harus ditambah di Excel-nya.
      *
+     * Kolom tanggal TIDAK wajib kalau operator sudah memilih satu tanggal
+     * mulai di form (`start_at`). Itu alur broadcast yang sebenarnya dipakai:
+     * file cuma berisi nomor + pesan, dan sistem yang sebarkan waktunya.
+     * Menuntut kolom tanggal di semua baris hanya memaksa user mengisi
+     * kolom yang isinya sama N kali.
+     *
      * @param array<string,?int> $mapped
+     * @param bool               $requireDate false = boleh tanpa kolom tanggal
      */
-    private static function missingColumns(array $mapped): string
+    private static function missingColumns(array $mapped, bool $requireDate = true): string
     {
         $labels = [
             'phone'   => 'nomor',
             'message' => 'pesan',
-            'date'    => 'tanggal/jam',
         ];
 
         $missing = [];
@@ -844,8 +966,23 @@ final class Schedule
             }
         }
 
+        if ($requireDate && $mapped['date'] === null) {
+            $missing[] = 'tanggal/jam';
+        }
+
         if ($missing === []) {
             return '';
+        }
+
+        // Kalau yang kurang kolom tanggal, sebutkan KEDUA jalan keluar.
+        // Menolak import tanpa menjelaskan alternatif hanya memaksa user
+        // menebak, dan alur yang sebenarnya dipakai justru yang tanpa
+        // kolom tanggal.
+        if ($mapped['date'] === null) {
+            return 'Kolom wajib tidak ditemukan di file: ' . implode(', ', $missing)
+                 . '. Tambahkan kolom tanggal/jam, atau pilih "Tanggal Mulai" di form '
+                 . '(kalau begitu semua pesan dikirim dari satu waktu lalu dijaraki). '
+                 . 'Contoh header yang bisa dibaca: nomor,pesan,tanggal,jam';
         }
 
         return 'Kolom wajib tidak ditemukan di file: ' . implode(', ', $missing)
@@ -926,7 +1063,7 @@ final class Schedule
         // nomor di baris pertama, seluruh file tidak bisa dipakai dan
         // lebih baik diselesaikan sekarang daripada menolak 400 baris.
         $mapped = self::mapHeader($header);
-        $missing = self::missingColumns($mapped);
+        $missing = self::missingColumns($mapped, self::needsDateColumn($defaults));
         if ($missing !== '') {
             $out          = self::emptyResult();
             $out['header'] = $header;
@@ -979,6 +1116,12 @@ final class Schedule
         $out['mapped']   = $mapped;
         $out['total_rows'] = count($items);
 
+        // Apakah waktu kirim berasal dari file. Kalau iya, applyGap() TIDAK
+        // boleh menimpanya - user sudah menulis waktu itu sendiri.
+        $out['has_dates'] = ($mapped['date'] !== null)
+            || ($mapped['time'] !== null)
+            || ($mapped['when'] !== null);
+
         $clean = self::validateBatch($items);
 
         $out['items']      = $clean['items'];
@@ -1021,7 +1164,7 @@ final class Schedule
     private static function itemsFromCells(array $header, array $dataRows, array $defaults, ?string $now): array
     {
         $mapped  = self::mapHeader($header);
-        $missing = self::missingColumns($mapped);
+        $missing = self::missingColumns($mapped, self::needsDateColumn($defaults));
 
         if ($missing !== '') {
             $out          = self::emptyResult();
@@ -1046,5 +1189,18 @@ final class Schedule
         }
 
         return self::finish($header, $mapped, $items);
+    }
+
+    /**
+     * Apakah file ini harus punya kolom tanggal.
+     *
+     * Tidak perlu kalau operator sudah memilih tanggal mulai satu kali untuk
+     * seluruh batch - itu alur broadcast yang sebenarnya dipakai.
+     *
+     * @param array<string,mixed> $defaults
+     */
+    private static function needsDateColumn(array $defaults): bool
+    {
+        return trim((string) ($defaults['start_at'] ?? '')) === '';
     }
 }

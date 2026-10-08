@@ -379,6 +379,140 @@ T::ok('alasan blacklist disebutkan', stripos($rejErrors, 'blacklist') !== false,
 $pdo->prepare('DELETE FROM contacts WHERE jid = ?')->execute([$blackJid]);
 
 // ===========================================================================
+T::group('Jadwal - SATU tanggal mulai, N pesan disebar otomatis');
+
+// Alur broadcast yang sebenarnya dipakai orang: file cuma nomor + pesan,
+// operator memilih satu tanggal, sistem yang sebarkan waktunya.
+// Sebelumnya kolom tanggal WAJIB ada di tiap baris, jadi alur ini mustahil.
+
+$noDateCsv = "nomor,pesan\r\n"
+           . "081234567890,promo A\r\n"
+           . "081298765432,promo B\r\n"
+           . "081377766655,promo C\r\n";
+
+// Tanpa start_at -> ditolak, dengan pesan yang menyebutkan cara memperbaiki.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $noDateCsv,
+], $csrf);
+T::ok('file tanpa tanggal & tanpa start_at -> ditolak', $r['code'] >= 400,
+    'code=' . $r['code'] . ' body=' . substr($r['body'], 0, 200));
+$noDateErr = json_encode($r['json']['meta']['fields'] ?? []);
+T::ok('pesan error menyebut tanggal mulai', stripos($noDateErr, 'mulai') !== false
+    || stripos($noDateErr, 'tanggal') !== false, $noDateErr);
+
+// start_at dipakai -> 3 baris dibuat.
+$startAt = date('Y-m-d H:i:s', time() + 3600);
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code'   => $DEV,
+    'csv'           => $noDateCsv,
+    'start_at'      => $startAt,
+    'delay_min_sec' => 60,
+    'delay_max_sec' => 60,
+], $csrf);
+T::eq('import dengan start_at -> 201', 201, $r['code'],
+    'body=' . substr($r['body'], 0, 200));
+T::eq('start_at: 3 pesan dibuat', 3, (int) ($r['json']['data']['created'] ?? 0));
+
+// CATATAN: nama variabel di grup ini sengaja dibedakan dari suite di atas
+// ($batchStart, bukan $batch). Suite "ubah/batalkan/hapus" memakai $batch
+// milik import sebelumnya; kalau variabel itu tertimpa DAN ikut dihapus,
+// cancel batch-nya jadi 0 baris dan test berikutnya gagal karena salah
+// alasan - bukan karena endpoint-nya salah. Ini sudah pernah terjadi di
+// file ini.
+$batchStart = (string) ($r['json']['data']['batch_code'] ?? '');
+T::ok('batch_code dikembalikan', $batchStart !== '', $batchStart);
+
+// PENTING: jarak harus benar-benar ada di database. Kalau semua baris
+// punya scheduled_at yang sama, 3 pesan keluar bersamaan - pola yang
+// paling cepat bikin nomor kena ban.
+$rowsDb = $pdo->prepare(
+    'SELECT scheduled_at FROM scheduled_messages WHERE batch_code = ? ORDER BY id ASC'
+);
+$rowsDb->execute([$batchStart]);
+$at = $rowsDb->fetchAll(PDO::FETCH_COLUMN);
+
+T::eq('tiga baris tersimpan', 3, count($at), json_encode($at));
+
+$base  = strtotime($startAt);
+$times = array_map('strtotime', $at);
+T::eq('pesan pertama tepat di tanggal mulai', $base, $times[0] ?? 0);
+T::eq('pesan kedua +60 detik', $base + 60, $times[1] ?? 0);
+T::eq('pesan ketiga +120 detik', $base + 120, $times[2] ?? 0);
+T::ok('tidak ada dua pesan pada waktu sama',
+    count($times) === count(array_unique($times)), json_encode($at));
+
+// Rentang min != max: semua jarak harus di dalam rentang.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code'   => $DEV,
+    'csv'           => $noDateCsv,
+    'start_at'      => $startAt,
+    'delay_min_sec' => 20,
+    'delay_max_sec' => 45,
+], $csrf);
+$batchRanged = (string) ($r['json']['data']['batch_code'] ?? '');
+$rowsDb->execute([$batchRanged]);
+$t2 = array_map('strtotime', $rowsDb->fetchAll(PDO::FETCH_COLUMN));
+$inRange = true;
+for ($i = 1; $i < count($t2); $i++) {
+    $d = $t2[$i] - $t2[$i - 1];
+    if ($d < 20 || $d > 45) { $inRange = false; }
+}
+T::ok('jarak selalu di dalam rentang 20-45 detik', $inRange, json_encode($t2));
+
+// File YANG PUNYA kolom tanggal harus dihormati, bukan ditimpa start_at.
+$withDates = "nomor,pesan,tanggal,jam\r\n"
+           . "081234567890,a," . date('Y-m-d', time() + 7200) . ",08:00:00\r\n"
+           . "081298765432,b," . date('Y-m-d', time() + 7200) . ",08:00:00\r\n";
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code'   => $DEV,
+    'csv'           => $withDates,
+    'start_at'      => $startAt,
+    'delay_min_sec' => 60,
+    'delay_max_sec' => 60,
+], $csrf);
+$batchDated = (string) ($r['json']['data']['batch_code'] ?? '');
+$rowsDb->execute([$batchDated]);
+$t3 = $rowsDb->fetchAll(PDO::FETCH_COLUMN);
+T::eq('file bertanggal: 2 baris', 2, count($t3), json_encode($t3));
+$same = isset($t3[0], $t3[1]) && $t3[0] === $t3[1];
+T::ok('file bertanggal: waktu file dipakai, TIDAK di-spread',
+    $same && $t3[0] !== date('Y-m-d H:i:s', $base), json_encode($t3));
+
+// Preview juga harus bisa, dan TIDAK boleh menulis.
+$countBefore = schedCount($pdo, $DEV);
+$r = Http::req('POST', '/api.php/api/v1/schedules/preview', $jar, [
+    'device_code'   => $DEV,
+    'csv'           => $noDateCsv,
+    'start_at'      => $startAt,
+    'delay_min_sec' => 60,
+    'delay_max_sec' => 60,
+], $csrf);
+T::eq('preview dengan start_at -> 200', 200, $r['code'],
+    'body=' . substr($r['body'], 0, 200));
+T::eq('preview: 3 valid', 3, (int) ($r['json']['data']['valid'] ?? 0));
+T::ok('preview melaporkan waktu yang sudah berjarak',
+    !empty($r['json']['data']['items'][0]['scheduled_at'] ?? null),
+    json_encode(array_slice((array) ($r['json']['data']['items'] ?? []), 0, 1)));
+T::eq('preview tidak menulis', $countBefore, schedCount($pdo, $DEV));
+
+// start_at ngawur harus ditolak, bukan diam-diam dipakai.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $noDateCsv,
+    'start_at'    => 'bukan tanggal',
+], $csrf);
+T::ok('start_at tidak valid -> ditolak', $r['code'] >= 400,
+    'code=' . $r['code'] . ' body=' . substr($r['body'], 0, 160));
+
+// Bersihkan hanya batch milik grup ini.
+foreach ([$batchStart, $batchRanged, $batchDated] as $b) {
+    if ($b !== '') {
+        $pdo->prepare('DELETE FROM scheduled_messages WHERE batch_code = ?')->execute([$b]);
+    }
+}
+
+// ===========================================================================
 T::group('Jadwal - ubah, batalkan, hapus');
 
 // Statement DILETAKAN ULANG di sini. Statement sebelumnya
