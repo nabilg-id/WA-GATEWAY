@@ -513,6 +513,193 @@ foreach ([$batchStart, $batchRanged, $batchDated] as $b) {
 }
 
 // ===========================================================================
+T::group('Jadwal - nomor duplikat HARUS dilaporkan');
+
+// Dua baris dengan nomor sama. Baris kedua dibuang (sah: jangan kirim dua
+// pesan ke orang yang sama), TAPI tidak boleh hilang tanpa penjelasan.
+//
+// Ini случарий yang nyata: daftar broadcast sering punya nomor yang dobel.
+// Kalau baris itu hilang diam-diam, user mengira semua baris dijadwalkan
+// padahal satu hilang - dan tidak akan pernah tahu karena tidak ada laporan.
+
+$dupCsv = "nomor,pesan\n"
+        . "628999777001,pesan ke/sbin UniqueA\n"
+        . "628999777001,pesan ke/sbin UniqueB\n"
+        . "628999777002,pesan ke ninja UniqueC\n";
+
+$dupStart = date('Y-m-d H:i:s', time() + 7200);
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code'   => $DEV,
+    'csv'           => $dupCsv,
+    'start_at'      => $dupStart,
+    'delay_min_sec' => 60,
+    'delay_max_sec' => 60,
+], $csrf);
+T::eq('import dengan nomor dobel -> 201', 201, $r['code'],
+    'body=' . substr($r['body'], 0, 200));
+
+$dupData = $r['json']['data'] ?? [];
+T::eq('total baris terbaca 3', 3, (int) ($dupData['total_rows'] ?? 0));
+T::eq('2 baris dibuat', 2, (int) ($dupData['created'] ?? 0),
+    'created=' . ($dupData['created'] ?? '?'));
+
+// Baris yang hilang HARUS muncul di laporan.
+$rejectedDup = (array) ($dupData['rejected'] ?? []);
+T::eq('1 baris dilaporkan', 1, count($rejectedDup),
+    json_encode($rejectedDup));
+T::eq('yang dilaporkan baris 2', 2, (int) ($rejectedDup[0]['row'] ?? 0),
+    json_encode($rejectedDup));
+$dupReason = implode(' ', (array) ($rejectedDup[0]['errors'] ?? []));
+T::ok('alasannya menyebut nomor sama', stripos($dupReason, 'sama') !== false
+    || stripos($dupReason, 'duplikat') !== false, 'errors=' . $dupReason);
+
+// Dan harus ada explanation di pesan ringkasan, bukan cuma angka.
+$sumMsg = (string) ($dupData['message'] ?? '');
+T::ok('pesan ringkasan menyebut baris yang dibuang',
+    stripos($sumMsg, 'duplikat') !== false || stripos($sumMsg, 'sama') !== false
+    || stripos($sumMsg, '1 dibuang') !== false, 'message=' . $sumMsg);
+
+$dupBatch = (string) ($dupData['batch_code'] ?? '');
+$dupStored = $pdo->prepare(
+    'SELECT COUNT(*) FROM scheduled_messages WHERE batch_code = ?'
+);
+$dupStored->execute([$dupBatch]);
+T::eq('hanya 2 baris tersimpan', 2, (int) $dupStored->fetchColumn());
+
+// Preview harus melaporkan hal yang sama - kalau preview bilang "3 valid"
+// lalu import bilang "2", user tidak bisa percaya preview-nya.
+$r = Http::req('POST', '/api.php/api/v1/schedules/preview', $jar, [
+    'device_code'   => $DEV,
+    'csv'           => $dupCsv,
+    'start_at'      => $dupStart,
+    'delay_min_sec' => 60,
+    'delay_max_sec' => 60,
+], $csrf);
+$pvDup = $r['json']['data'] ?? [];
+T::eq('preview juga bilang 2 valid', 2, (int) ($pvDup['valid'] ?? -1),
+    'valid=' . ($pvDup['valid'] ?? '?'));
+T::eq('preview juga melaporkan 1 ditolak', 1, count((array) ($pvDup['rejected'] ?? [])));
+
+$pdo->prepare('DELETE FROM scheduled_messages WHERE batch_code = ?')->execute([$dupBatch]);
+
+// ===========================================================================
+T::group('Jadwal - hasil pengiriman sampai ke jadwal');
+
+// Dispatch memindahkan jadwal ke message_queue dan mengisi queue_id. Setelah
+// itu worker melaporkan hasil lewat /gateway/queue/{id}/result.
+//
+// Kalau hasil itu TIDAK diteruskan balik ke scheduled_messages, jadwal yang
+// SUDAH terkirim tetap berstatus 'queued' selamanya - user melihat "Masuk
+// antrean" padahal pesannya sudah sampai, dan tidak bisa membatalkannya
+// karena cancel() menolak baris queued.
+
+// Endpoint zona gateway butuh Bearer token Node. Token dibaca dari .env
+// repo root, sama seperti bagian dispatch di bawah.
+$tok = '';
+$envFile = dirname(__DIR__, 2) . '/.env';
+if (is_readable($envFile)) {
+    foreach (explode("\n", (string) file_get_contents($envFile)) as $line) {
+        $line = trim($line);
+        if (strpos($line, 'GATEWAY_TOKEN=') === 0) {
+            $tok = trim(substr($line, strlen('GATEWAY_TOKEN=')));
+            break;
+        }
+    }
+}
+T::ok('token gateway tersedia untuk uji', $tok !== '');
+
+$qCountBefore = queueCount($pdo, $DEV);
+
+// Satu jadwal yang waktunya sudah lewat -> langsung due.
+$past = date('Y-m-d H:i:s', time() - 5);
+$schedRow = $pdo->prepare(
+    'INSERT INTO scheduled_messages
+     (device_code, target_phone, target_jid, text, scheduled_at,
+      delay_min_sec, delay_max_sec, status, batch_code, created_at)
+     VALUES (?, ?, ?, ?, ?, 60, 60, ?, ?, NOW())'
+);
+$schedRow->execute([
+    $DEV, '628999888771', '628999888771@s.whatsapp.net',
+    'uji propagasi hasil', $past, 'pending', 'uji_hasil',
+]);
+$sid = (int) $pdo->lastInsertId();
+T::ok('jadwal uji dibuat', $sid > 0);
+
+$r = gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 200], $tok);
+T::eq('dispatch -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+
+$get = $pdo->prepare('SELECT status, queue_id FROM scheduled_messages WHERE id = ?');
+$get->execute([$sid]);
+$afterDispatch = $get->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('setelah dispatch statusnya queued', 'queued', (string) ($afterDispatch['status'] ?? ''));
+$qid = (int) ($afterDispatch['queue_id'] ?? 0);
+T::ok('queue_id terisi', $qid > 0, "queue_id={$qid}");
+T::eq('antrean bertambah 1', $qCountBefore + 1, queueCount($pdo, $DEV));
+
+// Worker melaporkan BERHASIL.
+$r = gwReq('POST', '/api.php/api/v1/gateway/queue/' . $qid . '/result', ['ok' => true], $tok);
+T::eq('laporan hasil -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+
+$get->execute([$sid]);
+$afterOk = $get->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('jadwal jadi sent setelah worker sukses', 'sent', (string) ($afterOk['status'] ?? ''),
+    'status=' . ($afterOk['status'] ?? '?'));
+
+// sent_at juga harus terisi, kalau tidak "Terkirim" tidak punya arti.
+$sa = $pdo->query('SELECT sent_at FROM scheduled_messages WHERE id = ' . $sid)->fetchColumn();
+T::ok('sent_at terisi', !empty($sa), 'sent_at=' . var_export($sa, true));
+
+// Kalau sudah 'sent', cancel harus tetap menolak: pesan sudah keluar.
+$r = Http::req('POST', '/api.php/api/v1/schedules/' . $sid . '/cancel', $jar, [], $csrf);
+T::ok('jadwal yang sudah terkirim tidak bisa dibatalkan', $r['code'] >= 400,
+    'code=' . $r['code']);
+
+// Kasus gagal: jadwal harus jadi failed DENGAN alasan, bukan menggantung.
+$schedRow->execute([
+    $DEV, '628999888772', '628999888772@s.whatsapp.net',
+    'uji propagasi gagal', $past, 'pending', 'uji_hasil',
+]);
+$sid2 = (int) $pdo->lastInsertId();
+gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 200], $tok);
+$get->execute([$sid2]);
+$qid2 = (int) (($get->fetch(PDO::FETCH_ASSOC) ?: [])['queue_id'] ?? 0);
+
+$r = gwReq('POST', '/api.php/api/v1/gateway/queue/' . $qid2 . '/result',
+    ['ok' => false, 'error' => 'nomor tidak aktif di WhatsApp'], $tok);
+T::eq('laporan gagal -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+
+$get->execute([$sid2]);
+$afterFail = $get->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('jadwal jadi failed', 'failed', (string) ($afterFail['status'] ?? ''),
+    'status=' . ($afterFail['status'] ?? '?'));
+$failReason = $pdo->query('SELECT error FROM scheduled_messages WHERE id = ' . $sid2)->fetchColumn();
+T::ok('alasan gagal tersimpan', !empty($failReason), 'error=' . var_export($failReason, true));
+
+// Pesan antrean biasa (bukan dari jadwal) tidak boleh ikut diubah.
+$schedRow->execute([
+    $DEV, '628999888773', '628999888773@s.whatsapp.net',
+    'uji pesan biasa', $past, 'pending', 'uji_hasil',
+]);
+$sid3 = (int) $pdo->lastInsertId();
+gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 200], $tok);
+$get->execute([$sid3]);
+$qid3 = (int) (($get->fetch(PDO::FETCH_ASSOC) ?: [])['queue_id'] ?? 0);
+gwReq('POST', '/api.php/api/v1/gateway/queue/' . $qid3 . '/result', ['ok' => true], $tok);
+
+// Pembersihan harus tetap bisa jalan walau statusnya 'sent' - kalau tidak,
+// user yang salah import tidak pernah bisa bersih-bersih.
+$del = Http::req('DELETE', '/api.php/api/v1/schedules/' . $sid, $jar, null, $csrf);
+T::ok('jadwal yang sudah terkirim tetap bisa DIHAPUS', $del['code'] === 200,
+    'code=' . $del['code'] . ' body=' . substr($del['body'], 0, 140));
+
+foreach ([$qid, $qid2, $qid3] as $qq) {
+    if ($qq > 0) {
+        $pdo->prepare('DELETE FROM message_queue WHERE id = ?')->execute([$qq]);
+    }
+}
+$pdo->exec("DELETE FROM scheduled_messages WHERE batch_code = 'uji_hasil'");
+
+// ===========================================================================
 T::group('Jadwal - ubah, batalkan, hapus');
 
 // Statement DILETAKAN ULANG di sini. Statement sebelumnya

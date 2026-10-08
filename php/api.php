@@ -989,6 +989,29 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
         'gap'         => $gap,
     ]);
 
+    $out = count($ids) . ' pesan dijadwalkan. Jarak antar pesan '
+         . $gap['min'] . '-' . $gap['max'] . ' detik.';
+
+    // Jumlah baris yang TIDAK jadi jadwal wajib disebut. "3 pesan
+    // dijadwalkan" dari file 5 baris tanpa penjelasan membuat user
+    // mengira 3 itu benar dan 2 hilang entah ke mana.
+    $lost = count($checked['rejected']) + (int) ($parsed['duplicates'] ?? 0)
+          + (int) ($parsed['overflow'] ?? 0);
+    if ($lost > 0) {
+        $reasons = [];
+        foreach ($checked['rejected'] as $bad) {
+            foreach ((array) ($bad['errors'] ?? []) as $why) {
+                $reasons[] = $why;
+            }
+        }
+        $out .= ' ' . $lost . ' baris tidak dijadwalkan';
+        if ($reasons !== []) {
+            $uniq = array_values(array_unique($reasons));
+            $out .= ': ' . implode('; ', array_slice($uniq, 0, 3));
+        }
+        $out .= '. Lihat daftar baris yang ditandai.';
+    }
+
     ApiResponse::ok([
         'created'     => count($ids),
         'batch_code'  => $code,
@@ -998,8 +1021,8 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
         'total_rows'  => $parsed['total_rows'],
         'gap'         => ['min' => $gap['min'], 'max' => $gap['max']],
         'spread_from' => $parsed['spread_from'] ?? null,
-        'message'     => count($ids) . ' pesan dijadwalkan. Jarak antar pesan '
-                      . $gap['min'] . '-' . $gap['max'] . ' detik.',
+        'skipped'     => $lost,
+        'message'     => $out,
     ], null, 201);
 });
 
@@ -1435,7 +1458,20 @@ function sched_drop_blacklisted(array $items, array $rejected = []): array
     foreach ($items as $item) {
         $jid = (string) ($item['data']['target_jid'] ?? '');
 
+        // Nomor yang sudah dipakai baris sebelumnya dibuang - sah, jangan
+        // kirim dua pesan ke orang yang sama dalam satu import.
+        //
+        // TAPI jangan dibuang diam-diam. Daftar broadcast nyata sering punya
+        // nomor dobel; kalau baris hilang tanpa laporan, user mengira semua
+        // baris dijadwalkan padahal satu tidak, dan tidak akan pernah
+        // mengetahuinya. Dilaporkan sebagai rejected supaya nomornya bisa
+        // diperbaiki di Excel.
         if (isset($seen[$jid])) {
+            $out['rejected'][] = [
+                'row'    => (int) ($item['row'] ?? 0),
+                'errors' => ['nomor sama sudah dipakai di baris sebelumnya - '
+                             . 'hanya satu pesan per nomor per import'],
+            ];
             continue;
         }
         $seen[$jid] = true;
@@ -1534,6 +1570,21 @@ $R->post('/api/v1/gateway/queue/{id}/result', function (array $p): void {
     }
 
     Repo::queue()->markResult($queueId, $ok, $error);
+
+    // Teruskan hasil itu balik ke jadwal asal, kalau pesan ini datang dari
+    // WA Schedule.
+    //
+    // Tanpa baris ini, jadwal yang SUDAH terkirim tetap berstatus 'queued'
+    // selamanya: dashboard menampilkan "Masuk antrean" padahal pesannya sudah
+    // sampai, cancel() menolak baris queued sehingga user tidak bisa
+    // membersihkannya, dan statistik jadwal selalu salah.
+    $sched = Db::fetchOne(
+        'SELECT id, status FROM scheduled_messages WHERE queue_id = ? LIMIT 1',
+        [$queueId]
+    );
+    if ($sched !== null && $sched['status'] === 'queued') {
+        Repo::schedules()->markResult((int) $sched['id'], $ok, $error);
+    }
 
     $fresh = Db::fetchOne('SELECT status, attempts, error FROM message_queue WHERE id = ? LIMIT 1', [$queueId]);
 

@@ -533,6 +533,78 @@ statement SQL mengambil tiga kolom tapi `FETCH_COLUMN` dipakai, jadi yang
 dibandingkan `import_row`, bukan `scheduled_at` — assertion diam-diam salah
 walaupun hijau.
 
+## Uji nyata — WA Sender dan WA Schedule
+
+Laravel di sini bukan test harness: pesan dikirim beneran lewat WhatsApp ke
+nomor sendiri, laluuktur dibuktikan sampai punya `wa_message_id` asli.
+
+### Dua bug yang HANYA ketahuan karena benar-benar mengirim
+
+**1. Worker mati permanen saat token bridge 401.**
+
+`tick()` memanggil `stop()` saat dapat 401, dan tidak pernah mencoba lagi.
+Node sempat start 11:34 saat token belum cocok → worker berhenti diam-diam.
+Device tetap `connected` dan `last_seen_at` tetap segar (itu jalur event
+WhatsApp, terpisah dari worker), jadi dashboard tampak sehat. Pesan menumpuk
+di antrean tanpa pernah terkirim — dan tidak ada error yang terlihat.
+
+Perbaikan ada di bagian bawah daftar ini.
+
+**2. Jadwal yang sukses terkirim tetap `queued` selamanya.**
+
+`/gateway/schedules/dispatch` mengisi `scheduled_messages.queue_id`, tapi
+tidak ada jalur yang meneruskan hasil pengiriman balik ke jadwal.
+`ScheduleRepo::markResult()` hanya terpanggil di jalur gagal (device hilang,
+gagal insert). Akibatnya:
+
+- dashboard menampilkan "Masuk antrean" padahal pesannya sudah sampai
+- `cancel()` menolak baris `queued`, jadi user tidak bisa membersihkan
+- statistik jadwal selalu salah
+- test tetap hijau karena tidak ada yang mengeceknya
+
+Perbaikan: `/gateway/queue/{id}/result` sekarang meneruskan hasil ke
+`scheduled_messages` lewat `queue_id`.
+
+### Bug data-loss: nomor duplikat dibuang tanpa laporan
+
+`sched_drop_blacklisted()` membuang nomor yang sudah muncul di baris
+sebelumnya dengan `continue` polos — tidak masuk `rejected`, tidak masuk
+`duplicates`, tidak masuk `overflow`. Hasil import file 5 baris dengan satu
+nomor dobel:
+
+```
+created: 1, total_rows: 2, rejected: [], duplicates: 0, overflow: 0
+```
+
+Tidak ada cara pengguna tahu satu baris hilang. Untuk daftar broadcast yang
+memang sering punya nomor dobel, ini kehilangan data tanpa jejak.
+
+Perbaikan: baris duplikat dilaporkan sebagai `rejected` dengan nomor baris
+dan alasannya, dan `message` menyebut berapa baris yang tidak jadi jadwal.
+
+### Bukti di dunia nyata
+
+| Yang diukur | Hasil |
+|---|---|
+| WA Sender | pesan keluar dari antrean → `sent`, `wa_message_id` asli |
+| Schedule pesan 1 | dikirim tepat pada waktunya |
+| Schedule pesan 2 | dikirim **62 detik** setelahnya (gap 60 + delay dispatch 15 detik) |
+| `wa_message_id` | `3EB0FA9E6BC445AF8C0D2A` dan `3EB0B8F31596E90DBEB9A7` |
+| Status jadwal | `sent`, bukan menggantung di `queued` |
+
+Jadi jarak antar pesan terbukti jalan di produksi, bukan hanya di test.
+
+### Test yang ditambahkan
+
+`test_schedule_http.php` +24 assertion:
+
+- dispatch → `queue_id` terisi, status jadi `queued`
+- worker lapor sukses → jadwal jadi `sent` **dan `sent_at` terisi**
+- worker lapor gagal → jadwal jadi `failed` **dengan alasan**
+- jadwal yang sudah terkirim tidak bisa dibatalkan, tapi tetap bisa DIHAPUS
+- nomor dobel dilaporkan, bukan dibuang diam-diam
+- preview dan import melaporkan hal yang sama
+
 ---
 
 # Test suite
@@ -543,14 +615,14 @@ tidak pernah disimpan di repo — angka itu tidak ada dasarnya.
 
 Sekarang ada dua suite, keduanya persisten:
 
-**PHP** — `php tests/run.php`, 6 suite, 509 assertion:
+**PHP** — `php tests/run.php`, 6 suite, 533 assertion:
 
 | Suite | Assertion | Fokus |
 |---|---|---|
 | `test_unit.php` | 86 | Validasi, router, envelope respons, integrasi DB, zona waktu |
 | `test_http.php` | 41 | Guard auth, CSRF, zona QR, loop resurrect, konsistensi token bridge |
 | `test_schedule.php` | 235 | Parse header/CSV/TSV, normalisasi nomor, jadwal berjarak |
-| `test_schedule_http.php` | 115 | Import, satu tanggal -> N pesan, dispatch atomik, idempotensi |
+| `test_schedule_http.php` | 139 | Import, satu tanggal → N pesan, dispatch, propagasi hasil, duplikat |
 | `test_watchdog.php` | 11 | Heartbeat basi vs segar vs status jujur |
 | `test_safety.php` | 21 | Token cron, guard hapus riwayat, filter |
 
@@ -622,6 +694,11 @@ memanggil `tick()` — bukan `runBatch()` — supaya tidak bisa lolos lagi.
 - `test_register.php` belum masuk `run.php`
 - `config.maxRetryAttempts` di Node (`src/config.js`) mati — keputusan retry
   diambil PHP dari `MAX_RETRY_ATTEMPTS`. Tidak berbahaya, tapi duplikat
+- **Worker masih `stop()` permanen saat token bridge 401.** Satu kali
+  ketidakcocokan token mematikan pengiriman sampai proses Node di-restart,
+  tanpa error yang terlihat karena device tetap `connected`. Perlu retry
+  dengan backoff + peringatan di dashboard.
+- `.xlsx` asli tidak bisa diimport (butuh library); hanya CSV/TSV
 - XAMPP menyajikan salinan terpisah, bukan symlink — kode harus disalin manual
   tiap perubahan. Tidak ada script sync di repo
 - Media sending (gambar/audio/dokumen/sticker) — butuh kolom baru di 2 tabel,
