@@ -5,28 +5,41 @@
    =========================================================================== */
 
 :root {
-  --bg:          #0b0914;
-  --bg-2:        #0f0d1a;
-  --surface:     rgba(30, 26, 45, 0.62);
-  --surface-2:   rgba(20, 17, 32, 0.85);
-  --surface-3:   rgba(0, 0, 0, 0.28);
-  --accent:      #25D366;
-  --accent-2:    #20b858;
-  --accent-dim:  rgba(37, 211, 102, 0.14);
-  --accent-glow: rgba(37, 211, 102, 0.30);
+  /* Tema terang. Palet diambil dari acuan "beritahoo": latar halaman
+     abu-abu muda, kartu putih, aksen biru langit.
+     Semua komponen di file ini dibangun dari variabel di bawah, jadi
+     mengganti tema cukup di sini - bukan menimpa tiap kelas satu-satu. */
+  --bg:          #f1f5f9;
+  --bg-2:        #e8eef5;
+  --surface:     #ffffff;
+  --surface-2:   #ffffff;
+  --surface-3:   #f8fafc;
+  --accent:      #0ea5e9;
+  --accent-2:    #0284c7;
+  --accent-dim:  rgba(14, 165, 233, 0.12);
+  --accent-glow: rgba(14, 165, 233, 0.28);
 
-  --purple:      #6c5ce7;
-  --danger:      #ff4757;
-  --danger-dim:  rgba(255, 71, 87, 0.14);
-  --warn:        #ffa502;
-  --warn-dim:    rgba(255, 165, 2, 0.14);
-  --info:        #a29bfe;
+  /* Sidebar biru langit, terpisah dari --surface supaya sidebar bisa
+     berwarna tanpa ikut berubah kalau tema kartu diubah. */
+  --sidebar-bg:      #0ea5e9;
+  --sidebar-bg-2:    #0284c7;
+  --sidebar-text:    #ffffff;
+  --sidebar-text-2:  rgba(255, 255, 255, 0.82);
+  --sidebar-active:  rgba(255, 255, 255, 0.18);
+  --sidebar-border:  rgba(255, 255, 255, 0.16);
 
-  --text:        #ffffff;
-  --text-2:      #a099b0;
-  --text-3:      #6b6480;
-  --border:      rgba(255, 255, 255, 0.08);
-  --border-2:    rgba(255, 255, 255, 0.14);
+  --purple:      #6366f1;
+  --danger:      #ef4444;
+  --danger-dim:  rgba(239, 68, 68, 0.12);
+  --warn:        #f59e0b;
+  --warn-dim:    rgba(245, 158, 11, 0.14);
+  --info:        #6366f1;
+
+  --text:        #0f172a;
+  --text-2:      #475569;
+  --text-3:      #94a3b8;
+  --border:      #e2e8f0;
+  --border-2:    #cbd5e1;
 
   --r-sm:  8px;
   --r:     12px;
@@ -36,8 +49,8 @@
   --sidebar-w: 244px;
   --header-h:  64px;
 
-  --shadow:    0 8px 32px rgba(0, 0, 0, 0.30);
-  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.42);
+  --shadow:    0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.08);
 
   --mono: Consolas, "SF Mono", Menlo, monospace;
 }
@@ -195,10 +208,8 @@ a:hover { text-decoration: underline; }
 .sidebar {
   width: var(--sidebar-w);
   flex: 0 0 var(--sidebar-w);
-  background: var(--surface-2);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-right: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--sidebar-bg) 0%, var(--sidebar-bg-2) 100%);
+  border-right: 1px solid var(--sidebar-border);
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -213,7 +224,7 @@ a:hover { text-decoration: underline; }
   align-items: center;
   gap: 10px;
   padding: 0 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sidebar-border);
   flex: 0 0 var(--header-h);
 }
 
@@ -221,9 +232,10 @@ a:hover { text-decoration: underline; }
   font-size: 1.18rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  color: var(--sidebar-text);
 }
 
-.sidebar-head .logo span { color: var(--accent); }
+.sidebar-head .logo span { color: var(--sidebar-text); opacity: 0.7; }
 
 .sidebar-nav {
   flex: 1;
@@ -231,12 +243,15 @@ a:hover { text-decoration: underline; }
   padding: 14px 12px;
 }
 
+/* .nav-group-title sengaja TIDAK dipakai lagi. Sidebar mengikuti acuan:
+   menu datar tanpa judul kelompok. Aturan yang tersisa tetap ada supaya
+   kalau suatu saat dipakai lagi tidak langsung kehilangan gaya. */
 .nav-group-title {
   font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: var(--text-3);
+  color: var(--sidebar-text-2);
   padding: 16px 10px 7px;
 }
 
@@ -248,34 +263,34 @@ a:hover { text-decoration: underline; }
   gap: 11px;
   padding: 9px 11px;
   border-radius: var(--r-sm);
-  color: var(--text-2);
+  color: var(--sidebar-text-2);
   font-size: 0.89rem;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
-  border-left: 2px solid transparent;
+  border-left: 3px solid transparent;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.045);
-  color: var(--text);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--sidebar-text);
   text-decoration: none;
 }
 
 .nav-item.active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-left-color: var(--accent);
+  background: var(--sidebar-active);
+  color: var(--sidebar-text);
+  border-left-color: #ffffff;
   font-weight: 600;
 }
 
-.nav-item svg { flex: 0 0 16px; opacity: 0.85; }
+.nav-item svg { flex: 0 0 16px; opacity: 0.9; }
 .nav-item.active svg { opacity: 1; }
 
 .nav-badge {
   margin-left: auto;
-  background: var(--accent-dim);
-  color: var(--accent);
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
   font-size: 0.7rem;
   font-weight: 700;
   padding: 1px 7px;
@@ -284,7 +299,7 @@ a:hover { text-decoration: underline; }
 
 .sidebar-foot {
   padding: 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--sidebar-border);
   flex: 0 0 auto;
 }
 
@@ -294,7 +309,7 @@ a:hover { text-decoration: underline; }
   gap: 10px;
   padding: 9px 10px;
   border-radius: var(--r-sm);
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.12);
   margin-bottom: 8px;
 }
 
@@ -422,11 +437,108 @@ a:hover { text-decoration: underline; }
    STAT
    =========================================================================== */
 
+/* Judul blok ("Ringkasan"), seperti acuan. */
+.section-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 14px;
+  letter-spacing: -0.01em;
+}
+
 .stat {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   padding: 16px 18px;
+}
+
+/* Ikon dalam lingkaran biru muda - ciri kartu ringkasan di acuan. */
+.stat-icon {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stat-body { min-width: 0; }
+
+.stat-body .stat-label {
+  margin-bottom: 2px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.stat-body .stat-value { font-size: 1.5rem; }
+
+/* Riwayat Pesan Terbaru: daftar baris yang bisa di-scroll, bukan tabel. */
+.recent-list {
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recent-row:last-child { border-bottom: none; }
+
+.recent-avatar {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+}
+
+.recent-main { min-width: 0; flex: 1; }
+
+.recent-jid {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-text {
+  font-size: 0.82rem;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-time {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  font-family: var(--mono);
 }
 
 .stat .stat-label {
@@ -466,7 +578,7 @@ a:hover { text-decoration: underline; }
   padding: 9px 15px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border-2);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(15, 23, 42, 0.05);
   color: var(--text);
   font-family: inherit;
   font-size: 0.86rem;
@@ -476,7 +588,7 @@ a:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 
-.btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.10); text-decoration: none; }
+.btn:hover:not(:disabled) { background: rgba(15, 23, 42, 0.10); text-decoration: none; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -495,7 +607,7 @@ a:hover { text-decoration: underline; }
 .btn-danger:hover:not(:disabled) { background: rgba(255, 71, 87, 0.24); }
 
 .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
-.btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+.btn-ghost:hover:not(:disabled) { background: rgba(15, 23, 42, 0.06); color: var(--text); }
 
 .btn-sm { padding: 6px 10px; font-size: 0.79rem; }
 .btn-icon { padding: 7px; width: 32px; height: 32px; }
@@ -552,7 +664,7 @@ select {
   padding-right: 30px;
 }
 
-select option { background: #17141f; color: var(--text); }
+select option { background: #ffffff; color: var(--text); }
 
 .form-grid {
   display: grid;
@@ -611,7 +723,7 @@ tbody td {
 }
 
 tbody tr:last-child td { border-bottom: 0; }
-tbody tr:hover { background: rgba(255, 255, 255, 0.028); }
+tbody tr:hover { background: rgba(15, 23, 42, 0.028); }
 
 td.nowrap, th.nowrap { white-space: nowrap; }
 td.actions { text-align: right; white-space: nowrap; }
@@ -645,7 +757,7 @@ td.actions .btn { margin-left: 5px; }
 .badge-warn    { background: var(--warn-dim);    color: var(--warn); }
 .badge-danger  { background: var(--danger-dim);  color: var(--danger); }
 .badge-info    { background: rgba(162, 155, 254, 0.14); color: var(--info); }
-.badge-muted   { background: rgba(255, 255, 255, 0.07); color: var(--text-3); }
+.badge-muted   { background: rgba(15, 23, 42, 0.07); color: var(--text-3); }
 
 .dot {
   width: 7px;
@@ -811,7 +923,7 @@ td.actions .btn { margin-left: 5px; }
 
 .loading-line {
   height: 3px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(15, 23, 42, 0.06);
   border-radius: 999px;
   overflow: hidden;
   position: relative;
@@ -908,7 +1020,7 @@ td.actions .btn { margin-left: 5px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .chip {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(15, 23, 42, 0.06);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 3px 10px;
@@ -916,7 +1028,7 @@ td.actions .btn { margin-left: 5px; }
   font-weight: 600;
 }
 
-.chip-off { background: rgba(255, 255, 255, 0.03); color: var(--text-3); text-decoration: line-through; }
+.chip-off { background: rgba(15, 23, 42, 0.03); color: var(--text-3); text-decoration: line-through; }
 
 .scroll-y { overflow-y: auto; }
 

@@ -1,76 +1,85 @@
 /* =============================================================================
    Halaman: Dashboard
+
+   Susunan mengikuti acuan: blok "Ringkasan" dengan tiga kartu angka, lalu
+   daftar "Riwayat Pesan Terbaru".
+
+   Dua blok lama (Kontak, Balasan Otomatis, Aksi Cepat) dihapus supaya sesuai
+   acuan. Datanya masih bisa dilihat di halaman masing-masing.
    ========================================================================== */
 
 const PageDashboard = {
   title: 'Dashboard',
-  sub: 'Ringkasan device, pesan, dan antrean',
+  sub: 'Ringkasan device dan pesan',
 
   async render() {
     const s = await Api.summary();
     const q = s.queue || {};
     const d = s.devices || {};
     const m = s.messages || {};
-    const c = s.contacts || {};
 
-    /* ---- kartu statistik ---- */
-    const stats = el('div', { class: 'grid grid-4', style: 'margin-bottom:18px' }, [
-      statCard('Devices', d.total, (d.connected || 0) + ' terhubung', 'device',
-               d.total > 0 && (d.connected || 0) === 0 ? 'warn' : 'accent'),
-      statCard('Pesan Masuk', m.in, (m.today || 0) + ' hari ini', 'history', ''),
-      statCard('Pesan Keluar', m.out, (m.failed || 0) + ' gagal', 'send',
-               (m.failed || 0) > 0 ? 'danger' : 'info'),
-      statCard('Antrean', (q.pending || 0), (q.processing || 0) + ' sedang proses', 'queue',
-               (q.pending || 0) > 0 ? 'info' : '')
-    ]);
+    // 12 pesan terbaru untuk daftar. API messages() sudah dipaginasi, jadi
+    // batasnya ditaruh di query, bukan dipotong di browser.
+    const recent = await Api.messages({ limit: 12 }).catch(function () {
+      return { items: [] };
+    });
 
-    /* ---- status device ---- */
-    const deviceCard = el('div', { class: 'card' }, [
-      cardHead('Status Device', 'Status real-time dari Node.js', [
-        el('a', { class: 'btn btn-sm', href: '#/devices' }, [icon('device', 14), 'Kelola'])
-      ]),
-      buildDeviceStatusList(d)
-    ]);
-
-    /* ---- kartu info lain ---- */
-    const contactsCard = el('div', { class: 'card' }, [
-      cardHead('Kontak', 'Koleksi dari WA Contact Saver', [
-        el('a', { class: 'btn btn-sm', href: '#/kontak' }, [icon('contact', 14), 'Buka'])
-      ]),
-      el('div', { class: 'grid grid-3' }, [
-        miniStat('Total kontak', c.total || 0),
-        miniStat('Blacklist', c.blacklisted || 0, (c.blacklisted || 0) > 0 ? 'danger' : ''),
-        miniStat('Tanpa nomor', c.no_phone || 0, 'JID @lid tidak punya nomor HP')
+    /* ---- Ringkasan ---- */
+    const ringkasan = el('div', {}, [
+      sectionTitle('Ringkasan'),
+      el('div', { class: 'grid grid-3', style: 'margin-bottom:18px' }, [
+        ringkasanStat('Total Perangkat', d.total, 'device'),
+        ringkasanStat('Perangkat Terhubung', d.connected, 'link'),
+        ringkasanStat('Total Pesan Terkirim', m.out, 'send')
       ])
     ]);
 
-    const repliesCard = el('div', { class: 'card' }, [
-      cardHead('Balasan Otomatis', 'Rule bot keyword per device', [
-        el('a', { class: 'btn btn-sm', href: '#/devices' }, [icon('bot', 14), 'Atur Rule'])
+    /* ---- Riwayat Pesan Terbaru ---- */
+    const recentCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        icon('history', 15),
+        el('h3', { text: 'Riwayat Pesan Terbaru', style: 'margin-left:8px' }),
+        el('div', { class: 'spacer' }),
+        el('a', { class: 'btn btn-sm', href: '#/riwayat' }, ['Lihat Semua'])
       ]),
-      el('div', { class: 'grid grid-3' }, [
-        miniStat('Total rule', (s.replies || {}).total || 0),
-        miniStat('Aktif', (s.replies || {}).active || 0, 'Siap membalas otomatis'),
-        miniStat('Nonaktif', ((s.replies || {}).total || 0) - ((s.replies || {}).active || 0))
+      el('div', { class: 'recent-list' }, [
+        (recent.items || []).length
+          ? (recent.items || []).map(recentRow)
+          : emptyState(
+              'Belum ada pesan',
+              'Pesan masuk dan keluar akan muncul di sini.',
+              'history'
+            )
       ])
     ]);
 
-    /* ----azan ctions ---- */
-    const actions = el('div', { class: 'card' }, [
-      cardHead('Aksi Cepat', ''),
-      el('div', { class: 'chips' }, [
-        el('a', { class: 'btn btn-primary', href: '#/kirim' }, [icon('send', 15), 'Kirim Pesan']),
-        el('a', { class: 'btn', href: '#/devices' }, [icon('qr', 15), 'Pair Device Baru']),
-        el('a', { class: 'btn', href: '#/riwayat' }, [icon('history', 15), 'Lihat Riwayat']),
-        el('a', { class: 'btn', href: '#/antrean' }, [icon('queue', 15), 'Cek Antrean']),
-        el('a', { class: 'btn', href: '#/pengaturan' }, [icon('key', 15), 'Token Bridge'])
+    /* ---- antrean + device, tetap berguna tapi ringkas ---- */
+    const ringkasBawah = el('div', { class: 'grid grid-2', style: 'margin-top:18px' }, [
+      el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          icon('device', 15),
+          el('h3', { text: 'Status Device', style: 'margin-left:8px' }),
+          el('div', { class: 'spacer' }),
+          el('a', { class: 'btn btn-sm', href: '#/devices' }, ['Kelola'])
+        ]),
+        buildDeviceStatusList(d)
+      ]),
+      el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          icon('queue', 15),
+          el('h3', { text: 'Antrean', style: 'margin-left:8px' }),
+          el('div', { class: 'spacer' }),
+          el('a', { class: 'btn btn-sm', href: '#/antrean' }, ['Buka'])
+        ]),
+        el('div', { class: 'grid grid-2' }, [
+          miniStat('Menunggu', q.pending || 0),
+          miniStat('Gagal', q.failed || 0, '', (q.failed || 0) > 0 ? 'danger' : '')
+        ])
       ])
     ]);
-
-    const node = el('div', {}, [stats, deviceCard, el('div', { class: 'grid grid-2' }, [contactsCard, repliesCard]), actions]);
 
     return {
-      node: node,
+      node: el('div', {}, [ringkasan, recentCard, ringkasBawah]),
       ctx: s,
       mount: function () {
         // Refresh ringkas supaya status device tidak basi
@@ -89,6 +98,70 @@ const PageDashboard = {
 
 /* ------------------------------------------------------------ komponen -- */
 
+/** Judul blok, gaya seperti acuan. */
+function sectionTitle(text) {
+  return el('h2', { class: 'section-title', text: text });
+}
+
+/**
+ * Kartu angka: ikon dalam lingkaran + label + nilai.
+ *
+ * Nilai non-numeric TIDAK dipaksa jadi angka. Kalau dipaksa, rentang
+ * seperti "3 detik - 7 detik" jadi NaN dan kartu menampilkan "NaN".
+ */
+function ringkasanStat(label, value, iconName) {
+  let text;
+  if (value === undefined || value === null || value === '') {
+    text = '0';
+  } else if (typeof value === 'number' && isFinite(value)) {
+    text = fmtNum(value);
+  } else if (typeof value === 'string' && isFinite(Number(value))) {
+    text = fmtNum(value);
+  } else {
+    text = String(value);
+  }
+
+  return el('div', { class: 'stat' }, [
+    el('div', { class: 'stat-row' }, [
+      el('div', { class: 'stat-icon' }, [icon(iconName || 'dashboard', 18)]),
+      el('div', { class: 'stat-body' }, [
+        el('div', { class: 'stat-label', text: label }),
+        el('div', { class: 'stat-value', text: text })
+      ])
+    ])
+  ]);
+}
+
+/**
+ * Satu baris di Riwayat Pesan Terbaru.
+ *
+ * Avatar = huruf pertama, supaya nomor panjang tidak membuat baris lebar.
+ * JID ditampilkan apa adanya karena itu yang dipakai operator untuk
+ * mengenali percakapan, bukan nama kontak yang belum tentu ada.
+ */
+function recentRow(msg) {
+  const who = msg.sender_name || msg.sender_phone || msg.sender_jid || msg.chat_jid || '?';
+  const text = msg.text || '';
+
+  return el('div', { class: 'recent-row' }, [
+    el('div', { class: 'recent-avatar' }, [
+      el('span', { text: initials(who) })
+    ]),
+    el('div', { class: 'recent-main' }, [
+      el('div', { class: 'recent-jid', text: who }),
+      el('div', { class: 'recent-text', text: text })
+    ]),
+    el('div', { class: 'recent-time', text: fmtShort(msg.created_at) })
+  ]);
+}
+
+/**
+ * Kartu angka gaya lama (label kecil + catatan bawah).
+ *
+ * Dipakai halaman lain - kontak.js masih memakainya - jadi TIDAK boleh
+ * dihapus hanya karena dashboard tidak memakainya lagi. Menghapusnya akan
+ * membuat halaman Kontak error saat dibuka.
+ */
 function statCard(label, value, note, iconName, tone) {
   return el('div', { class: 'stat ' + (tone || '') }, [
     el('div', { class: 'stat-label' }, [icon(iconName || 'dashboard', 13), label]),
