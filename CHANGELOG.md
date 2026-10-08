@@ -395,6 +395,84 @@ Menutup: `fmtSec()` untuk input buruk, `miniStat()` tidak pernah menghasilkan
 `NaN`/`undefined`, nilai kosong tetap `"0"`, dan guard statis bahwa `kirim.js`
 tidak memakai `fmtTime()` untuk nilai numerik.
 
+## WA SCHEDULE — import daftar lalu kirim terjadwal
+
+Kotak **WA Schedule** (import XLS → jadwalkan pesan), bukan contact saver.
+
+Alur data mengikuti arsitektur satu arah repo:
+
+```
+Dashboard (hosting)                    VPS (Node.js)
+api.php  <- scheduled_messages        scheduleDispatcher.js  (loop 15s)
+  POST /gateway/schedules/dispatch <-'
+  '+ SATU TRANSAKSI: claimDue() atomik -> message_queue + next_attempt_at berjarak
+                                        |
+                                        v
+                                  worker.js -> WhatsApp
+```
+
+Pemindahan jadwal → antrean sengaja di `api.php` **dalam satu transaksi**,
+bukan dipecah di Node. Kalau Node yang memutuskan "due" lalu melapor, ada jeda
+di mana dua proses bisa mengambil jadwal yang sama → **pesan terkirim dua kali**.
+
+### Bagian baru
+
+| File | Isi |
+|---|---|
+| `php/lib/schedule.php` | Parse header/CSV/TSV, normalisasi nomor, hitung jadwal berjarak |
+| `php/js/core/sheet.js` | Parser CSV/TSV di browser + template unduh |
+| `php/js/pages/jadwal.js` | Halaman Jadwal |
+| `src/gateway/scheduleDispatcher.js` | Loop 15 detik di Node |
+| `php/install/migration-2026-10-schedule.sql` | Tabel `scheduled_messages` |
+
+### Bug yang ditemukan test, bukan dari review manual
+
+1. **Baris import yang ditolak hilang dari respons** — user tidak pernah tahu
+   baris mana di Excel yang salah.
+2. **`ScheduleRepo::updatePending()`** — urutan nama kolom dan nilai bergeser,
+   `PUT` balas **500**, jadi jadwal sama sekali tidak bisa diedit.
+3. **`Sheet.normalizePhoneCell()`** menambah prefiks `62` dua kali:
+   `081234567890` → `626281234567890`. Nomor yang tidak bisa dikirim ke siapa pun.
+4. **Test suite saling sabot** — suite baru memakai rate-limit window yang sama,
+   membuat 3 suite lain **hijau** dilaporkan `FAIL` (`429`). Diperbaiki dengan
+   `reset_rate_limit()`.
+
+### Yang dijaga test
+
+- Jarak antar pesan **benar-benar dihitung**: dua pesan due bersamaan →
+  `next_attempt_at` berbeda **tepat 60 detik**, pesan pertama langsung, bukan
+  semua menumpuk.
+- Dispatch **idempoten** — panggilan kedua menambah 0 baris antrean.
+- Device terhapus → jadwal jadi `failed` **dengan alasan**, bukan menggantung.
+- Nomor di **blacklist** ditolak di server saat import, bukan hanya di preview.
+- `HEADER_ALIASES` PHP vs JS dibandingkan **otomatis** tiap test, jadi keduanya
+  tidak bisa berbeda diam-diam.
+
+### Verifikasi manual di server Apache lokal
+
+Dijalankan langsung ke `http://localhost/wa-gateway/`, bukan ke test harness:
+
+| Yang diuji | Hasil |
+|---|---|
+| Import CSV 3 baris | HTTP 201, 3 pesan |
+| Nomor `0812…` | jadi `6281234567890`, bukan `6262…` |
+| Jarak antar pesan | 14:20:42 → 14:21:42 → 14:22:42 (tepat 60 detik) |
+| Dispatch | hanya **1** pesan due yang masuk antrean, 2 sisanya masih menunggu |
+| Dispatch kedua | 0 tambahan, antrean tetap 1 |
+| Status jadwal | `queued` 1, `pending` 2 (tidak menggantung) |
+
+### Batasan yang perlu diketahui
+
+- **Kolom `tanggal` dan `jam` wajib ada di setiap file.** Tidak ada cara
+  memilih satu tanggal lalu insistentkan N pesan dengan jarak tertentu — itu
+  alur yang biasa dipakai broadcast, dan sekarang belum ada.
+- `.xlsx` asli tidak bisa dibaca tanpa library. Yang didukung **CSV** (*Save As*
+  dari Excel) atau **TSV** (copy-paste). Tombol **Unduh Template** disediakan,
+  dan test menjamin template itu harus bisa diimpor ulang.
+- Migrasi wajib dijalankan di hosting:
+  `php/install/migration-2026-10-schedule.sql`. Instalasi baru otomatis dapat
+  dari `schema.sql`.
+
 ---
 
 # Test suite
@@ -405,12 +483,14 @@ tidak pernah disimpan di repo — angka itu tidak ada dasarnya.
 
 Sekarang ada dua suite, keduanya persisten:
 
-**PHP** — `php tests/run.php`, 4 suite, 159 assertion:
+**PHP** — `php tests/run.php`, 6 suite, 468 assertion:
 
 | Suite | Assertion | Fokus |
 |---|---|---|
 | `test_unit.php` | 86 | Validasi, router, envelope respons, integrasi DB, zona waktu |
 | `test_http.php` | 41 | Guard auth, CSRF, zona QR, loop resurrect, konsistensi token bridge |
+| `test_schedule.php` | 212 | Parse header/CSV/TSV, normalisasi nomor, jadwal berjarak |
+| `test_schedule_http.php` | 97 | Import, dispatch atomik, idempotensi, device terhapus |
 | `test_watchdog.php` | 11 | Heartbeat basi vs segar vs status jujur |
 | `test_safety.php` | 21 | Token cron, guard hapus riwayat, filter |
 
@@ -422,7 +502,7 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\test_register.php
 ```
 
-**Node** — `npm test`, 43 test, `node --test` bawaan (nol dependency baru):
+**Node** — `npm test`, 128 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
@@ -430,6 +510,9 @@ php tests\test_register.php
 | `tests/unit/antiBan.test.js` | Fungsi jeda + sanitasi setting |
 | `tests/unit/worker.test.js` | Worker memakai jeda **di jalur produksi (`tick()`)** |
 | `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
+| `tests/unit/scheduleDispatcher.test.js` | Dispatcher tidak bisa kirim dua kali |
+| `tests/unit/sheet.test.js` | Parser CSV/TSV + normalisasi nomor |
+| `tests/unit/jadwalPage.test.js` | Halaman jadwal |
 | `tests/unit/dependencies.test.js` | Hygiene dependency |
 
 ## Validasi dengan mutation test
@@ -477,6 +560,11 @@ memanggil `tick()` — bukan `runBatch()` — supaya tidak bisa lolos lagi.
 - `test_register.php` belum masuk `run.php`
 - `config.maxRetryAttempts` di Node (`src/config.js`) mati — keputusan retry
   diambil PHP dari `MAX_RETRY_ATTEMPTS`. Tidak berbahaya, tapi duplikat
+- WA Schedule masih mewajibkan kolom `tanggal` + `jam` di tiap baris; belum ada
+  alur "pilih satu tanggal, sebarkan N pesan berjarak"
+- `.xlsx` asli tidak bisa diimport (butuh library); hanya CSV/TSV
+- XAMPP menyajikan salinan terpisah, bukan symlink — kode harus disalin manual
+  tiap perubahan. Tidak ada script sync di repo
 - Media sending (gambar/audio/dokumen/sticker) — butuh kolom baru di 2 tabel,
   endpoint upload di PHP, dan `downloadMediaMessage` di Node. Proyek tersendiri.
 - Contact saver hanya mencatat orang yang **sudah chat** ke device, tidak

@@ -242,6 +242,29 @@ const Api = {
   queue(params) { return Api.get('/queue' + qs(params)); },
   queueStats() { return Api.get('/queue/stats'); },
 
+  // -------------------------------------------------------- WA SCHEDULE ---
+
+  schedules(params) { return Api.get('/schedules' + qs(params)); },
+  scheduleStats() { return Api.get('/schedules/stats'); },
+
+  createSchedule(data) { return Api.post('/schedules', data); },
+
+  /**
+   * Periksa file import TANPA menyimpan.
+   *
+   * Preview adalah langkah yang dipakai user sebelum menekan Simpan. Kalau
+   * endpoint ini menulis, satu klik salah sudah menjadwalkan ratusan pesan.
+   */
+  previewScheduleImport(data) { return Api.post('/schedules/preview', data); },
+
+  importSchedules(data) { return Api.post('/schedules/import', data); },
+  updateSchedule(id, patch) { return Api.put('/schedules/' + encodeURIComponent(id), patch); },
+  cancelSchedule(id) { return Api.post('/schedules/' + encodeURIComponent(id) + '/cancel', {}); },
+  cancelScheduleBatch(code) {
+    return Api.post('/schedules/batch/' + encodeURIComponent(code) + '/cancel', {});
+  },
+  deleteSchedule(id) { return Api.del('/schedules/' + encodeURIComponent(id)); },
+
   // ------------------------------------------------------------ settings ---
 
   settings() { return Api.get('/settings'); },

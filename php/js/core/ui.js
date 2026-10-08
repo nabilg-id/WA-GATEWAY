@@ -160,6 +160,12 @@ const STATUS_META = {
   offline:        { label: 'Offline',        cls: 'badge-muted',  dot: 'dot-idle' },
   failed:         { label: 'Failed',         cls: 'badge-danger', dot: 'dot-danger' },
 
+  // Status WA SCHEDULE (scheduled_messages). Sengaja terpisah dari status
+  // antrean: "Menunggu" untuk jadwal berarti "menunggu jadwalnya tiba",
+  // sedangkan untuk antrean berarti "menunggu worker mengambilnya". Kalau
+  // keduanya memakai label sama, user mengira pesan sudah ditunda padahal
+  // pesannya belum waktunya dikirim.
+  waiting:   { label: 'Terjadwal', cls: 'badge-info',  dot: 'dot-warn' },
   queued:    { label: 'Antre',     cls: 'badge-info',  dot: 'dot-warn dot-pulse' },
   processing:{ label: 'Proses',    cls: 'badge-info',  dot: 'dot-warn dot-pulse' },
   sent:      { label: 'Terkirim',  cls: 'badge-ok',    dot: 'dot-ok' },

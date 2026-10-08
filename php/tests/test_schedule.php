@@ -1,0 +1,578 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Unit test WA SCHEDULE.
+ *
+ * Fokus: parsing import (CSV/TSV dari Excel), pemetaan header, normalisasi
+ * waktu kirim, dan perhitungan jarak antar pesan (anti-ban).
+ *
+ * Semua fungsi di lib/schedule.php adalah fungsi MURNI - tidak butuh DB
+ * maupun HTTP - jadi test ini bisa jalan di mesin tanpa MySQL.
+ */
+
+require __DIR__ . '/harness.php';
+
+$root = dirname(__DIR__);
+chdir($root);
+$CFG = require $root . '/config.php';
+
+if (!empty($CFG['app']['timezone'])) {
+    date_default_timezone_set((string) $CFG['app']['timezone']);
+}
+
+require $root . '/lib/db.php';
+require $root . '/lib/response.php';
+require $root . '/lib/settings.php';
+require $root . '/lib/ratelimit.php';
+require $root . '/lib/validate.php';
+require $root . '/lib/repository.php';
+require $root . '/lib/schedule.php';
+
+// ===========================================================================
+T::group('Schedule::normalizeGap - jarak antar pesan (anti-ban)');
+
+// Default harus dipakai kalau pemanggil tidak mengisi apa pun.
+$g = Schedule::normalizeGap(null, null);
+T::eq('default min', Schedule::GAP_MIN_DEFAULT, $g['min']);
+T::eq('default max', Schedule::GAP_MAX_DEFAULT, $g['max']);
+
+// Nilai STRING dari dashboard harus dikonversi (form kirim selalu string).
+$g = Schedule::normalizeGap('45', '120');
+T::eq('string angka dikonversi (min)', 45, $g['min']);
+T::eq('string angka dikonversi (max)', 120, $g['max']);
+
+// min > max = salah ketik di form. DITUKAR, bukan ditolak: user tetap mau
+// kirim, dan menolak import karena urutan tertukar itu Multimedia.
+$g = Schedule::normalizeGap(300, 30);
+T::eq('min>max ditukar jadi 30', 30, $g['min']);
+T::eq('min>max ditukar jadi 300', 300, $g['max']);
+
+// Nilai tidak valid harus jatuh ke default, bukan jadi 0 (jeda 0 detik
+// = kirim petikan tanpa jeda = nomor kena ban).
+T::eq('min negatif jatuh ke default', Schedule::GAP_MIN_DEFAULT, Schedule::normalizeGap(-5, null)['min']);
+T::eq('nol jatuh ke default', Schedule::GAP_MIN_DEFAULT, Schedule::normalizeGap(0, null)['min']);
+T::eq('bukan angka jatuh ke default', Schedule::GAP_MIN_DEFAULT, Schedule::normalizeGap('abc', null)['min']);
+
+// Ada ceiling supaya user tidak mengetik 999999 dan jadwalnya jadi 11 hari.
+// Invariant yang diuji: TIDAK PERNAH melebihi ceiling, dan min <= max.
+$g = Schedule::normalizeGap(999999, null);
+T::ok('min dibatasi ceiling', $g['min'] <= Schedule::GAP_MAX_LIMIT, json_encode($g));
+T::ok('max dibatasi ceiling', $g['max'] <= Schedule::GAP_MAX_LIMIT, json_encode($g));
+T::ok('hasil tetap terurut setelah clamp', $g['min'] <= $g['max'], json_encode($g));
+$g = Schedule::normalizeGap(5, 999999);
+T::eq('min wajar dipertahankan', 5, $g['min']);
+T::eq('max dibatasi ceiling', Schedule::GAP_MAX_LIMIT, $g['max']);
+
+// min == max sah: jeda tetap (deterministik), bukan berarti "tanpa jeda".
+$g = Schedule::normalizeGap(60, 60);
+T::eq('min == max tetap dijaga', 60, $g['min']);
+T::eq('min == max (max)', 60, $g['max']);
+
+// ===========================================================================
+T::group('Schedule::detectDelimiter - koma vs tab (Excel Copy as TSV)');
+
+T::eq('koma terdeteksi', ',', Schedule::detectDelimiter("nomor,pesan\n0812,halo"));
+T::eq('tab terdeteksi', "\t", Schedule::detectDelimiter("nomor\tpesan\n0812\thalo"));
+T::eq('semicolon terdeteksi', ';', Schedule::detectDelimiter("nomor;pesan\n0812;halo"));
+T::eq('satu kolom -> koma', ',', Schedule::detectDelimiter("081234567890"));
+T::eq('input kosong -> koma', ',', Schedule::detectDelimiter(''));
+
+// Yang penting: koma HARUS menang kalau jumlah koma lebih banyak daripada
+// tab, karena pesan WhatsApp sering mengandung tab tapi jarang koma di
+// file yang sengaja dipisah tab.
+T::eq(
+    'koma menang saat pesan berisi tab',
+    ',',
+    Schedule::detectDelimiter("nomor,pesan\tmulai\n0812,\"halo\tdunia\"")
+);
+
+// ===========================================================================
+T::group('Schedule::parseDelimited - baca isi file');
+
+// Quote RFC4180: koma di dalam pesan tidak boleh memecah kolom.
+$rows = Schedule::parseDelimited("nomor,pesan\n0812,\"Halo, dunia\"");
+T::eq('jumlah baris', 2, count($rows));
+T::eq('kolom 1', 'nomor', $rows[0][0]);
+T::eq('koma di dalam quote tetap satu field', 'Halo, dunia', $rows[1][1]);
+
+// Escape quote ganda di dalam field: "" -> "
+$rows = Schedule::parseDelimited("a,b\n\"dia bilang \"\"halo\"\"\",x");
+T::eq('quote ganda di-escape', 'dia bilang "halo"', $rows[1][0]);
+
+// Line ending Windows (CRLF) - file dari Excel selalu CRLF.
+$rows = Schedule::parseDelimited("nomor,pesan\r\n0812,halo\r\n0813,hai");
+T::eq('CRLF menghasilkan 3 baris', 3, count($rows));
+T::eq('CRLF tidak menempel di field', 'halo', $rows[1][1]);
+
+// BOM: Excel Windows menulis byte EF BB BF di awal file. Kalau tidak
+// dibuang, header pertama jadi "\xEF\xBB\xBFnomor" dan kolom tidak ketemu.
+$rows = Schedule::parseDelimited("\xEF\xBB\xBFnomor,pesan\n0812,halo");
+T::eq('BOM dibuang dari header', 'nomor', $rows[0][0]);
+
+// Baris kosong di tengah / di akhir tidak boleh jadi baris berisi null.
+$rows = Schedule::parseDelimited("nomor,pesan\n0812,halo\n\n\n0813,hai\n");
+T::eq('baris kosong diabaikan', 3, count($rows));
+
+// Baris dengan jumlah kolom berbeda tidak boleh fatal (file Excel rusak).
+$rows = Schedule::parseDelimited("nomor,pesan,jam\n0812,halo");
+T::eq('kolom kurang tidak fatal', 2, count($rows));
+T::eq('baris pendek diisi string kosong', '', $rows[1][2] ?? '');
+
+// Input bukan string (null) tidak boleh fatal - ini batas sistem.
+T::eq('input null -> array kosong', [], Schedule::parseDelimited((string) null));
+
+// TSV: pesan mengandung koma tidak boleh terpecah.
+$rows = Schedule::parseDelimited("nomor\tpesan\n0812\tHalo, dunia", "\t");
+T::eq('TSV: koma aman', 'Halo, dunia', $rows[1][1]);
+
+// ===========================================================================
+T::group('Schedule::mapHeader - alias kolom Indonesia & Inggris');
+
+// Alias Indonesia yang dipakai di template import.
+$m = Schedule::mapHeader(['nomor', 'pesan', 'tanggal', 'jam']);
+T::eq('nomor', 0, $m['phone']);
+T::eq('pesan', 1, $m['message']);
+T::eq('tanggal', 2, $m['date']);
+T::eq('jam', 3, $m['time']);
+
+// Alias Inggris (file dari sistem lain / user bik sendiri).
+$m = Schedule::mapHeader(['no', 'message', 'date', 'time']);
+T::eq('alias no', 0, $m['phone']);
+T::eq('alias message', 1, $m['message']);
+T::eq('alias date', 2, $m['date']);
+T::eq('alias time', 3, $m['time']);
+
+// Header case/spasi tidak boleh menggagalkan pemetaan kolom.
+$m = Schedule::mapHeader(['  No HP ', 'ISI PESAN', 'Tgl', 'Waktu']);
+T::eq('case + spasi di sekitar kata kunci', 0, $m['phone']);
+T::eq('isi pesan', 1, $m['message']);
+T::eq('tgl', 2, $m['date']);
+T::eq('waktu', 3, $m['time']);
+
+// Kolom "kapan" (tanggal+jam jadi satu) harus tetap diterima.
+$m = Schedule::mapHeader(['nomor', 'pesan', 'kapan']);
+T::eq('kolom kapan dipetakan ke date', 2, $m['date']);
+T::eq('kolom kapan tidak jadi kolom time terpisah', null, $m['time']);
+
+// Urutan kolom bebas: jam boleh sebelum tanggal.
+$m = Schedule::mapHeader(['phone', 'text', 'time', 'date']);
+T::eq('urutan bebas: date di kolom ke-3', 3, $m['date']);
+T::eq('urutan bebas: time di kolom ke-2', 2, $m['time']);
+
+// Kolom tak dikenal diabaikan, bukan dianggap error.
+$m = Schedule::mapHeader(['nomor', 'pesan', 'kota', 'operator']);
+T::eq('nomor tetap terpetakan', 0, $m['phone']);
+T::eq('pesan tetap terpetakan', 1, $m['message']);
+T::eq('kota tidak dipetakan sebagai tanggal', null, $m['date']);
+T::eq('operator tidak dipetakan sebagai jam', null, $m['time']);
+
+// Header kosong = tidak ada yang dipetakan.
+$m = Schedule::mapHeader([]);
+T::eq('header kosong aman', null, $m['phone']);
+T::eq('header kosong: message null', null, $m['message']);
+
+// ===========================================================================
+T::group('Schedule::parseWhen - kapan pesan dikirim');
+
+// 'now' dikunci supaya test tidak tergantung jam mesin.
+$now = '2026-10-08 10:00:00';
+
+T::eq('ISO lengkap', '2026-10-09 14:30:00', Schedule::parseWhen('2026-10-09 14:30', '', $now));
+T::eq('dengan detik', '2026-10-09 14:30:55', Schedule::parseWhen('2026-10-09 14:30:55', '', $now));
+T::eq('pakai huruf T', '2026-10-09 14:30:00', Schedule::parseWhen('2026-10-09T14:30', '', $now));
+T::eq('slash ISO', '2026-10-09 14:30:00', Schedule::parseWhen('2026/10/09 14:30', '', $now));
+
+// Format Indonesia: hari/bulan/tahun. Ini yang keluar dari Excel locale ID.
+T::eq('DD/MM/YYYY', '2026-10-09 14:30:00', Schedule::parseWhen('09/10/2026 14:30', '', $now));
+T::eq('DD-MM-YYYY', '2026-10-09 14:30:00', Schedule::parseWhen('09-10-2026 14:30', '', $now));
+
+// Nama bulan bahasa Indonesia (kadang muncul dari Excel).
+T::eq('9 Okt 2026', '2026-10-09 14:30:00', Schedule::parseWhen('9 Okt 2026 14:30', '', $now));
+T::eq('bandingkan dengan nama bulan EN', '2026-10-09 14:30:00', Schedule::parseWhen('9 October 2026 14:30', '', $now));
+
+// Kolom tanggal dan jam terpisah.
+T::eq('tanggal + jam terpisah', '2026-10-09 08:05:00', Schedule::parseWhen('09/10/2026', '08:05', $now));
+
+// Tanggal tanpa jam -> defaultTime, bukan 00:00 (yang menumpuk semua
+// pesan di tengah malam).
+T::eq('tanpa jam pakai defaultTime', '2026-10-09 09:00:00', Schedule::parseWhen('09/10/2026', '', $now));
+T::eq('defaultTime dihormati', '2026-10-09 19:45:00', Schedule::parseWhen('09/10/2026', '', $now, '19:45'));
+
+// Jam dengan titik (locale ID) dan jam 1 digit.
+T::eq('jam dengan titik', '2026-10-09 14:30:00', Schedule::parseWhen('09/10/2026', '14.30', $now));
+T::eq('jam 1 digit', '2026-10-09 09:05:00', Schedule::parseWhen('09/10/2026', '9:05', $now));
+
+// Kata relatif - ini cara orang nulis jadwal di catatan manual.
+T::eq('besok + jam', '2026-10-09 07:00:00', Schedule::parseWhen('besok 07:00', '', $now));
+T::eq('lusa + jam', '2026-10-10 07:00:00', Schedule::parseWhen('lusa 07:00', '', $now));
+T::eq('hari ini + jam', '2026-10-08 07:00:00', Schedule::parseWhen('hari ini 07:00', '', $now));
+T::eq('Besok besar-kecil', '2026-10-09 07:00:00', Schedule::parseWhen('Besok 07:00', '', $now));
+T::eq('besok tanpa jam', '2026-10-09 09:00:00', Schedule::parseWhen('besok', '', $now));
+
+// Nilai TIDAK valid harus null, bukan diam-diam jadi tanggal yang salah.
+T::eq('string ngawur', null, Schedule::parseWhen('besok lusa', '', $now));
+T::eq('tanggal tidak ada di kalender', null, Schedule::parseWhen('2026-02-31 10:00', '', $now));
+T::eq('bulan 13', null, Schedule::parseWhen('2026-13-01 10:00', '', $now));
+T::eq('jam 25', null, Schedule::parseWhen('2026-10-09 25:00', '', $now));
+T::eq('jam 60 menit', null, Schedule::parseWhen('2026-10-09 10:60', '', $now));
+T::eq('jam ngawur', null, Schedule::parseWhen('2026-10-09', 'later', $now));
+T::eq('kosong', null, Schedule::parseWhen('   ', '', $now));
+
+// ===========================================================================
+T::group('Schedule::itemFromRow - baris sheet -> item jadwal');
+
+$now  = '2026-10-08 10:00:00';
+$map  = ['phone' => 0, 'message' => 1, 'date' => 2, 'time' => 3];
+$defs = ['default_time' => '09:00'];
+
+$item = Schedule::itemFromRow(['081234567890', 'Halo', '09/10/2026', '14:30'], $map, $defs, $now);
+T::ok('baris valid ok=true', $item['ok'] === true, json_encode($item['errors']));
+T::eq('nomor dinormalisasi ke 62', '6281234567890', $item['data']['target_phone']);
+T::eq('jid terbentuk', '6281234567890@s.whatsapp.net', $item['data']['target_jid']);
+T::eq('pesan', 'Halo', $item['data']['text']);
+T::eq('waktu kirim', '2026-10-09 14:30:00', $item['data']['scheduled_at']);
+
+// Nomor dari Excel sering jadi float scientific (81234567890 -> 8.12346E+10).
+// Digit yang hilang oleh Excel tidak bisa dikembalikan, tapi import tidak boleh
+// ditolak - user cukup diberi tahu format kolomnya.
+$item = Schedule::itemFromRow(['8.12346E+10', 'Halo', '09/10/2026', '14:30'], $map, $defs, $now);
+T::ok('scientific notation diterima', $item['ok'] === true, json_encode($item['errors']));
+T::eq('scientific -> nomor 62', '6281234600000', $item['data']['target_phone']);
+
+// Artefak float Excel yang UMUM: "081234567890.0" -> harus jadi nomor asli.
+$item = Schedule::itemFromRow(['081234567890.0', 'Halo', '09/10/2026', '14:30'], $map, $defs, $now);
+T::ok('float .0 diterima', $item['ok'] === true, json_encode($item['errors']));
+T::eq('float .0 -> nomor benar', '6281234567890', $item['data']['target_phone']);
+
+// Semua error harus dikumpulkan, bukan berhenti di error pertama: user
+// sekali import harus tahu SEMUA baris yang salah di sheet-nya.
+$item = Schedule::itemFromRow(['bukan-nomor', '', '', ''], $map, $defs, $now);
+T::ok('baris tidak lengkap ditolak', $item['ok'] === false);
+T::ok('error nomor ada', in_array('nomor tidak valid', $item['errors'], true), json_encode($item['errors']));
+T::ok('error pesan ada', in_array('pesan kosong', $item['errors'], true), json_encode($item['errors']));
+T::ok('error waktu ada', in_array('waktu kirim tidak terisi', $item['errors'], true), json_encode($item['errors']));
+T::eq('tidak ada data kalau gagal', null, $item['data']);
+
+// Waktu yang ADA tapi ngawur harus dibedakan dari waktu kosong, supaya
+// pesan errornya bisa menjelaskan apa yang harus diperbaiki.
+$item = Schedule::itemFromRow(['081234567890', 'Halo', '32/13/2026', '14:30'], $map, $defs, $now);
+T::ok('tanggal ngawur ditolak', $item['ok'] === false);
+T::ok('error waktu tidak valid', in_array('waktu kirim tidak valid', $item['errors'], true), json_encode($item['errors']));
+
+// Baris yang seluruhnya kosong (baris sisa di file Excel) harus DILEWATI,
+// bukan dilaporkan sebagai ratusan baris error.
+$item = Schedule::itemFromRow(['', '', '', ''], $map, $defs, $now);
+T::ok('baris kosong total ditandai skip', $item['skip'] === true, json_encode($item));
+T::eq('baris kosong tidak menghasilkan error', [], $item['errors']);
+
+// Nomor non-Indonesia ditolak (validasi_normalize_phone juga menolak,
+// tapi pesan errornya harus menyebut format).
+$item = Schedule::itemFromRow(['1234567', 'Halo', '09/10/2026', '14:30'], $map, $defs, $now);
+T::ok('nomor non-ID ditolak', $item['ok'] === false);
+T::ok('error nomor non-ID', in_array('nomor tidak valid', $item['errors'], true), json_encode($item['errors']));
+
+// Pesan terlalu panjang ditolak (WA maksimum 4096 karakter).
+$long = str_repeat('a', 4097);
+$item = Schedule::itemFromRow(['081234567890', $long, '09/10/2026', '14:30'], $map, $defs, $now);
+T::ok('pesan > 4096 ditolak', $item['ok'] === false);
+T::ok('error panjang pesan', in_array('pesan maksimal ' . Schedule::MAX_TEXT_LEN . ' karakter', $item['errors'], true), json_encode($item['errors']));
+
+// Tepat di batas harus LOLOS.
+$ok = str_repeat('a', 4096);
+$item = Schedule::itemFromRow(['081234567890', $ok, '09/10/2026', '14:30'], $map, $defs, $now);
+T::ok('pesan tepat 4096 lolos', $item['ok'] === true, json_encode($item['errors']));
+
+// Baris dengan kolom lebih sedikit tidak boleh fatal (index hilang).
+$item = Schedule::itemFromRow(['081234567890', 'Halo'], $map, $defs, $now);
+T::ok('kolom kurang tidak fatal', isset($item['ok']));
+T::ok('kolom kurang punya error waktu', in_array('waktu kirim tidak terisi', $item['errors'], true), json_encode($item['errors']));
+
+// Baris dengan kolom lebih banyak juga tidak boleh fatal.
+$item = Schedule::itemFromRow(['081234567890', 'Halo', '09/10/2026', '14:30', 'kota'], $map, $defs, $now);
+T::ok('kolom lebih tidak fatal', $item['ok'] === true, json_encode($item['errors']));
+
+// Message bawaan dari default (kolom pesan kosong di sheet).
+$item = Schedule::itemFromRow(['081234567890', '', '09/10/2026', '14:30'], $map, ['message' => 'Promo default'] + $defs, $now);
+T::ok('pesan default dipakai saat kolom kosong', $item['ok'] === true, json_encode($item['errors']));
+T::eq('isi pesan default', 'Promo default', $item['data']['text']);
+
+// ===========================================================================
+T::group('Schedule::validateBatch - dedupe + batas ukuran');
+
+$mk = static function (string $phone, string $text, string $at) {
+    return [
+        'ok' => true,
+        'errors' => [],
+        'data' => [
+            'target_phone' => $phone,
+            'target_jid' => $phone . '@s.whatsapp.net',
+            'text' => $text,
+            'scheduled_at' => $at,
+        ],
+    ];
+};
+
+$batch = [
+    $mk('628111111111', 'Halo', '2026-10-09 10:00:00'),
+    $mk('628111111111', 'Halo', '2026-10-09 10:00:00'), // duplikat persis
+    $mk('628222222222', 'Halo', '2026-10-09 10:00:00'),
+    $mk('628111111111', 'Halo', '2026-10-09 11:00:00'), // nomor sama, jam beda = BOLEH
+    ['ok' => false, 'errors' => ['nomor tidak valid'], 'data' => null],
+];
+
+$res = Schedule::validateBatch($batch);
+T::eq('duplikat persis dibuang', 3, count($res['items']));
+T::eq('jumlah duplikat dilaporkan', 1, $res['duplicates']);
+T::ok('baris invalid ikut dilaporkan', count($res['rejected']) === 1, json_encode($res['rejected']));
+T::eq('nomor sama jam berbeda tetap 2', 3, count($res['items']));
+
+// Batas ukuran batch: lebih dari MAX_BATCH dipotong, bukan error 500.
+$many = [];
+for ($i = 0; $i < Schedule::MAX_BATCH + 25; $i++) {
+    $many[] = $mk('628' . str_pad((string) $i, 9, '0', STR_PAD_LEFT), 'p' . $i, '2026-10-09 10:00:00');
+}
+$res = Schedule::validateBatch($many);
+T::eq('batch dipotong ke MAX_BATCH', Schedule::MAX_BATCH, count($res['items']));
+T::eq('sisanya dilaporkan', 25, $res['overflow']);
+
+// Batch kosong.
+$res = Schedule::validateBatch([]);
+T::eq('batch kosong -> items kosong', 0, count($res['items']));
+T::eq('batch kosong -> rejected kosong', 0, count($res['rejected']));
+
+// ===========================================================================
+T::group('Schedule::pickGapSec / nextSendAt - jarak waktu antar pesan');
+
+// Selalu di dalam rentang.
+for ($i = 0; $i < 50; $i++) {
+    $g = Schedule::pickGapSec(30, 90);
+    T::ok('gap dalam rentang', $g >= 30 && $g <= 90, 'gap=' . $g);
+}
+T::eq('gap min==max deterministik', 60, Schedule::pickGapSec(60, 60));
+
+// nextSendAt = pesan sebelumnya + gap. Ini yang membuat 50 pesan tidak
+// keluar dalam 50 detik (pola paling cepat bikin kena ban).
+T::ok(
+    'nextSendAt dihitung dari gap',
+    strtotime(Schedule::nextSendAt('2026-10-09 10:00:00', 30, 30)) === strtotime('2026-10-09 10:00:30')
+);
+
+// Gap 0 tidak boleh dipakai walau dioper: minimal 1 detik.
+T::ok(
+    'gap 0 dinaikkan ke minimal 1 detik',
+    strtotime(Schedule::nextSendAt('2026-10-09 10:00:00', 0, 0)) >= strtotime('2026-10-09 10:00:01')
+);
+
+// Gelombang pesan: 100 pesan x gap 60s harus SELALU menaik dan tidak
+// pernah dua pesan pada detik yang sama (itu yang bikin kena ban).
+$at = '2026-10-09 10:00:00';
+$prev = strtotime($at);
+$monotonic = true;
+for ($i = 0; $i < 100; $i++) {
+    $at = Schedule::nextSendAt($at, 60, 60);
+    $cur = strtotime($at);
+    if ($cur <= $prev) { $monotonic = false; break; }
+    $prev = $cur;
+}
+T::ok('gelombang 100 pesan selalu menaik', $monotonic);
+T::eq('100 pesan x 60s = 100 menit', strtotime('2026-10-09 11:40:00'), $prev);
+
+// ===========================================================================
+T::group('Schedule::itemsFromCsv - file import jadi daftar item');
+
+$now  = '2026-10-08 10:00:00';
+$defs = ['default_time' => '09:00'];
+
+$csv = "nomor,pesan,tanggal,jam\r\n"
+     . "081234567890,Halo dunia,09/10/2026,14:30\r\n"
+     . "081298765432,\"Halo, Formatsen lompat\",10/10/2026,08:00\r\n";
+
+$res = Schedule::itemsFromCsv($csv, $defs, $now);
+T::eq('dua baris valid terbaca', 2, count($res['items']));
+T::eq('tidak ada yang ditolak', 0, count($res['rejected']));
+T::eq('nomor baris 1 dinormalisasi', '6281234567890', $res['items'][0]['data']['target_phone']);
+T::eq('waktu baris 1', '2026-10-09 14:30:00', $res['items'][0]['data']['scheduled_at']);
+T::eq('koma di dalam pesan tidak memecah kolom',
+    'Halo, Formatsen lompat', $res['items'][1]['data']['text']);
+T::eq('header terdeteksi', 'nomor', $res['header'][0]);
+T::ok('kolom nomor terpetakan', $res['mapped']['phone'] === 0);
+
+// Baris salah dilaporkan DENGAN nomor baris di file Excel, supaya user
+// bisa langsung_find ke baris itu. Baris data pertama = baris 1.
+$csvBad = "nomor,pesan,tanggal,jam\n"
+        . "081234567890,Halo,09/10/2026,14:30\n"
+        . "bukan-nomor,,32/13/2026,99:99\n"
+        . "081298765432,Hai,09/10/2026,15:00\n";
+
+$res = Schedule::itemsFromCsv($csvBad, $defs, $now);
+T::eq('dua baris lain tetap terbaca', 2, count($res['items']));
+T::eq('satu baris ditolak', 1, count($res['rejected']));
+T::eq('nomor baris yang dilaporkan = baris Excel', 2, $res['rejected'][0]['row']);
+T::ok('alasan error ada', in_array('nomor tidak valid', $res['rejected'][0]['errors'], true),
+    json_encode($res['rejected'][0]['errors']));
+
+// TSV (hasil copy-paste dari Excel) harus bisa dibaca tanpa konfigurasi.
+$tsv = "no\ttext\tdate\ttime\n081234567890\tHalo\t09/10/2026\t14:30";
+$res = Schedule::itemsFromCsv($tsv, $defs, $now);
+T::eq('TSV terbaca', 1, count($res['items']));
+
+// Tanpa kolom nomor / pesan / waktu, file tidak bisa dipakai. Pesan
+// error-nya harus menyebut kolom mana yang kurang - "import gagal"
+// saja tidak membantu user memperbaiki file-nya.
+$res = Schedule::itemsFromCsv("kota,catatan\nBandung,halo", $defs, $now);
+T::eq('file tanpa kolom nomor ditolak', 0, count($res['items']));
+T::ok('ada pesan kolom kurang', ($res['error'] ?? '') !== '', 'error=' . ($res['error'] ?? ''));
+T::ok('pesan menyebut kolom nomor', stripos((string) ($res['error'] ?? ''), 'nomor') !== false,
+    'error=' . ($res['error'] ?? ''));
+
+// File kosong / tanpa baris data.
+$res = Schedule::itemsFromCsv('', $defs, $now);
+T::eq('file kosong -> tidak ada item', 0, count($res['items']));
+T::ok('file kosong -> ada error', ($res['error'] ?? '') !== '');
+
+$res = Schedule::itemsFromCsv("nomor,pesan,tanggal\n", $defs, $now);
+T::eq('hanya header -> tidak ada item', 0, count($res['items']));
+T::ok('hanya header -> ada error', ($res['error'] ?? '') !== '');
+
+// Duplikat dihitung, bukan diam-diam dihapus.
+$dup = "nomor,pesan,tanggal,jam\n"
+     . "081234567890,Halo,09/10/2026,14:30\n"
+     . "081234567890,Halo,09/10/2026,14:30\n";
+$res = Schedule::itemsFromCsv($dup, $defs, $now);
+T::eq('duplikat dihitung', 1, $res['duplicates']);
+T::eq('duplikat tidak jadi item', 1, count($res['items']));
+
+// Batas jumlah baris import.
+$many = "nomor,pesan,tanggal,jam\n";
+for ($i = 0; $i < Schedule::MAX_BATCH + 3; $i++) {
+    $many .= '08123' . str_pad((string) $i, 6, '0', STR_PAD_LEFT) . ',p' . $i . ",09/10/2026,14:30\n";
+}
+$res = Schedule::itemsFromCsv($many, $defs, $now);
+T::eq('dipotong ke MAX_BATCH', Schedule::MAX_BATCH, count($res['items']));
+T::eq('kelebihan dilaporkan', 3, $res['overflow']);
+
+// ===========================================================================
+T::group('Schedule::itemsFromRows - JSON dari browser jadi daftar item');
+
+$rows = [
+    ['nomor' => '081234567890', 'pesan' => 'Halo', 'tanggal' => '09/10/2026', 'jam' => '14:30'],
+    ['nomor' => '081298765432', 'pesan' => 'Hai', 'kapan' => 'besok 08:00'],
+];
+$res = Schedule::itemsFromRows($rows, $defs, $now);
+T::eq('dua baris dari JSON', 2, count($res['items']));
+T::eq('waktu relatif besok dari JSON', '2026-10-09 08:00:00', $res['items'][1]['data']['scheduled_at']);
+
+// Kunci kanonik (dipakai API) juga harus diterima.
+$rows = [
+    ['to' => '081234567890', 'text' => 'Halo', 'scheduled_at' => '2026-10-09 14:30'],
+];
+$res = Schedule::itemsFromRows($rows, $defs, $now);
+T::eq('kunci kanonik diterima', 1, count($res['items']));
+
+// Baris yang bukan array (JSON rusak / form yang mengirim string) harus
+// dilewati, bukan membuat seluruh import mati.
+$rows = [
+    ['nomor' => '081234567890', 'pesan' => 'Halo', 'tanggal' => '09/10/2026', 'jam' => '14:30'],
+    'bukan-array',
+    ['nomor' => '081298765432', 'pesan' => 'Hai', 'tanggal' => '09/10/2026', 'jam' => '14:30'],
+];
+$res = Schedule::itemsFromRows($rows, $defs, $now);
+T::eq('baris rusak dilewati', 2, count($res['items']));
+T::eq('baris rusak dilaporkan', 1, count($res['rejected']));
+
+// Baris dengan kunci berbeda dari baris pertama: kolom yang tidak ada
+// dianggap kosong (dan akan menghasilkan error yang jelas), bukan fatal.
+$rows = [
+    ['nomor' => '081234567890', 'pesan' => 'Halo', 'tanggal' => '09/10/2026', 'jam' => '14:30'],
+    ['nomor' => '081298765432'],
+];
+$res = Schedule::itemsFromRows($rows, $defs, $now);
+T::eq('kunci hilang di baris lain ditolak dengan error', 1, count($res['items']));
+T::ok('baris kedua ada errornya', count($res['rejected']) === 1,
+    json_encode($res['rejected']));
+
+// Input bukan list sama sekali.
+$res = Schedule::itemsFromRows([], $defs, $now);
+T::eq('rows kosong -> tidak ada item', 0, count($res['items']));
+T::ok('rows kosong -> ada error', ($res['error'] ?? '') !== '');
+
+// ===========================================================================
+T::group('Integrasi DB - tabel scheduled_messages');
+
+if (!TestDb::available()) {
+    T::skip('test integrasi scheduled_messages', 'koneksi MySQL gagal');
+} else {
+    Db::connect($CFG['db']);
+    $pdo = TestDb::pdo();
+    $found = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+
+    T::ok('tabel scheduled_messages ada', in_array('scheduled_messages', $found, true));
+
+    $dev = Repo::devices()->findByCode('nabil');
+    if ($dev === null) {
+        T::skip('repo jadwal', 'device uji "nabil" tidak ada');
+    } else {
+        $repo = Repo::schedules();
+
+        // Sisipkan jadwal 1 menit lalu -> harusdue.
+        $pastId = Db::insert('scheduled_messages', [
+            'device_code' => $dev['device_code'],
+            'target_phone' => '628999999001',
+            'target_jid' => '628999999001@s.whatsapp.net',
+            'text' => 'uji jadwal',
+            'scheduled_at' => date('Y-m-d H:i:s', time() - 60),
+            'delay_min_sec' => 30,
+            'delay_max_sec' => 90,
+            'status' => 'pending',
+            'batch_code' => 'uji',
+            'created_by' => null,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        // Jadwal 1 jam lagi -> belum due.
+        $futureId = Db::insert('scheduled_messages', [
+            'device_code' => $dev['device_code'],
+            'target_phone' => '628999999002',
+            'target_jid' => '628999999002@s.whatsapp.net',
+            'text' => 'uji jadwal nanti',
+            'scheduled_at' => date('Y-m-d H:i:s', time() + 3600),
+            'delay_min_sec' => 30,
+            'delay_max_sec' => 90,
+            'status' => 'pending',
+            'batch_code' => 'uji',
+            'created_by' => null,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $due = $repo->claimDue(10);
+        $dueIds = array_map(static function ($r) { return (int) $r['id']; }, $due);
+        T::ok('jadwal yang sudah lewat waktu ikut ter-claim', in_array($pastId, $dueIds, true), json_encode($dueIds));
+        T::ok('jadwal yang belum waktunya TIDAK ikut', !in_array($futureId, $dueIds, true), json_encode($dueIds));
+
+        foreach ($due as $d) {
+            T::ok('baris ter-claim statusnya queued', ($d['status'] ?? '') === 'queued', 'status=' . ($d['status'] ?? '?'));
+        }
+
+        // Klaim kedua tidak boleh mengambil baris yang sama (idempoten).
+        $due2 = array_map(static function ($r) { return (int) $r['id']; }, $repo->claimDue(10));
+        T::ok('klaim kedua tidak dobel', !in_array($pastId, $due2, true), json_encode($due2));
+
+        // Batalkan jadwal yang belum dikirim.
+        Db::query("UPDATE scheduled_messages SET status='pending' WHERE id=?", [$pastId]);
+        $cancelled = $repo->cancel($futureId, 'uji');
+        T::eq('cancel mengembalikan 1', 1, $cancelled);
+        T::eq('status setelah cancel', 'cancelled', (string) Db::fetchValue('SELECT status FROM scheduled_messages WHERE id=?', [$futureId]));
+
+        // Cancel jadwal yang sudah queued harus ditolak (sudah di antrean).
+        Db::query("UPDATE scheduled_messages SET status='pending' WHERE id=?", [$pastId]);
+        $repo->claimDue(10);
+        T::eq('cancel jadwal queued ditolak', 0, $repo->cancel($pastId, 'uji'));
+
+        // Bersihkan sisa data uji.
+        Db::query('DELETE FROM scheduled_messages WHERE batch_code = ?', ['uji']);
+    }
+}
+
+// ===========================================================================
+exit(T::summary());

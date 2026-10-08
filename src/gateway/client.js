@@ -226,11 +226,29 @@ const Gateway = {
       { delay_ms: Math.round(delayMs), reason: reason || '' },
       { retries: 3 });
   },
-
   // ---- rule bot (Node ambil saat pesan masuk) -------------------------
+
   getReplies(deviceCode) {
     return request('GET', '/gateway/replies/' + encodeURIComponent(deviceCode), null, { retries: 2 })
       .catch(function () { return []; });
+  },
+
+  // ---- WA SCHEDULE ---------------------------------------------------
+
+  /**
+   * Minta api.php memindahkan jadwal yang sudah waktunya tiba ke antrean
+   * kirim. Endpoint itu yang memutuskan pesan mana yang due dan menghitung
+   * jarak antar pesannya - Node tidak punya akses tulis ke MySQL, dan juga
+   * tidak boleh, karena itu bisa ter-kirim dua kali (lihat scheduleDispatcher.js).
+   *
+   * retries: 1. Kalau hosting lambat, putaran berikutnya (15 detik lagi)
+   * akan mengambilnya - retry berlapis di sini cuma menambah beban saat
+   * hosting sedang bermasalah.
+   */
+  dispatchSchedules(limit) {
+    return request('POST', '/gateway/schedules/dispatch', {
+      limit: limit || 50,
+    }, { retries: 1, timeoutMs: 20000 });
   },
 
   // ---- settings (Node baca konfigurasi dinamis) -----------------------

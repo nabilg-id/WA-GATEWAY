@@ -1,0 +1,596 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Test integrasi HTTP untuk WA SCHEDULE.
+ *
+ * Yang diuji di sini adalah endpoint yang dipakai dashboard (zona session)
+ * dan yang dipakai Node.js (zona Bearer token):
+ *
+ *   POST /api/v1/schedules                 buat satu jadwal
+ *   POST /api/v1/schedules/preview         periksa file TANPA menyimpan
+ *   POST /api/v1/schedules/import          import XLS/CSV -> jadwal
+ *   PUT  /api/v1/schedules/{id}            ubah jadwal yang masih pending
+ *   POST /api/v1/schedules/{id}/cancel     batalkan satu
+ *   POST /api/v1/schedules/batch/{c}/cancel batalkan satu file import
+ *   DELETE /api/v1/schedules/{id}          hapus satu
+ *   POST /api/v1/gateway/schedules/dispatch  Node -> api.php (sudah waktunya)
+ *
+ * Jalankan dengan XAMPP aktif DAN kode terbaru sudah ter-deploy ke
+ * htdocs: php tests/test_schedule_http.php
+ */
+
+require __DIR__ . '/harness.php';
+
+$creds = test_credentials_or_null();
+
+$health = Http::req('GET', '/api.php/api/v1/auth/login');
+if ($health['code'] === 0) {
+    T::group('HTTP jadwal');
+    T::skip('seluruh test HTTP jadwal', 'XAMPP tidak merespons di ' . Http::$base);
+    exit(T::summary());
+}
+
+if ($creds === null) {
+    T::group('HTTP jadwal');
+    T::skip('seluruh test HTTP jadwal', 'kredensial admin tidak tersedia');
+    exit(T::summary());
+}
+[$LOGIN_USER, $LOGIN_PASS] = $creds;
+
+if (!TestDb::available()) {
+    T::group('HTTP jadwal');
+    T::skip('seluruh test HTTP jadwal', 'koneksi MySQL gagal');
+    exit(T::summary());
+}
+
+$root = dirname(__DIR__);
+$CFG  = require $root . '/config.php';
+date_default_timezone_set((string) ($CFG['app']['timezone'] ?? 'Asia/Jakarta'));
+
+$pdo = TestDb::pdo();
+
+// Bersihkan window rate limit SEBELUM suite ini jalan.
+//
+// Suite ini memanggil ~35 endpoint dalam satu menit, dan RateLimit memakai
+// fixed window per menit di MySQL. Kalau bucket 'admin:<user_id>' masih
+// penuh dari suite sebelumnya, semua request suite ini dibalas 429 - test
+// yang benar jadi FAIL hanya karena urutan suite. Ini juga alasan suite lain
+// yang jalan di menit yang sama ikut gagal: bucket-nya sama.
+//
+// Bersihkan bucket gateway dan admin, karena suite ini memakai keduanya
+// (endpoint dashboard memakai session, endpoint dispatch memakai Bearer).
+reset_rate_limit('admin');
+reset_rate_limit('gateway');
+
+// ---------------------------------------------------------------------------
+// Device uji. Dibuat langsung di DB supaya tidak bergantung pada device
+// sungguhan user (yang statusnya bisa saja offline).
+// ---------------------------------------------------------------------------
+$DEV  = 'zz_test_sched';
+$DEVG = 'zz_test_sched_gone';   // device yang akan "dihapus" (soft delete)
+
+$pdo->prepare('DELETE FROM scheduled_messages WHERE device_code IN (?, ?)')
+    ->execute([$DEV, $DEVG]);
+$pdo->prepare('DELETE FROM message_queue WHERE device_code IN (?, ?)')
+    ->execute([$DEV, $DEVG]);
+$pdo->prepare('DELETE FROM devices WHERE device_code IN (?, ?)')->execute([$DEV, $DEVG]);
+$pdo->prepare(
+    'INSERT INTO devices (device_code, name, status, created_at) VALUES (?, ?, ?, NOW())'
+)->execute([$DEV, 'Uji Jadwal', 'connected']);
+$pdo->prepare(
+    'INSERT INTO devices (device_code, name, status, deleted_at, created_at) VALUES (?, ?, ?, NOW(), NOW())'
+)->execute([$DEVG, 'Uji Jadwal Terhapus', 'disconnected']);
+
+/** Jumlah baris jadwal untuk device uji. */
+function schedCount(PDO $pdo, string $code): int
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM scheduled_messages WHERE device_code = ?');
+    $st->execute([$code]);
+    return (int) $st->fetchColumn();
+}
+
+/** Jumlah baris antrean untuk device uji. */
+function queueCount(PDO $pdo, string $code): int
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM message_queue WHERE device_code = ?');
+    $st->execute([$code]);
+    return (int) $st->fetchColumn();
+}
+
+/** Panggil endpoint zona gateway dengan Bearer token Node. */
+function gwReq(string $method, string $path, ?array $body, ?string $token): array
+{
+    $ch = curl_init(Http::$base . $path);
+    $opts = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CUSTOMREQUEST => $method,
+    ];
+    $headers = ['Accept: application/json'];
+    if ($token !== null && $token !== '') {
+        $headers[] = 'Authorization: Bearer ' . $token;
+    }
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+        $opts[CURLOPT_POSTFIELDS] = json_encode($body);
+    }
+    $opts[CURLOPT_HTTPHEADER] = $headers;
+    curl_setopt_array($ch, $opts);
+    $text = (string) curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    return ['code' => $code, 'json' => json_decode($text, true), 'body' => $text];
+}
+
+// ===========================================================================
+T::group('Jadwal - guard auth & CSRF');
+
+// Tanpa session harus ditolak. Kalau lolos, siapa pun bisa melihat jadwal
+// (dan membatalkan pesan pelanggan orang lain).
+$r = Http::req('GET', '/api.php/api/v1/schedules');
+T::eq('GET /schedules tanpa session -> 401', 401, $r['code']);
+
+$r = Http::req('GET', '/api.php/api/v1/schedules');
+T::eq('GET /schedules/stats tanpa session -> 401', 401, $r['code']);
+
+$jar  = 'admin_sched';
+$r    = Http::req('POST', '/api.php/api/v1/auth/login', $jar, [
+    'username' => $LOGIN_USER,
+    'password' => $LOGIN_PASS,
+]);
+T::eq('login -> 200', 200, $r['code']);
+$csrf = $r['json']['data']['csrf'] ?? '';
+T::ok('csrf ada', $csrf !== '');
+
+// POST tanpa CSRF harus ditolak (regresi anti-CSRF yang sudah pernah ada).
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code' => $DEV,
+    'to'          => '081234567890',
+    'text'        => 'halo',
+    'scheduled_at'=> 'besok 09:00',
+], 'token-palsu');
+T::eq('POST /schedules tanpa CSRF -> 403', 403, $r['code']);
+
+// ===========================================================================
+T::group('Jadwal - daftar & statistik');
+
+$r = Http::req('GET', '/api.php/api/v1/schedules', $jar);
+T::eq('GET /schedules -> 200', 200, $r['code']);
+T::eq('success true', true, $r['json']['success'] ?? null);
+T::ok('memuat items & total',
+    isset($r['json']['data']['items'], $r['json']['data']['total']),
+    json_encode(array_keys((array) ($r['json']['data'] ?? []))));
+
+$r = Http::req('GET', '/api.php/api/v1/schedules?device_code=' . $DEV, $jar);
+T::eq('filter device_code -> 200', 200, $r['code']);
+foreach (($r['json']['data']['items'] ?? []) as $row) {
+    T::eq('semua item milik device uji', $DEV, $row['device_code'] ?? '');
+    break;
+}
+
+$r = Http::req('GET', '/api.php/api/v1/schedules/stats', $jar);
+T::eq('GET /schedules/stats -> 200', 200, $r['code']);
+$stats = $r['json']['data'] ?? [];
+foreach (['pending', 'queued', 'sent', 'failed', 'cancelled', 'total', 'due_now'] as $key) {
+    T::ok('stats punya ' . $key, array_key_exists($key, $stats),
+        json_encode(array_keys($stats)));
+}
+T::ok('due_now tidak negatif', (int) ($stats['due_now'] ?? -1) >= 0);
+
+// ===========================================================================
+T::group('Jadwal - buat satu pesan');
+
+$before = schedCount($pdo, $DEV);
+
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code'  => $DEV,
+    'to'           => '081234567890',
+    'text'         => 'Jadwal uji coba',
+    'scheduled_at' => '09/10/2026 14:30',
+], $csrf);
+T::eq('POST /schedules -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 160));
+T::eq('satu baris tersimpan', $before + 1, schedCount($pdo, $DEV));
+
+$newId = (int) ($r['json']['data']['id'] ?? 0);
+T::ok('id dikembalikan', $newId > 0);
+
+$st = $pdo->prepare('SELECT * FROM scheduled_messages WHERE id = ?');
+$st->execute([$newId]);
+$row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('status awal pending', 'pending', $row['status'] ?? '');
+T::eq('nomor dinormalisasi', '6281234567890', $row['target_phone'] ?? '');
+T::eq('jid terbentuk', '6281234567890@s.whatsapp.net', $row['target_jid'] ?? '');
+T::eq('waktu ternormalisasi', '2026-10-09 14:30:00', $row['scheduled_at'] ?? '');
+T::eq('device_code tersimpan', $DEV, $row['device_code'] ?? '');
+
+// Gap default harus diambil dari settings, bukan 0. Gap 0 = semua pesan
+// keluar tanpa jeda.
+T::ok('delay_min_sec default > 0', (int) ($row['delay_min_sec'] ?? 0) > 0,
+    'delay_min_sec=' . var_export($row['delay_min_sec'] ?? null, true));
+T::ok('delay_max_sec >= delay_min_sec',
+    (int) ($row['delay_max_sec'] ?? 0) >= (int) ($row['delay_min_sec'] ?? 0));
+
+// NOMOR invalid harus ditolak dan TIDAK menyimpan apa pun.
+$before = schedCount($pdo, $DEV);
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code'  => $DEV,
+    'to'           => 'bukan-nomor',
+    'text'         => 'halo',
+    'scheduled_at' => 'besok 09:00',
+], $csrf);
+T::ok('nomor invalid ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+T::eq('nomor invalid tidak tersimpan', $before, schedCount($pdo, $DEV));
+
+// Waktu ngawur ditolak.
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code'  => $DEV,
+    'to'           => '081234567890',
+    'text'         => 'halo',
+    'scheduled_at' => '32/13/2026',
+], $csrf);
+T::ok('waktu ngawur ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// Device tidak terdaftar ditolak.
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code'  => 'zz_device_tidak_ada',
+    'to'           => '081234567890',
+    'text'         => 'halo',
+    'scheduled_at' => 'besok 09:00',
+], $csrf);
+T::ok('device tidak ada ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// Field tak dikenal ditolak (anti param pollution): tanpa ini, klien bisa
+// menulis status='sent' atau queue_id dan mencurigai riwayat.
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code'  => $DEV,
+    'to'           => '081234567890',
+    'text'         => 'halo',
+    'scheduled_at' => 'besok 09:00',
+    'status'       => 'sent',
+], $csrf);
+T::ok('field tak dikenal ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+T::ok('pesan error menyebut field', stripos($r['body'], 'status') !== false,
+    'body=' . substr($r['body'], 0, 140));
+
+// Teks kosong ditolak.
+$r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
+    'device_code'  => $DEV,
+    'to'           => '081234567890',
+    'text'         => '   ',
+    'scheduled_at' => 'besok 09:00',
+], $csrf);
+T::ok('pesan kosong ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// ===========================================================================
+T::group('Jadwal - import XLS/CSV');
+
+$rows = [
+    ['nomor' => '081234567891', 'pesan' => 'Baris 1', 'tanggal' => '09/10/2026', 'jam' => '14:30'],
+    ['nomor' => '081234567892', 'pesan' => 'Baris 2', 'tanggal' => '09/10/2026', 'jam' => '14:32'],
+    ['nomor' => 'bukan-nomor',   'pesan' => 'Baris 3', 'tanggal' => '09/10/2026', 'jam' => '14:34'],
+];
+
+$before = schedCount($pdo, $DEV);
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'rows'        => $rows,
+    'delay_min_sec' => '45',
+    'delay_max_sec' => '90',
+], $csrf);
+T::eq('import -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 200));
+
+$data = $r['json']['data'] ?? [];
+T::eq('dua baris dibuat', 2, (int) ($data['created'] ?? 0), json_encode($data));
+T::eq('satu baris ditolak', 1, count((array) ($data['rejected'] ?? [])));
+T::eq('baris yang salah = baris 3 di file', 3, (int) ($data['rejected'][0]['row'] ?? 0));
+T::eq('dua baris benar-benar tersimpan', $before + 2, schedCount($pdo, $DEV));
+
+$batch = (string) ($data['batch_code'] ?? '');
+T::ok('batch_code dikembalikan', $batch !== '', 'batch=' . $batch);
+
+$st = $pdo->prepare('SELECT delay_min_sec, delay_max_sec FROM scheduled_messages WHERE batch_code = ? LIMIT 1');
+$st->execute([$batch]);
+$gap = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('gap min dari form tersimpan', 45, (int) ($gap['delay_min_sec'] ?? 0));
+T::eq('gap max dari form tersimpan', 90, (int) ($gap['delay_max_sec'] ?? 0));
+
+// Gap terbalik harus DITUKAR, bukan ditolak: user tetap mau menjadwalkan.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'rows'        => [['nomor' => '081234567893', 'pesan' => 'x', 'tanggal' => '09/10/2026', 'jam' => '15:00']],
+    'delay_min_sec' => '120',
+    'delay_max_sec' => '30',
+], $csrf);
+$batch2 = (string) ($r['json']['data']['batch_code'] ?? '');
+$st->execute([$batch2]);
+$gap2 = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('gap terbalik ditukar (min)', 30, (int) ($gap2['delay_min_sec'] ?? 0));
+T::eq('gap terbalik ditukar (max)', 120, (int) ($gap2['delay_max_sec'] ?? 0));
+
+// CSV mentah (hasil "Save As CSV" dari Excel) harus bisa dipakai langsung.
+$csv = "nomor,pesan,tanggal,jam\r\n"
+     . "081234567894,Halo dari CSV,09/10/2026,16:00\r\n"
+     . "081234567895,\"Halo, ada koma\",09/10/2026,16:05\r\n";
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $csv,
+], $csrf);
+T::eq('import CSV -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 200));
+T::eq('CSV dua baris dibuat', 2, (int) ($r['json']['data']['created'] ?? 0));
+
+// Preview: validasi tanpa menyimpan. Ini yang dipakai user sebelum
+// menekan "Simpan" - kalau preview menulis, satu klik salah saja
+// menjadwalkan 500 pesan.
+$before = schedCount($pdo, $DEV);
+$r = Http::req('POST', '/api.php/api/v1/schedules/preview', $jar, [
+    'device_code' => $DEV,
+    'rows'        => $rows,
+], $csrf);
+T::eq('preview -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 200));
+$prev = $r['json']['data'] ?? [];
+T::eq('preview melaporkan jumlah valid', 2, (int) ($prev['valid'] ?? 0));
+T::eq('preview melaporkan jumlah ditolak', 1, count((array) ($prev['rejected'] ?? [])));
+T::eq('preview TIDAK menulis apa pun', $before, schedCount($pdo, $DEV));
+
+// Import tanpa device ditolak.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, ['rows' => $rows], $csrf);
+T::ok('import tanpa device ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// Import tanpa baris ditolak.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'rows'        => [],
+], $csrf);
+T::ok('import tanpa baris ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// Field tak dikenal ditolak (termasuk di import - ini endpoint yang
+// paling "__accept whatever__" kalau tidak dijaga).
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'rows'        => $rows,
+    'is_admin'    => true,
+], $csrf);
+T::ok('import field tak dikenal ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// Baris masuk blacklist harus ditolak, bukan diam-diam dijadwalkan.
+$blackJid = '628999999999@s.whatsapp.net';
+$pdo->prepare('DELETE FROM contacts WHERE jid = ?')->execute([$blackJid]);
+$pdo->prepare(
+    'INSERT INTO contacts (jid, phone_number, display_name, is_blacklisted, created_at)
+     VALUES (?, ?, ?, 1, NOW())'
+)->execute([$blackJid, '628999999999', 'Nomor Larangan']);
+
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'rows'        => [
+        ['nomor' => '081234567890', 'pesan' => 'ok', 'tanggal' => '09/10/2026', 'jam' => '17:00'],
+        ['nomor' => '628999999999', 'pesan' => 'kok', 'tanggal' => '09/10/2026', 'jam' => '17:01'],
+    ],
+], $csrf);
+T::eq('import dengan blacklist -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 200));
+T::eq('baris valid tetap dibuat', 1, (int) ($r['json']['data']['created'] ?? 0));
+T::eq('baris blacklist ditolak', 1, count((array) ($r['json']['data']['rejected'] ?? [])));
+$rejErrors = implode(' ', (array) ($r['json']['data']['rejected'][0]['errors'] ?? []));
+T::ok('alasan blacklist disebutkan', stripos($rejErrors, 'blacklist') !== false,
+    'errors=' . $rejErrors);
+
+$pdo->prepare('DELETE FROM contacts WHERE jid = ?')->execute([$blackJid]);
+
+// ===========================================================================
+T::group('Jadwal - ubah, batalkan, hapus');
+
+// Statement DILETAKAN ULANG di sini. Statement sebelumnya
+// ($st = SELECT * FROM scheduled_messages WHERE batch_code = ?) sudah dipakai
+// untuk mengecek gap, jadi meng-execute ulang dengan $newId akan mencari
+// jadwal dari batch yang salah dan selalu mengembalikan baris kosong -
+// assertion-nya lulus karena membandingkan '' dengan nilai, bukan karena
+// endpoint-nya benar.
+$st = $pdo->prepare('SELECT * FROM scheduled_messages WHERE id = ?');
+
+// Ubah jadwal yang masih pending.
+$r = Http::req('PUT', '/api.php/api/v1/schedules/' . $newId, $jar, [
+    'scheduled_at' => '10/10/2026 08:00',
+    'text'         => 'Jadwal diubah',
+], $csrf);
+T::eq('PUT jadwal pending -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+$st->execute([$newId]);
+$row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('waktu baru tersimpan', '2026-10-10 08:00:00', $row['scheduled_at'] ?? '');
+T::eq('teks baru tersimpan', 'Jadwal diubah', $row['text'] ?? '');
+
+// Nomor invalid saat ubah harus ditolak dan TIDAK mengubah apa pun.
+$r = Http::req('PUT', '/api.php/api/v1/schedules/' . $newId, $jar, [
+    'to' => 'bukan-nomor',
+], $csrf);
+T::ok('ubah dengan nomor invalid ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+$st->execute([$newId]);
+$row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+T::eq('nomor lama tidak berubah', '6281234567890', $row['target_phone'] ?? '');
+
+// Batalkan.
+$r = Http::req('POST', '/api.php/api/v1/schedules/' . $newId . '/cancel', $jar, [], $csrf);
+T::eq('cancel -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+$st->execute([$newId]);
+T::eq('status jadi cancelled', 'cancelled', (string) ($st->fetch(PDO::FETCH_ASSOC)['status'] ?? ''));
+
+// Batalkan dua kali harus ditolak: kalau "berhasil" diam-diam, user
+// mengira jadwal dicancel padahal barisnya sudah diproses worker.
+$r = Http::req('POST', '/api.php/api/v1/schedules/' . $newId . '/cancel', $jar, [], $csrf);
+T::ok('cancel kedua ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+// Batalkan seluruh batch import.
+$before = schedCount($pdo, $DEV);
+$r = Http::req('POST', '/api.php/api/v1/schedules/batch/' . $batch . '/cancel', $jar, [], $csrf);
+T::eq('cancel batch -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+T::ok('ada baris yang dibatalkan', (int) ($r['json']['data']['cancelled'] ?? 0) > 0);
+$st = $pdo->prepare("SELECT COUNT(*) FROM scheduled_messages
+                     WHERE batch_code = ? AND status = 'pending'");
+$st->execute([$batch]);
+T::eq('tidak ada pending tersisa di batch', 0, (int) $st->fetchColumn());
+
+// Hapus satu baris.
+$r = Http::req('DELETE', '/api.php/api/v1/schedules/' . $newId, $jar, null, $csrf);
+T::eq('DELETE jadwal -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
+
+// Statement khusus untuk cek keadian. $st di baris sebelumnya sudah
+// dipakai ulang jadi SELECT COUNT(*) ... batch_code, jadi "fetch" di situ
+// mengembalikan array aggregate, bukan baris jadwal - assertion Delete
+// akan selalu gagal walau hapusannya benar.
+$gone = $pdo->prepare('SELECT id FROM scheduled_messages WHERE id = ?');
+$gone->execute([$newId]);
+T::eq('baris benar-benar hilang', false, $gone->fetch(PDO::FETCH_ASSOC));
+
+// Hapus yang tidak ada harus 404.
+$r = Http::req('DELETE', '/api.php/api/v1/schedules/999999999', $jar, null, $csrf);
+T::eq('DELETE jadwal tidak ada -> 404', 404, $r['code']);
+
+// ===========================================================================
+T::group('Gateway - dispatch jadwal (dipanggil Node.js)');
+
+// Token bridge dari .env Node (sudah dipakai test_http.php juga).
+$envToken = '';
+$envFile = dirname($root) . '/.env';
+if (is_file($envFile)) {
+    foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+        if (stripos($line, 'GATEWAY_TOKEN=') === 0) {
+            $envToken = trim(substr($line, strlen('GATEWAY_TOKEN=')));
+            break;
+        }
+    }
+}
+
+// Tanpa token harus 401 - endpoint ini menaruh pesan ke antrean kirim.
+$r = gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 10], null);
+T::ok('dispatch tanpa token ditolak', $r['code'] >= 400, 'code=' . $r['code']);
+
+if ($envToken === '') {
+    T::skip('test dispatch jadwal', 'GATEWAY_TOKEN tidak ditemukan di .env Node');
+} else {
+    $r = gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 10], 'token-palsu');
+    T::eq('dispatch dengan token salah -> 401', 401, $r['code']);
+
+    // Dua jadwal yang SUDAH waktunya tiba + satu yang belum.
+    $past   = date('Y-m-d H:i:s', time() - 120);
+    $future = date('Y-m-d H:i:s', time() + 7200);
+
+    $pdo->prepare('DELETE FROM scheduled_messages WHERE device_code IN (?, ?)')
+        ->execute([$DEV, $DEVG]);
+    $pdo->prepare('DELETE FROM message_queue WHERE device_code IN (?, ?)')
+        ->execute([$DEV, $DEVG]);
+
+    $ins = $pdo->prepare(
+        'INSERT INTO scheduled_messages
+            (device_code, target_phone, target_jid, text, scheduled_at,
+             delay_min_sec, delay_max_sec, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 60, 60, ?, NOW())'
+    );
+    $ins->execute([$DEV, '628111000001', '628111000001@s.whatsapp.net', 'due 1', $past, 'pending']);
+    $dueId1 = (int) $pdo->lastInsertId();
+    $ins->execute([$DEV, '628111000002', '628111000002@s.whatsapp.net', 'due 2', $past, 'pending']);
+    $dueId2 = (int) $pdo->lastInsertId();
+    $ins->execute([$DEV, '628111000003', '628111000003@s.whatsapp.net', 'nanti', $future, 'pending']);
+    $futureId = (int) $pdo->lastInsertId();
+
+    // Jadwal untuk device yang sudah soft-delete: tidak akan pernah bisa
+    // terkirim, jadi harus ditandai failed dengan alasan - bukan diam-diam
+    // menggantung "Menunggu" selamanya di dashboard.
+    $ins->execute([$DEVG, '628111000004', '628111000004@s.whatsapp.net', 'device hilang', $past, 'pending']);
+    $goneId = (int) $pdo->lastInsertId();
+
+    $queueBefore = queueCount($pdo, $DEV);
+
+    // Jumlah device harus tetap sama setelah dispatch. Ini yang Reputation:
+    // kalau dispatch membuat device baru (atau membangkitkan kembali device
+    // yang dihapus), satu jadwal bisa memicu loop device & QR.
+    $devicesBefore = (int) $pdo->query('SELECT COUNT(*) FROM devices')->fetchColumn();
+
+    $r = gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 10], $envToken);
+    T::eq('dispatch -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 200));
+
+    $d = $r['json']['data'] ?? [];
+    T::eq('dua jadwal diproses', 2, (int) ($d['dispatched'] ?? -1), json_encode($d));
+    T::eq('satu dilewati (device hilang)', 1, (int) ($d['skipped'] ?? -1), json_encode($d));
+    T::eq('tidak ada yang gagal diam-diam', 0, (int) ($d['failed'] ?? -1), json_encode($d));
+
+    T::eq('dua baris baru di antrean', $queueBefore + 2, queueCount($pdo, $DEV));
+
+    // Jadwal yang belum waktunya TIDAK boleh ikut.
+    $st = $pdo->prepare('SELECT status FROM scheduled_messages WHERE id = ?');
+    $st->execute([$futureId]);
+    T::eq('jadwal nanti tetap pending', 'pending', (string) $st->fetchColumn());
+
+    // Jadwal device yang dihapus harus failed dengan alasan jelas.
+    $st = $pdo->prepare('SELECT status, error FROM scheduled_messages WHERE id = ?');
+    $st->execute([$goneId]);
+    $goneRow = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    T::eq('jadwal device hilang jadi failed', 'failed', $goneRow['status'] ?? '');
+    T::ok('ada alasan kegagalan', ($goneRow['error'] ?? '') !== '', 'error=' . var_export($goneRow['error'] ?? null, true));
+
+    T::eq('dispatch tidak membuat device baru', $devicesBefore,
+        (int) $pdo->query('SELECT COUNT(*) FROM devices')->fetchColumn());
+
+    // Baris jadwal yang moved harus punya queue_id + source 'schedule'.
+    $st = $pdo->prepare(
+        'SELECT s.status AS s_status, s.queue_id, q.source, q.status AS q_status,
+                q.next_attempt_at, q.target_jid, q.text
+         FROM scheduled_messages s
+         LEFT JOIN message_queue q ON q.id = s.queue_id
+         WHERE s.id IN (?, ?) ORDER BY s.id'
+    );
+    $st->execute([$dueId1, $dueId2]);
+    $moved = $st->fetchAll(PDO::FETCH_ASSOC);
+
+    T::eq('dua baris punya queue_id', 2, count(array_filter(array_column($moved, 'queue_id'))));
+    foreach ($moved as $m) {
+        T::eq('status jadwal jadi queued', 'queued', $m['s_status'] ?? '');
+        T::eq('sumber antrean = schedule', 'schedule', $m['source'] ?? '');
+        T::eq('antrean pending', 'pending', $m['q_status'] ?? '');
+    }
+
+    // JARAK WAKTU: ini inti fitur "pengaturan jarak waktu agar tidak
+    // terdeteksi bot". Dua pesan due bersamaan TIDAK boleh punya
+    // next_attempt_at yang sama - harus ada jeda = gap yang diimport.
+    $times = [];
+    foreach ($moved as $m) {
+        if (!empty($m['next_attempt_at'])) {
+            $times[] = strtotime((string) $m['next_attempt_at']);
+        }
+    }
+    T::eq('dua waktu antrean tercatat', 2, count($times));
+    if (count($times) === 2) {
+        $gapSec = abs($times[1] - $times[0]);
+        T::eq('jarak antar pesan = gap yang diimport', 60, $gapSec);
+        T::ok('pesan pertama segera dikirim (tidak menunggu gap)', $times[0] <= time() + 5,
+            'selisih=' . ($times[0] - time()) . 's');
+    }
+
+    // Idempoten: panggil lagi, tidak boleh menambah baris antrean.
+    // Kalau tidak, satu jadwal terkirim DUA KALI.
+    $qBefore = queueCount($pdo, $DEV);
+    $r = gwReq('POST', '/api.php/api/v1/gateway/schedules/dispatch', ['limit' => 10], $envToken);
+    T::eq('dispatch kedua -> 200', 200, $r['code']);
+    T::eq('dispatch kedua tidak menambah antrean', $qBefore, queueCount($pdo, $DEV));
+    T::eq('dispatch kedua tidak memproses apa pun', 0, (int) ($r['json']['data']['dispatched'] ?? -1));
+
+    // Jadwal yang sudah 'queued' tidak boleh bisa di-cancel lagi.
+    $r = Http::req('POST', '/api.php/api/v1/schedules/' . $dueId1 . '/cancel', $jar, [], $csrf);
+    T::ok('jadwal yang sudah masuk antrean tidak bisa dibatalkan', $r['code'] >= 400,
+        'code=' . $r['code']);
+
+    // Bersihkan supaya test lain tidak ikut terpengaruh.
+    $pdo->prepare('DELETE FROM message_queue WHERE device_code IN (?, ?)')
+        ->execute([$DEV, $DEVG]);
+    $pdo->prepare('DELETE FROM scheduled_messages WHERE device_code IN (?, ?)')
+        ->execute([$DEV, $DEVG]);
+}
+
+// ===========================================================================
+// Bersihkan device uji apa pun yang tertinggal.
+$pdo->prepare('DELETE FROM scheduled_messages WHERE device_code IN (?, ?)')->execute([$DEV, $DEVG]);
+$pdo->prepare('DELETE FROM message_queue WHERE device_code IN (?, ?)')->execute([$DEV, $DEVG]);
+$pdo->prepare('DELETE FROM devices WHERE device_code IN (?, ?)')->execute([$DEV, $DEVG]);
+
+// ===========================================================================
+exit(T::summary());

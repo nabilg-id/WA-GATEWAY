@@ -236,7 +236,68 @@ CREATE TABLE IF NOT EXISTS `message_queue` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
--- 8. api_rate_limit - rate limiter berbasis MySQL (pengganti Redis).
+-- 8. scheduled_messages - WA SCHEDULE: pesan yang dijadwalkan (IMPORT XLS).
+--
+--    Satu baris = satu pesan untuk SATU nomor pada SATU waktu.
+--
+--    Lifecycle status:
+--      pending   : menunggu waktunya tiba (yang dilihat user di dashboard)
+--      queued    : sudah masuk message_queue, menunggu worker Node.js
+--      sent      : worker melaporkan sukses
+--      failed    : worker sudah habis percobaan / device tidak pernah online
+--      cancelled : dibatalkan user dari dashboard
+--
+--    JANGAN simpan jadwal sebagai row message_queue di awal: jadwal yang
+--    masih 3 hari lagi akan ikut terambil worker kalau next_attempt_at
+--    tidak dijaga. Dan kalau worker yang menjadwalkan (semua di RAM),
+--    jadwal hilang saat Node restart - padahal user sudah menunggu 3 hari.
+--
+--    Index (status, scheduled_at) adalah hot path: dispatcher Node.js
+--    mengambil semua baris yang sudah waktunya tiba.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `scheduled_messages` (
+  `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `device_code`    VARCHAR(64)  NOT NULL,
+  `target_phone`   VARCHAR(24)  NULL,
+  `target_jid`     VARCHAR(128) NOT NULL,
+  `text`           LONGTEXT     NOT NULL,
+  `scheduled_at`   DATETIME     NOT NULL,
+  -- Jarak antar pesan (detik) yang dipakai gateway saat memindahkan
+  -- baris ini ke message_queue. Disimpan per baris supaya satu import
+  -- bisa punya pola kirim sendiri tanpa mengubah setting global.
+  `delay_min_sec`  SMALLINT UNSIGNED NOT NULL DEFAULT 30,
+  `delay_max_sec`  SMALLINT UNSIGNED NOT NULL DEFAULT 90,
+  `status`         ENUM('pending','queued','sent','failed','cancelled')
+                   NOT NULL DEFAULT 'pending',
+  -- Row message_queue tujuan, diisi saat status jadi 'queued'
+  `queue_id`       BIGINT UNSIGNED NULL,
+  -- Pengelompokan satu kali import, jadi satu klik "Batal" bisa
+  -- membatalkan semua pesan dari file XLS itu.
+  `batch_code`     VARCHAR(32)  NULL,
+  -- Nomor baris di file import (1 = baris data pertama, tanpa header).
+  -- Penting: kalau import ditolak, user diberi tahu "baris 17" -
+  -- bukan "item ke-3" yang mustahil dicari di Excel.
+  `import_row`     SMALLINT UNSIGNED NULL,
+  `error`          VARCHAR(255) NULL,
+  `dispatched_at`  DATETIME     NULL,
+  `sent_at`        DATETIME     NULL,
+  `created_by`     INT UNSIGNED NULL,
+  `created_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_sched_due` (`status`, `scheduled_at`),
+  KEY `idx_sched_device` (`device_code`, `status`),
+  KEY `idx_sched_batch` (`batch_code`),
+  KEY `idx_sched_target` (`target_jid`),
+  KEY `idx_sched_queue` (`queue_id`),
+  CONSTRAINT `fk_sched_queue` FOREIGN KEY (`queue_id`)
+    REFERENCES `message_queue` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_sched_user` FOREIGN KEY (`created_by`)
+    REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------------
+-- 9. api_rate_limit - rate limiter berbasis MySQL (pengganti Redis).
 --
 --    Repo acuan Pramtoxz/wa-gateway pakai Redis; di VPS 1 GB kita
 --    tidak menambah ~50-100 MB RAM untuk fitur yang cukup butuh counter.
@@ -254,7 +315,7 @@ CREATE TABLE IF NOT EXISTS `api_rate_limit` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
--- 9. settings - key/value. Semua parameter anti-ban ada di sini dan
+-- 10. settings - key/value. Semua parameter anti-ban ada di sini dan
 --    bisa diubah lewat /api/v1/settings tanpa menyentuh kode.
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `settings` (
@@ -265,7 +326,7 @@ CREATE TABLE IF NOT EXISTS `settings` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
--- 10. audit_logs - jejak setiap aksi mutating
+-- 11. audit_logs - jejak setiap aksi mutating
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `audit_logs` (
   `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -310,4 +371,12 @@ INSERT IGNORE INTO `settings` (`skey`, `svalue`) VALUES
   ('TIMEZONE',                  'Asia/Jakarta'),
   ('GATEWAY_BASE_URL',          ''),
   ('NODE_API_TOKEN',            ''),
-  ('OFFLINE_AFTER_SEC',         '60');
+  ('OFFLINE_AFTER_SEC',         '60'),
+  -- WA SCHEDULE: jarak antar pesan (detik) untuk pesan terjadwal.
+  -- Dipakai kalau form import tidak diisi.
+  ('SCHEDULE_GAP_MIN_SEC',       '30'),
+  ('SCHEDULE_GAP_MAX_SEC',       '90'),
+  -- Seberapa sering Node.js menanyakan jadwal yang sudah waktunya tiba.
+  ('SCHEDULE_POLL_INTERVAL_SEC', '15'),
+  -- Batas baris per sekali import (nilai atas Schedule::MAX_BATCH).
+  ('SCHEDULE_MAX_BATCH',         '500');

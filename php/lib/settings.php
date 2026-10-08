@@ -112,6 +112,11 @@ final class Settings
             'TIMEZONE',
             'GATEWAY_BASE_URL',
             'OFFLINE_AFTER_SEC',
+            // WA SCHEDULE
+            'SCHEDULE_GAP_MIN_SEC',
+            'SCHEDULE_GAP_MAX_SEC',
+            'SCHEDULE_POLL_INTERVAL_SEC',
+            'SCHEDULE_MAX_BATCH',
         ];
     }
 

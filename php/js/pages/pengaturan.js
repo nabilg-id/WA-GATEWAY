@@ -119,6 +119,42 @@ const PagePengaturan = {
       }))
     ]);
 
+    /* ---------- WA SCHEDULE ---------- */
+    // Di card sendiri, bukan di Operasional: jarak antar pesan untuk pesan
+    // terjadwal BUKAN hal yang sama dengan jeda saat kirim. Menyamakan
+    // keduanya di satu daftar bikin operator menaikkan satu angka dan
+    // mengira yang lain ikut aman.
+    const scheduleFields = [
+      { key: 'SCHEDULE_GAP_MIN_SEC', label: 'Jarak minimum terjadwal (detik)',
+        help: 'Bawaan untuk pesan terjadwal yang form importnya kosong.' },
+      { key: 'SCHEDULE_GAP_MAX_SEC', label: 'Jarak maksimum terjadwal (detik)',
+        help: 'Batas atas 3600 detik (1 jam).' },
+      { key: 'SCHEDULE_POLL_INTERVAL_SEC', label: 'Cek jadwal tiap (detik)',
+        help: 'Seberapa sering Node.js menanyakan jadwal yang sudah waktunya tiba.' },
+      { key: 'SCHEDULE_MAX_BATCH', label: 'Maks baris per import',
+        help: 'Baris melebihi batas dibuang dan dilaporkan, bukan dipotong diam-diam.' }
+    ];
+
+    const scheduleCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'WA Schedule' }),
+          el('div', { class: 'sub', text: 'Jarak antar pesan untuk pesan terjadwal' })
+        ]),
+        el('div', { class: 'spacer' }),
+        el('button', {
+          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveSchedule'
+        }, [icon('check', 13), 'Simpan'])
+      ]),
+      el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
+        return el('div', { class: 'form-row' }, [
+          el('label', { text: f.label, for: 'set_' + f.key }),
+          el('input', { type: 'number', id: 'set_' + f.key, min: '1', value: settings[f.key] || '0' }),
+          el('div', { class: 'help', text: f.help })
+        ]);
+      }))
+    ]);
+
     /* ---------- rate limit & retensi ---------- */
     const opsFields = [
       { key: 'ADMIN_RATE_LIMIT', label: 'Rate limit dashboard (req/menit)', help: 'Untuk request dari browser.' },
@@ -180,7 +216,9 @@ const PagePengaturan = {
       el('div', { id: 'auditTable' }, loadingState('Memuat audit log...'))
     ]);
 
-    const node = el('div', {}, [accountCard, tokenCard, antiBanCard, opsCard, auditCard]);
+    const node = el('div', {}, [
+      accountCard, tokenCard, antiBanCard, scheduleCard, opsCard, auditCard,
+    ]);
 
     if (!PagePengaturan._wired) {
       wirePengaturan();
@@ -202,7 +240,8 @@ const PagePengaturan = {
 /* ---------------------------------------------------------------- aksi --- */
 
 function wirePengaturan() {
-  const need = ['btnSaveAntiBan', 'btnSaveOps', 'mPwSubmit', 'mTkCopy', 'mTkRotate']
+  const need = ['btnSaveAntiBan', 'btnSaveSchedule', 'btnSaveOps',
+                'mPwSubmit', 'mTkCopy', 'mTkRotate']
     .map(function (id) { return $id(id); });
   if (need.some(function (n) { return !n; })) {
     console.warn('[pengaturan] markup kontrol tidak ditemukan, handler dilewati');
@@ -213,6 +252,15 @@ function wirePengaturan() {
     const keys = ['MESSAGE_DELAY_MIN', 'MESSAGE_DELAY_MAX', 'MAX_MESSAGES_PER_MINUTE',
                   'MAX_MESSAGES_PER_HOUR', 'MAX_PER_RECIPIENT_HOUR', 'MAX_RETRY_ATTEMPTS'];
     saveSettings(keys, this);
+  });
+
+  $id('btnSaveSchedule').addEventListener('click', function () {
+    const keys = ['SCHEDULE_GAP_MIN_SEC', 'SCHEDULE_GAP_MAX_SEC',
+                  'SCHEDULE_POLL_INTERVAL_SEC', 'SCHEDULE_MAX_BATCH'];
+    // min 1, bukan 0: jarak 0 berarti semua pesan keluar tanpa jeda, dan
+    // 0 di sini akan lolos ke pengaturan tanpa pernah di-use sampai form
+    // import membaca setting ini sebagai jeda 0.
+    saveSettings(keys, this, 1);
   });
 
   $id('btnSaveOps').addEventListener('click', function () {
@@ -256,14 +304,23 @@ function wirePengaturan() {
   });
 }
 
-function saveSettings(keys, btn) {
+/**
+ * Simpan sekumpulan setting dari input dengan id 'set_<KEY>'.
+ *
+ * @param {Array<string>} keys
+ * @param {HTMLElement} btn tombol yang diklik (dineutralkan saat request)
+ * @param {number} [min] batas bawah. Default 0.WA Schedule memakai 1
+ *   karena 0 berarti "tanpa jeda" - nilai yang justru paling berbahaya.
+ */
+function saveSettings(keys, btn, min) {
+  const floor = (min === undefined || min === null) ? 0 : min;
   const patch = {};
   let bad = null;
 
   keys.forEach(function (k) {
     const raw = val('set_' + k);
     const n = parseInt(raw, 10);
-    if (raw === '' || isNaN(n) || n < 0) {
+    if (raw === '' || isNaN(n) || n < floor) {
       if (!bad) bad = k;
       return;
     }
@@ -271,7 +328,7 @@ function saveSettings(keys, btn) {
   });
 
   if (bad) {
-    Toast.warn('Nilai "' + bad + '" harus angka positif.');
+    Toast.warn('Nilai "' + bad + '" harus angka' + (floor > 0 ? ' minimal ' + floor : ' positif') + '.');
     return;
   }
 

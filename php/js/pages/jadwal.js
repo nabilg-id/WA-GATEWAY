@@ -1,0 +1,529 @@
+/* =============================================================================
+   Halaman: WA Schedule
+
+   "085234567890, pesan apa, kapan" - plus pengaturan jarak waktu antar
+   pesan supaya tidak terdeteksi bot.
+
+   Alur di halaman ini:
+     1. pilih device
+     2. pilih file (CSV/TSV) ATAU tempel teks
+     3. atur jarak antar pesan
+     4. Preview  -> endpoint /schedules/preview (TIDAK menulis apa pun)
+     5. Simpan   -> endpoint /schedules/import
+
+   Kenapa preview terpisah, bukan langsung simpan: import bisa menyentuh
+   ratusan baris sekaligus. Kalau file-nya salah kolom atau salah waktu,
+   user harus tahu SEBELUM ada yang tersimpan - membatalkan 300 pesan yang
+   sudah dijadwalkan jauh lebih merepotkan daripada satu klik preview.
+
+   File .xlsx TIDAK bisa dibaca langsung di browser tanpa library. Jadi
+   format yang didukung adalah CSV ("Save As" dari Excel) atau TSV (salin
+   blok lalu paste). Ada tombol unduh template supaya user tidak perlu
+   menebak nama kolom.
+   ========================================================================== */
+
+const PageJadwal = {
+  title: 'WA Schedule',
+  sub: 'Jadwalkan pesan dari file Excel, dikirim nanti dengan jeda aman',
+
+  filters: { device_code: '', status: 'pending', limit: 50, offset: 0 },
+
+  /** File yang sudah dibaca, siap dikirim ke server. */
+  draft: null,
+
+  async render() {
+    const [devices, stats, settings] = await Promise.all([
+      loadDevices(true),
+      Api.scheduleStats().catch(function () { return {}; }),
+      Api.settings().catch(function () { return {}; })
+    ]);
+
+    const sel = el('select', { id: 'schedDevice' });
+    if (!devices.length) {
+      sel.appendChild(el('option', { value: '', text: 'Tidak ada device' }));
+    } else {
+      devices.forEach(function (d) {
+        sel.appendChild(el('option', {
+          value: d.device_code,
+          text: d.name + ' (' + (d.pretty_phone || d.device_code) + ')'
+        }));
+      });
+    }
+
+    const gapMin = el('input', {
+      type: 'number', id: 'schedGapMin', min: '1', max: '3600',
+      value: String(settings.SCHEDULE_GAP_MIN_SEC || 30)
+    });
+    const gapMax = el('input', {
+      type: 'number', id: 'schedGapMax', min: '1', max: '3600',
+      value: String(settings.SCHEDULE_GAP_MAX_SEC || 90)
+    });
+
+    const fileInput = el('input', {
+      type: 'file', id: 'schedFile', accept: '.csv,.tsv,.txt,text/csv,text/plain',
+      onchange: readPickedFile
+    });
+
+    const node = el('div', {}, [
+      /* ---- ringkasan ---- */
+      el('div', { class: 'grid grid-5', style: 'margin-bottom:18px', id: 'jadwalStats' },
+        jadwalStatBoxes(stats)),
+
+      /* ---- import ---- */
+      el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          el('div', {}, [
+            el('h3', { text: 'Jadwalkan dari File' }),
+            el('div', { class: 'sub', text: 'Format CSV dari Excel. Kolom: nomor, pesan, tanggal, jam' })
+          ]),
+          el('div', { class: 'spacer' }),
+          el('button', {
+            class: 'btn btn-sm', type: 'button', onclick: downloadTemplate
+          }, [icon('download', 13), 'Unduh Template'])
+        ]),
+
+        el('div', { class: 'form-row' }, [
+          el('label', { text: 'Device *' }),
+          sel,
+          el('div', { class: 'help', text: 'Device yang dipakai untuk mengirim semua pesan dari file ini.' })
+        ]),
+
+        el('div', { class: 'form-grid' }, [
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Jarak Minimum (detik) *' }),
+            gapMin
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Jarak Maksimum (detik) *' }),
+            gapMax
+          ])
+        ]),
+        el('div', { class: 'help', style: 'margin-top:-6px;margin-bottom:14px' },
+          'Jarak antar pesan dipakai Node.js saat waktunya tiba. Jarak 0 berarti ' +
+          'semua pesan keluar beruntun - itu pola paling cepat membuat nomor kena ban.'),
+
+        el('div', { class: 'form-row' }, [
+          el('label', { text: 'File (CSV) atau Tempel Teks' }),
+          fileInput,
+          el('div', { class: 'help' },
+            'Buka file di Excel > File > Save As > CSV, atau salin blok data lalu tempel di bawah.')
+        ]),
+
+        el('div', { class: 'form-row' }, [
+          el('label', { text: 'Tempel Data (alternatif file)' }),
+          el('textarea', {
+            id: 'schedPaste', style: 'min-height:120px',
+            placeholder: 'nomor,pesan,tanggal,jam\n081234567890,Halo kak,09/10/2026,14:30'
+          })
+        ]),
+
+        el('div', { class: 'chips' }, [
+          el('button', {
+            class: 'btn', type: 'button', onclick: previewImport
+          }, [icon('search', 14), 'Periksa File (Preview)']),
+          el('button', {
+            class: 'btn btn-primary', type: 'button', onclick: saveImport, id: 'schedSaveBtn'
+          }, [icon('check', 14), 'Simpan Jadwal'])
+        ]),
+
+        el('div', { id: 'schedPreview', style: 'margin-top:16px' }),
+        el('div', { class: 'help', style: 'margin-top:10px' },
+          'Simpan baru aktif setelah preview berhasil - ini mencegah file salah kolom ' +
+          'langsung menjadwalkan ratusan pesan.')
+      ]),
+
+      /* ---- daftar ---- */
+      el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          el('div', {}, [
+            el('h3', { text: 'Jadwal Terjadwal' }),
+            el('div', { class: 'sub', text: 'Node.js memindahkan pesan ke antrean saat waktunya tiba' })
+          ]),
+          el('div', { class: 'spacer' }),
+          el('button', {
+            class: 'btn btn-sm', type: 'button', onclick: function () { PageJadwal.load(); }
+          }, [icon('refresh', 14), 'Refresh'])
+        ]),
+        el('div', { class: 'toolbar' }, [
+          el('div', { style: 'min-width:150px' }, [
+            el('label', { text: 'Status' }),
+            el('select', {
+              onchange: function () {
+                PageJadwal.filters.status = this.value;
+                PageJadwal.filters.offset = 0;
+                PageJadwal.load();
+              }
+            }, [
+              el('option', { value: 'pending', text: 'Menunggu' }),
+              el('option', { value: 'queued', text: 'Masuk antrean' }),
+              el('option', { value: 'sent', text: 'Terkirim' }),
+              el('option', { value: 'failed', text: 'Gagal' }),
+              el('option', { value: 'cancelled', text: 'Dibatalkan' }),
+              el('option', { value: '', text: 'Semua status' })
+            ])
+          ]),
+          el('div', { style: 'min-width:200px' }, [
+            el('label', { text: 'Device' }),
+            el('select', {
+              onchange: function () {
+                PageJadwal.filters.device_code = this.value;
+                PageJadwal.filters.offset = 0;
+                PageJadwal.load();
+              }
+            }, [el('option', { value: '', text: 'Semua device' })]
+              .concat(devices.map(function (d) {
+                return el('option', { value: d.device_code, text: d.name });
+              })))
+          ])
+        ]),
+        el('div', { id: 'jadwalTable' }, loadingState('Memuat jadwal...'))
+      ])
+    ]);
+
+    // Initial load di mount(), bukan render(): node belum ada di DOM.
+    return {
+      node: node,
+      mount: function () {
+        PageJadwal.load();
+
+        return startPolling(function () {
+          if (document.hidden) throw new Error('skip');
+          return PageJadwal.load(true);
+        }, 15000);
+      }
+    };
+  },
+
+  load: function (silent) {
+    const box = $id('jadwalTable');
+    if (!box) return Promise.resolve();
+    if (!silent) renderInto(box, loadingState('Memuat jadwal...'));
+
+    return Api.schedules(PageJadwal.filters).then(function (r) {
+      const items = (r && r.items) || [];
+
+      Api.scheduleStats().then(function (s) {
+        const box2 = $id('jadwalStats');
+        if (box2) {
+          clear(box2);
+          jadwalStatBoxes(s).forEach(function (n) { box2.appendChild(n); });
+        }
+      });
+
+      if (!items.length) {
+        renderInto(box, emptyState('Belum ada jadwal',
+          'Import file di atas, atau jadwalkan satu pesan manual.', 'schedule'));
+        return;
+      }
+
+      renderInto(box, el('div', {}, [
+        el('div', { class: 'table-wrap' }, [
+          el('table', {}, [
+            el('thead', {}, [
+              el('tr', {}, [
+                el('th', { class: 'nowrap', text: 'Dikirim' }),
+                el('th', { text: 'Tujuan' }),
+                el('th', { text: 'Isi' }),
+                el('th', { class: 'nowrap', text: 'Jarak' }),
+                el('th', { class: 'nowrap', text: 'Status' }),
+                el('th', { class: 'nowrap', text: '' })
+              ])
+            ]),
+            el('tbody', {}, items.map(jadwalRow))
+          ])
+        ]),
+        jadwalPagination(r)
+      ]));
+    }).catch(function (err) {
+      if (!silent) {
+        renderInto(box, errorState(err, function () { PageJadwal.load(); }));
+      }
+    });
+  }
+};
+
+function jadwalStatBoxes(s) {
+  return [
+    miniStat('Menunggu', s.pending || 0),
+    miniStat('Masuk Antrean', s.queued || 0),
+    miniStat('Siap Kirim', s.due_now || 0),
+    miniStat('Terkirim', s.sent || 0, '', 'accent'),
+    miniStat('Gagal', s.failed || 0, '', (s.failed || 0) > 0 ? 'danger' : '')
+  ];
+}
+
+function jadwalRow(item) {
+  const canEdit = item.status === 'pending';
+
+  return el('tr', {}, [
+    el('td', { class: 'nowrap' }, [
+      el('div', { text: fmtDateTime(item.scheduled_at) }),
+      el('div', { class: 'cell-sub', text: fmtAgo(item.scheduled_at) })
+    ]),
+    el('td', {}, [
+      el('div', { class: 'mono', text: Sheet.prettyPhone(item.target_phone) }),
+      el('div', { class: 'cell-sub mono', text: item.device_code })
+    ]),
+    el('td', {}, [
+      el('div', { style: 'white-space:pre-wrap;word-break:break-word',
+        text: truncate(item.text || '(kosong)', 110) }),
+      item.error ? el('div', { class: 'cell-sub', style: 'color:var(--danger)',
+        text: truncate(item.error, 70) }) : null
+    ]),
+    el('td', { class: 'nowrap' }, [
+      el('div', { class: 'cell-sub',
+        text: fmtNum(item.delay_min_sec || 0) + '-' + fmtNum(item.delay_max_sec || 0) + 's' })
+    ]),
+    el('td', { class: 'nowrap' }, [
+      // 'pending' di tabel jadwal berarti "menunggu jadwalnya tiba", bukan
+      // "menunggu worker". Labelnya dibuat berbeda supaya tidak tertukar
+      // dengan status antrean.
+      statusBadge(item.status === 'pending' ? 'waiting' : item.status)
+    ]),
+    el('td', { class: 'nowrap' }, [
+      canEdit ? el('button', {
+        class: 'btn btn-sm', type: 'button',
+        title: 'Batalkan jadwal',
+        onclick: function () { cancelOne(item.id); }
+      }, [icon('x', 13), 'Batal']) : el('span', { class: 'cell-sub', text: '-' })
+    ])
+  ]);
+}
+
+function jadwalPagination(r) {
+  const f = PageJadwal.filters;
+  const pages = Math.max(1, Math.ceil((r.total || 0) / f.limit));
+  const page = Math.floor(f.offset / f.limit) + 1;
+
+  return el('div', { class: 'pagination' }, [
+    el('button', {
+      class: 'btn btn-sm', type: 'button', disabled: f.offset === 0,
+      onclick: function () { f.offset = Math.max(0, f.offset - f.limit); PageJadwal.load(); }
+    }, [svgArrow('left', 13), 'Sebelumnya']),
+    el('span', { text: 'Halaman ' + page + ' dari ' + pages + ' · total ' + fmtNum(r.total || 0) }),
+    el('button', {
+      class: 'btn btn-sm', type: 'button', disabled: f.offset + f.limit >= (r.total || 0),
+      onclick: function () { f.offset = f.offset + f.limit; PageJadwal.load(); }
+    }, [svgArrow('right', 13), 'Berikutnya'])
+  ]);
+}
+
+/* ------------------------------------------------------------------ import */
+
+/** Pesan error pertama dari ApiError, enak dibaca untuk user. */
+function importErrorText(err) {
+  if (!err) return 'Gagal memproses file.';
+  if (err.fieldText) {
+    const t = err.fieldText('file');
+    if (t) return t;
+  }
+  return err.message || 'Gagal memproses file.';
+}
+
+/**
+ * Baca file yang dipilih. FileReader, bukan FileReader.readAsText dengan
+ * encoding default - beberapa file dari Excel Indonesia punya UTF-8 BOM
+ * yang harus dibuang (Sheet.parse yang melakukannya).
+ */
+function readPickedFile() {
+  const input = $id('schedFile');
+  if (!input || !input.files || !input.files[0]) return;
+
+  const file = input.files[0];
+  const reader = new FileReader();
+
+  reader.onload = function (e) {
+    const text = String(e.target.result || '');
+    $id('schedPaste').value = text;
+    PageJadwal.draft = null;
+    renderInto($id('schedPreview'), el('div', { class: 'help' },
+      'File terbaca (' + fmtNum(file.size) + ' byte). Klik "Periksa File" untuk melihat hasilnya.'));
+    lockSaveButton(false);
+  };
+
+  reader.onerror = function () {
+    Toast.error('Gagal membaca file.');
+  };
+
+  reader.readAsText(file);
+}
+
+/** Aktifkan/nonaktifkan tombol Simpan sesuai ada tidaknya draft. */
+function lockSaveButton(locked) {
+  const btn = $id('schedSaveBtn');
+  if (btn) btn.disabled = !!locked;
+}
+
+/**
+ * Hitung payload import dari input user (file atau teks tempel).
+ *
+ * @returns {{ok:boolean, payload:?object, error:string}}
+ */
+function buildImportPayload() {
+  const device = val('schedDevice');
+  if (!device) return { ok: false, payload: null, error: 'Pilih device dulu.' };
+
+  const raw = $id('schedPaste').value.trim();
+  if (!raw) {
+    return { ok: false, payload: null, error: 'Pilih file atau tempel data dulu.' };
+  }
+
+  const parsed = Sheet.toRows(raw);
+  if (parsed.error) {
+    return { ok: false, payload: null, error: parsed.error };
+  }
+
+  return {
+    ok: true,
+    error: '',
+    payload: {
+      device_code: device,
+      rows: parsed.rows,
+      delay_min_sec: val('schedGapMin') || '30',
+      delay_max_sec: val('schedGapMax') || '90'
+    }
+  };
+}
+
+/** Periksa file tanpa menyimpan. */
+function previewImport() {
+  const built = buildImportPayload();
+  if (!built.ok) {
+    renderInto($id('schedPreview'), el('div', { class: 'alert alert-warn', text: built.error }));
+    lockSaveButton(true);
+    return;
+  }
+
+  renderInto($id('schedPreview'), loadingState('Memeriksa file...'));
+  lockSaveButton(true);
+
+  Api.previewScheduleImport(built.payload).then(function (r) {
+    PageJadwal.draft = built.payload;
+    lockSaveButton(false);
+    renderInto($id('schedPreview'), previewReport(r, false));
+  }).catch(function (err) {
+    PageJadwal.draft = null;
+    lockSaveButton(true);
+    renderInto($id('schedPreview'),
+      el('div', { class: 'alert alert-danger', text: importErrorText(err) }));
+  });
+}
+
+/** Simpan jadwal yang sudah di-preview. */
+function saveImport() {
+  if (!PageJadwal.draft) {
+    Toast.warn('Periksa file dulu sebelum menyimpan.');
+    return;
+  }
+
+  const rows = PageJadwal.draft.rows || [];
+  confirmDialog({
+    title: 'Simpan ' + rows.length + ' pesan terjadwal?',
+    body: el('div', {}, [
+      el('p', { text: 'Pesan dijadwalkan di database. Node.js mengirimnya otomatis saat waktunya tiba.' }),
+      el('p', { style: 'margin-top:8px;color:var(--warn)' },
+        'Pastikan device yang dipilih sudah terhubung. Kalau device offline saat waktunya tiba, ' +
+        'pesan menunggu di antrean (bukan hilang).')
+    ]),
+    okText: 'Simpan',
+    danger: false
+  }).then(function (yes) {
+    if (!yes) return;
+
+    Api.importSchedules(PageJadwal.draft).then(function (r) {
+      Toast.ok(fmtNum(r.created || 0) + ' pesan dijadwalkan.');
+
+      const parts = [];
+      if (r.duplicates) parts.push(fmtNum(r.duplicates) + ' duplikat dilewati');
+      if (r.overflow) parts.push(fmtNum(r.overflow) + ' melebihi batas dibuang');
+      if (parts.length) Toast.show(parts.join(' · '), 'warn', 6000);
+
+      renderInto($id('schedPreview'), previewReport(r, true));
+
+      PageJadwal.draft = null;
+      $id('schedFile').value = '';
+      lockSaveButton(true);
+      PageJadwal.load();
+    }).catch(Toast.apiError);
+  });
+}
+
+/**
+ * Laporan hasil preview / import.
+ *
+ * Baris yang DITOLAK selalu ditampilkan lengkap dengan nomor baris - itu
+ * satu-satunya cara user tahu baris mana di Excel yang harus diperbaiki.
+ * Kalau hanya dilaporkan jumlahnya ("3 baris ditolak"), user tidak akan
+ * pernah menemukannya di file.
+ */
+function previewReport(r, saved) {
+  const rejected = (r && r.rejected) || [];
+  const valid = saved ? (r.created || 0) : (r.valid || 0);
+
+  const head = el('div', {}, [
+    el('div', { class: 'chips', style: 'margin-bottom:12px' }, [
+      el('span', { class: 'chip', text: fmtNum(valid) + ' baris valid' }),
+      rejected.length ? el('span', { class: 'chip', text: fmtNum(rejected.length) + ' ditolak' }) : null,
+      r && r.duplicates ? el('span', { class: 'chip', text: fmtNum(r.duplicates) + ' duplikat' }) : null,
+      r && r.overflow ? el('span', { class: 'chip', text: fmtNum(r.overflow) + ' melebihi batas' }) : null,
+      r && r.gap ? el('span', { class: 'chip', text: 'Jarak ' + r.gap.min + '-' + r.gap.max + ' detik' }) : null
+    ])
+  ]);
+
+  if (!rejected.length) {
+    head.appendChild(el('div', { class: 'alert alert-ok' },
+      saved ? 'Semua baris tersimpan.' : 'Semua baris valid. Tekan "Simpan Jadwal" untuk menyimpan.'));
+    return head;
+  }
+
+  head.appendChild(el('div', { class: 'alert alert-warn' }, [
+    el('strong', { text: 'Baris yang ditolak: ' }),
+    'Nomor baris merujuk ke file Excel (baris 1 = baris data pertama, tanpa header).'
+  ]));
+
+  head.appendChild(el('div', { class: 'table-wrap', style: 'margin-top:12px' }, [
+    el('table', {}, [
+      el('thead', {}, [el('tr', {}, [
+        el('th', { class: 'nowrap', text: 'Baris' }),
+        el('th', { text: 'Alasan' })
+      ])]),
+      el('tbody', {}, rejected.map(function (x) {
+        return el('tr', {}, [
+          el('td', { class: 'mono nowrap', text: '#' + (x.row || '?') }),
+          el('td', { text: (x.errors || []).join(' ') })
+        ]);
+      }))
+    ])
+  ]));
+
+  return head;
+}
+
+/** Batalkan satu jadwal. */
+function cancelOne(id) {
+  confirmDialog({
+    title: 'Batalkan jadwal ini?',
+    body: 'Pesan tidak akan dikirim.',
+    okText: 'Batalkan',
+    danger: true
+  }).then(function (yes) {
+    if (!yes) return;
+
+    Api.cancelSchedule(id).then(function () {
+      Toast.ok('Jadwal dibatalkan.');
+      PageJadwal.load();
+    }).catch(Toast.apiError);
+  });
+}
+
+/** Unduh template CSV supaya user tahu format yang diharapkan. */
+function downloadTemplate() {
+  const blob = new Blob(['﻿' + Sheet.template()], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: 'template-wa-schedule.csv' });
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  Toast.show('Template diunduh. Buka di Excel, isi, lalu simpan ulang sebagai CSV.', 'ok', 5000);
+}

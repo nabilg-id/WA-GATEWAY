@@ -114,6 +114,18 @@ final class Repo
         return self::$cache['queue'];
     }
 
+    /** WA SCHEDULE: pesan terjadwal yang belum waktunya tiba. */
+    public static function schedules(): ScheduleRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['schedules'])) {
+            self::$cache['schedules'] = new ScheduleRepo();
+        }
+        return self::$cache['schedules'];
+    }
+
     /**
      * Ringkasan untuk halaman dashboard.
      */
@@ -1357,5 +1369,334 @@ final class QueueRepo
              WHERE status = 'processing' AND claimed_at IS NOT NULL AND claimed_at < ?",
             [$cutoff]
         )->rowCount();
+    }
+}
+
+// ===========================================================================
+// WA SCHEDULE
+// ===========================================================================
+
+/**
+ * Repository untuk scheduled_messages (WA SCHEDULE).
+ *
+ * Bedanya dengan QueueRepo: di sini baris BELUM layak kirim. Baris hanya
+ * dipindahkan ke message_queue oleh dispatcher Node.js saat scheduled_at
+ * sudah tercapai - itu yang membuat "0852..., pesan apa, kapan" bekerja.
+ */
+final class ScheduleRepo
+{
+    /** Status yang masih bisa diubah / dibatalkan user. */
+    public const OPEN_STATUS = 'pending';
+
+    /**
+     * Simpan banyak item jadwal sekaligus (hasil import XLS).
+     *
+     * Satu transaksi untuk seluruh batch: kalau insert baris ke-40 gagal,
+     * tidak boleh ada 39 pesan yang sudah tersimpan dan terpakai separuh -
+     * user akan mengira seluruh file masuk, padahal 90 baris hilang.
+     *
+     * @param array<int,array<string,mixed>> $items item dari Schedule::itemFromRow()
+     * @return array<int,int> daftar id yang dibuat
+     */
+    public function createBulk(array $items, array $common): array
+    {
+        if ($items === []) {
+            return [];
+        }
+
+        $deviceCode = (string) ($common['device_code'] ?? '');
+        $batchCode  = (string) ($common['batch_code'] ?? '');
+        $createdBy  = $common['created_by'] ?? null;
+        $gapMin     = (int) ($common['delay_min_sec'] ?? Schedule::GAP_MIN_DEFAULT);
+        $gapMax     = (int) ($common['delay_max_sec'] ?? Schedule::GAP_MAX_DEFAULT);
+        $now        = date('Y-m-d H:i:s');
+
+        return Db::transaction(static function () use (
+            $items, $deviceCode, $batchCode, $createdBy, $gapMin, $gapMax, $now
+        ) {
+            $ids = [];
+            foreach ($items as $item) {
+                $d = $item['data'];
+                $ids[] = Db::insert('scheduled_messages', [
+                    'device_code'   => $deviceCode,
+                    'target_phone'  => $d['target_phone'],
+                    'target_jid'    => $d['target_jid'],
+                    'text'          => $d['text'],
+                    'scheduled_at'  => $d['scheduled_at'],
+                    'delay_min_sec' => $gapMin,
+                    'delay_max_sec' => $gapMax,
+                    'status'        => self::OPEN_STATUS,
+                    'batch_code'    => $batchCode !== '' ? $batchCode : null,
+                    'import_row'    => isset($item['row']) ? (int) $item['row'] : null,
+                    'created_by'    => $createdBy,
+                    'created_at'    => $now,
+                ]);
+            }
+            return $ids;
+        });
+    }
+
+    /**
+     * @param array<string,mixed> $q filter: device_code, status, batch_code,
+     *                              date_from, date_to, limit, offset
+     */
+    public function list(array $q): array
+    {
+        $limit  = max(1, min(200, (int) ($q['limit'] ?? 50)));
+        $offset = max(0, (int) ($q['offset'] ?? 0));
+
+        [$where, $params] = self::buildWhere($q);
+
+        $total = (int) Db::fetchValue(
+            "SELECT COUNT(*) FROM scheduled_messages WHERE {$where}",
+            $params
+        );
+        $rows = Db::fetchAll(
+            "SELECT * FROM scheduled_messages WHERE {$where}
+             ORDER BY scheduled_at ASC, id ASC " . Db::limit($limit, $offset),
+            $params
+        );
+
+        return ['items' => $rows, 'total' => $total, 'limit' => $limit, 'offset' => $offset];
+    }
+
+    public function findById(int $id): ?array
+    {
+        return Db::fetchOne('SELECT * FROM scheduled_messages WHERE id = ?', [$id]);
+    }
+
+    /**
+     * Klaim jadwal yang sudah waktunya tiba (dipanggil dispatcher Node.js).
+     *
+     * ATOMIK, pola sama dengan CommandRepo::claim() dan QueueRepo::claimPending():
+     * pilih kandidat, lalu UPDATE bersyarat WHERE status='pending'. Kalau
+     * rowCount()==0 berarti ada proses lain yang lebih dulu mengambilnya.
+     *
+     * Kenapa harus atomik: kalau dua Node (atau satu Node dengan dua loop)
+     * sama-sama melihat jadwal yang due, keduanya akan memindahkan baris
+     * yang sama ke message_queue - pesan terkirim DUA KALI. Untuk pesan
+     * promosi ke pelanggan, dua kali kirim berarti nomor langsung memblokir.
+     *
+     * @return array<int,array<string,mixed>> baris yang SUDAH berstatus 'queued'
+     */
+    public function claimDue(int $limit, ?string $now = null): array
+    {
+        $limit = max(1, min(200, $limit));
+        $at    = $now ?? date('Y-m-d H:i:s');
+
+        $claimed = [];
+
+        for ($i = 0; $i < $limit; $i++) {
+            $candidate = Db::fetchOne(
+                "SELECT id FROM scheduled_messages
+                 WHERE status = 'pending' AND scheduled_at <= ?
+                 ORDER BY scheduled_at ASC, id ASC LIMIT 1",
+                [$at]
+            );
+
+            if ($candidate === null) {
+                break;
+            }
+
+            $rows = Db::query(
+                "UPDATE scheduled_messages
+                 SET status = 'queued', dispatched_at = ?
+                 WHERE id = ? AND status = 'pending'",
+                [$at, $candidate['id']]
+            )->rowCount();
+
+            if ($rows === 0) {
+                continue;   // diambil proses lain, coba kandidat berikutnya
+            }
+
+            $row = Db::fetchOne(
+                'SELECT * FROM scheduled_messages WHERE id = ?',
+                [$candidate['id']]
+            );
+            if ($row !== null) {
+                $claimed[] = $row;
+            }
+        }
+
+        return $claimed;
+    }
+
+    /**
+     * Tandai hasil setelah worker benar-benar mengirim (atau gagal).
+     */
+    public function markResult(int $id, bool $ok, string $error = ''): void
+    {
+        if ($ok) {
+            Db::query(
+                "UPDATE scheduled_messages
+                 SET status = 'sent', sent_at = ?, error = NULL
+                 WHERE id = ?",
+                [date('Y-m-d H:i:s'), $id]
+            );
+            return;
+        }
+
+        Db::query(
+            "UPDATE scheduled_messages SET status = 'failed', error = ? WHERE id = ?",
+            [mb_substr($error, 0, 255), $id]
+        );
+    }
+
+    /**
+     * Tolak baris yang statusnya sudah berubah (mis. sudah masuk antrean).
+     *
+     * Membatalkan jadwal yang sudah 'queued' berarti user mengira
+     * membatalkan, padahal worker sudah mengambilnya dan bisa saja sudah
+     * mengirim. Lebih baik ditolak dengan pesan jelas.
+     *
+     * @return int jumlah baris yang benar-benar dibatalkan
+     */
+    public function cancel(int $id, string $reason = ''): int
+    {
+        return Db::query(
+            "UPDATE scheduled_messages
+             SET status = 'cancelled', error = ?
+             WHERE id = ? AND status = 'pending'",
+            [mb_substr($reason, 0, 255), $id]
+        )->rowCount();
+    }
+
+    /**
+     * Batalkan satu batch import (satu file XLS).
+     * @return int jumlah dibatalkan
+     */
+    public function cancelBatch(string $batchCode, string $reason = ''): int
+    {
+        if ($batchCode === '') {
+            return 0;
+        }
+
+        return Db::query(
+            "UPDATE scheduled_messages
+             SET status = 'cancelled', error = ?
+             WHERE batch_code = ? AND status = 'pending'",
+            [mb_substr($reason, 0, 255), $batchCode]
+        )->rowCount();
+    }
+
+    /**
+     * Ubah jadwal yang masih pending (nomor / isi / waktu).
+     *
+     * @param array<string,mixed> $patch
+     * @return array|null baris terbaru, atau null kalau tidak pending
+     */
+    public function updatePending(int $id, array $patch): ?array
+    {
+        // Hanya kolom yang boleh diubah. Daftar ini juga menentukan urutan
+        // nilai di SQL - kolom yang tidak ada di patch harus ikut hilang
+        // dari $values, kalau tidak placeholder dan nilainya bergeser
+        // ("text" bisa menerima nilai tanggal) dan MySQL menolak query.
+        $allowed = ['target_phone', 'target_jid', 'text', 'scheduled_at',
+                    'delay_min_sec', 'delay_max_sec'];
+
+        $sets   = [];
+        $values = [];
+
+        foreach ($patch as $col => $val) {
+            if (!in_array($col, $allowed, true)) {
+                continue;
+            }
+            $sets[]   = $col . ' = ?';
+            $values[] = $val;
+        }
+
+        if ($sets === []) {
+            return null;
+        }
+
+        $values[] = $id;
+
+        Db::query(
+            'UPDATE scheduled_messages SET ' . implode(', ', $sets) . ' WHERE id = ?',
+            $values
+        );
+
+        return $this->findById($id);
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    public function stats(): array
+    {
+        $rows = Db::fetchAll(
+            'SELECT status, COUNT(*) AS c FROM scheduled_messages GROUP BY status'
+        );
+
+        $out = [
+            'pending' => 0, 'queued' => 0, 'sent' => 0,
+            'failed' => 0, 'cancelled' => 0, 'total' => 0,
+        ];
+
+        foreach ($rows as $r) {
+            $out[(string) $r['status']] = (int) $r['c'];
+            $out['total'] += (int) $r['c'];
+        }
+
+        $out['due_now'] = (int) Db::fetchValue(
+            "SELECT COUNT(*) FROM scheduled_messages
+             WHERE status = 'pending' AND scheduled_at <= ?",
+            [date('Y-m-d H:i:s')]
+        );
+
+        return $out;
+    }
+
+    /**
+     * Bersihkan jadwal lama yang sudah selesai.
+     *
+     * Tanpa ini tabel tumbuh tanpa batas: satu import 500 baris setiap hari
+     * akan menumpuk baris yang tidak pernah dibaca lagi.
+     *
+     * @return int jumlah dihapus
+     */
+    public function purgeFinished(int $keepDays = 30): int
+    {
+        $cutoff = date('Y-m-d H:i:s', time() - max(1, $keepDays) * 86400);
+
+        return Db::query(
+            "DELETE FROM scheduled_messages
+             WHERE status IN ('sent','cancelled')
+               AND scheduled_at < ?",
+            [$cutoff]
+        )->rowCount();
+    }
+
+    /**
+     * @param array<string,mixed> $q
+     * @return array{0:string,1:array<int,mixed>}
+     */
+    private static function buildWhere(array $q): array
+    {
+        $where  = ['1=1'];
+        $params = [];
+
+        if (!empty($q['device_code'])) {
+            $where[]  = 'device_code = ?';
+            $params[] = (string) $q['device_code'];
+        }
+        if (!empty($q['status'])) {
+            $where[]  = 'status = ?';
+            $params[] = (string) $q['status'];
+        }
+        if (!empty($q['batch_code'])) {
+            $where[]  = 'batch_code = ?';
+            $params[] = (string) $q['batch_code'];
+        }
+        if (!empty($q['date_from'])) {
+            $where[]  = 'scheduled_at >= ?';
+            $params[] = (string) $q['date_from'] . ' 00:00:00';
+        }
+        if (!empty($q['date_to'])) {
+            $where[]  = 'scheduled_at <= ?';
+            $params[] = (string) $q['date_to'] . ' 23:59:59';
+        }
+
+        return [implode(' AND ', $where), $params];
     }
 }

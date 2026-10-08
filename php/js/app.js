@@ -101,6 +101,7 @@
       Router.register('/riwayat', PageRiwayat);
       Router.register('/kirim', PageKirim);
       Router.register('/kontak', PageKontak);
+      Router.register('/jadwal', PageJadwal);
       Router.register('/antrean', PageAntrean);
       Router.register('/pengaturan', PagePengaturan);
 

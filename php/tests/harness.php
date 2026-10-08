@@ -157,6 +157,40 @@ final class Http
     }
 }
 
+/**
+ * Bersihkan bucket rate limit untuk satu profil.
+ *
+ * Setiap suite berjalan sebagai subprocess dan bergantian memakai profil yang
+ * sama (mis. 'admin:<user_id>'), sementara RateLimit memakai fixed window
+ * per MENIT di MySQL. Suite yang butuh banyak request (test_schedule_http
+ * memanggil ~35 endpoint dalam satu menit) akan kena 429 - dan suite
+ * berikutnya yang berjalan di menit yang sama ikut gagal, karena bucket
+ *-nya masih penuh.
+ *
+ * Efeknya: test yang benar GREEN tapi dilaporkan FAIL karena urutan suite.
+ * Jadi window-nya dibersihkan sebelum suite yang memang butuh banyak
+ * request, sama seperti test_register.php sudah membersihkan bucket
+ * 'login:' dan 'register:'.
+ *
+ * Bucket yang DIBERSIHKAN harus yang dites suite itu juga. Kalau sebuah
+ * suite menguji rate limit (test_register.php), JANGAN panggil ini.
+ *
+ * @param string $profile salah satu konstanta RateLimit::PROFILE_*
+ * @return int jumlah bucket yang dihapus
+ */
+function reset_rate_limit(string $profile): int
+{
+    $pdo = TestDb::pdo();
+    if ($pdo === null) {
+        return 0;
+    }
+
+    $st = $pdo->prepare('DELETE FROM api_rate_limit WHERE bucket_key LIKE ?');
+    $st->execute([$profile . ':%']);
+
+    return $st->rowCount();
+}
+
 /** Akses DB langsung, dipakai test integrasi repository. */
 final class TestDb
 {

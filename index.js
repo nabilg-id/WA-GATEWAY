@@ -37,6 +37,7 @@ try {
 const { Gateway } = require('./src/gateway/client');
 const Poller = require('./src/gateway/poller');
 const Worker = require('./src/gateway/worker');
+const ScheduleDispatcher = require('./src/gateway/scheduleDispatcher');
 const { SessionManager } = require('./src/whatsapp/sessionManager');
 
 const app = express();
@@ -49,6 +50,7 @@ app.get('/health', function (req, res) {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     devices: SessionManager.listConnected().length,
+    schedule_dispatcher: ScheduleDispatcher.isRunning(),
     timezone: cfg.timezone,
     gateway: cfg.gateway.baseUrl,
     time: new Date().toISOString(),
@@ -109,7 +111,14 @@ async function bootstrap() {
   Worker.start();
   console.log('[bootstrap] worker message queue dimulai');
 
-  // 5. Heartbeat status: tiap 30 detik, lapor status + last_seen
+  // 5. WA SCHEDULE: dispatcher yang memindahkan pesan terjadwal yang sudah
+  //    waktunya tiba ke message_queue. Harus hidup sepanjang waktu - kalau
+  //    tidak, semua pesan terjadwal akan menggantung "Menunggu" selamanya
+  //    walau device sudah online.
+  ScheduleDispatcher.start();
+  console.log('[bootstrap] dispatcher jadwal (WA SCHEDULE) dimulai');
+
+  // 6. Heartbeat status: tiap 30 detik, lapor status + last_seen
   // supaya dashboard tahu Node masih jalan.
   startHeartbeat();
 }
@@ -153,6 +162,7 @@ function shutdown(signal) {
   console.log(`\n[shutdown] ${signal} diterima, menutup...`);
   Poller.stop();
   Worker.stop();
+  ScheduleDispatcher.stop();
   server.close(function () {
     console.log('[shutdown] server berhenti.');
     process.exit(0);

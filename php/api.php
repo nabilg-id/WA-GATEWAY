@@ -43,6 +43,7 @@ require_once $BASE . '/lib/apitoken.php';
 require_once $BASE . '/lib/audit.php';
 require_once $BASE . '/lib/router.php';
 require_once $BASE . '/lib/repository.php';
+require_once $BASE . '/lib/schedule.php';
 
 // Error handling: jangan pernah tampilkan stack trace ke user
 ini_set('display_errors', '0');
@@ -879,6 +880,553 @@ $R->get('/api/v1/queue/stats', function (array $p): void {
     ApiResponse::ok(Repo::queue()->stats());
 });
 
+// ===================== WA SCHEDULE =======================================
+//
+// Jadwal = pesan yang dijadwalkan untuk dikirim nanti: "0852..., pesan apa,
+// kapan", dengan pengaturan jarak waktu antar pesan supaya tidak terdeteksi
+// bot (lihat Schedule::normalizeGap dan ScheduleRepo::claimDue).
+//
+// Import file (XLS -> CSV) dan validasinya berada di lib/schedule.php;
+// endpoint ini hanya thinner: baca body, panggil parser, simpan.
+//
+// Route literal (/stats, /import, /preview) WAJIB didaftarkan SEBELUM route
+// placeholder (/{id}). Router mencocokkan dari atas, jadi kalau /{id} lebih
+// dulu, "GET /schedules/stats" akan dianggap id = "stats".
+
+$R->get('/api/v1/schedules/stats', function (array $p): void {
+    ApiResponse::ok(Repo::schedules()->stats());
+});
+
+$R->get('/api/v1/schedules', function (array $p): void {
+    ApiResponse::ok(Repo::schedules()->list(sched_filters(Validate::query())));
+});
+
+$R->post('/api/v1/schedules/preview', function (array $p): void {
+    Auth::require();
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown(
+        $body,
+        ['device_code', 'device_id', 'rows', 'csv', 'delay_min_sec', 'delay_max_sec',
+         'default_time', 'message']
+    );
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $device = sched_require_device($body);
+    $parsed = sched_parse($body);
+    if ($parsed['error'] !== '') {
+        ApiResponse::validation(['fields' => ['file' => $parsed['error']]]);
+    }
+
+    $gap = sched_gap($body);
+    $checked = sched_drop_blacklisted($parsed['items'], $parsed['rejected']);
+
+    ApiResponse::ok([
+        // Sengaja TIDAK menulis apa pun: preview dipakai user untuk
+        // memeriksa file sebelum menekan "Simpan".
+        'valid'      => count($checked['items']),
+        'rejected'   => $checked['rejected'],
+        'duplicates' => $parsed['duplicates'],
+        'overflow'   => $parsed['overflow'],
+        'total_rows' => $parsed['total_rows'],
+        'mapped'     => $parsed['mapped'],
+        'header'     => $parsed['header'],
+        'gap'        => ['min' => $gap['min'], 'max' => $gap['max']],
+    ]);
+});
+
+$R->post('/api/v1/schedules/import', function (array $p): void {
+    $user   = Auth::require();
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown(
+        $body,
+        ['device_code', 'device_id', 'rows', 'csv', 'delay_min_sec', 'delay_max_sec',
+         'default_time', 'message']
+    );
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $device = sched_require_device($body);
+    $parsed = sched_parse($body);
+    if ($parsed['error'] !== '') {
+        ApiResponse::validation(['fields' => ['file' => $parsed['error']]]);
+    }
+
+    $checked = sched_drop_blacklisted($parsed['items'], $parsed['rejected']);
+    if ($checked['items'] === []) {
+        ApiResponse::validation([
+            'fields' => ['file' => 'Tidak ada baris yang bisa dijadwalkan. '
+                . 'Perbaiki baris yang ditandai lalu import ulang.'],
+        ]);
+    }
+
+    $gap  = sched_gap($body);
+    $code = sched_batch_code();
+
+    $ids = Repo::schedules()->createBulk($checked['items'], [
+        'device_code'   => $device['device_code'],
+        'batch_code'    => $code,
+        'created_by'    => (int) $user['id'],
+        'delay_min_sec' => $gap['min'],
+        'delay_max_sec' => $gap['max'],
+    ]);
+
+    Audit::log('schedule.imported', 'scheduled_messages', $code, [
+        'device_code' => $device['device_code'],
+        'created'     => count($ids),
+        'rejected'    => count($checked['rejected']),
+        'gap'         => $gap,
+    ]);
+
+    ApiResponse::ok([
+        'created'     => count($ids),
+        'batch_code'  => $code,
+        'rejected'    => $checked['rejected'],
+        'duplicates'  => $parsed['duplicates'],
+        'overflow'    => $parsed['overflow'],
+        'total_rows'  => $parsed['total_rows'],
+        'gap'         => ['min' => $gap['min'], 'max' => $gap['max']],
+        'message'     => count($ids) . ' pesan dijadwalkan. Jarak antar pesan '
+                      . $gap['min'] . '-' . $gap['max'] . ' detik.',
+    ], null, 201);
+});
+
+$R->post('/api/v1/schedules/batch/{code}/cancel', function (array $p): void {
+    Auth::require();
+    $code = preg_replace('/[^a-z0-9_-]/i', '', (string) $p['code']);
+    if ($code === '') {
+        ApiResponse::validation(['fields' => ['batch_code' => 'Kode batch tidak valid.']]);
+    }
+
+    $n = Repo::schedules()->cancelBatch($code, 'Dibatalkan dari dashboard');
+    Audit::log('schedule.batch_cancelled', 'scheduled_messages', $code, ['cancelled' => $n]);
+
+    ApiResponse::ok([
+        'batch_code' => $code,
+        'cancelled'  => $n,
+        'message'    => $n > 0
+            ? $n . ' pesan dibatalkan.'
+            : 'Tidak ada pesan pending di batch ini (sisanya sudah dikirim atau dibatalkan).',
+    ]);
+});
+
+$R->post('/api/v1/schedules', function (array $p): void {
+    $user   = Auth::require();
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown(
+        $body,
+        ['device_code', 'device_id', 'to', 'text', 'scheduled_at',
+         'delay_min_sec', 'delay_max_sec', 'default_time'],
+        ['to', 'text', 'scheduled_at']
+    );
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $device = sched_require_device($body);
+
+    $jid = Validate::toJid((string) $body['to']);
+    if ($jid === null) {
+        ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
+    }
+    if (Repo::contacts()->isBlacklisted($jid)) {
+        ApiResponse::forbidden('Nomor ini ada di blacklist kontak.');
+    }
+
+    $text = trim((string) $body['text']);
+    if ($text === '') {
+        ApiResponse::validation(['fields' => ['text' => 'Pesan tidak boleh kosong.']]);
+    }
+    if (mb_strlen($text) > Schedule::MAX_TEXT_LEN) {
+        ApiResponse::validation([
+            'fields' => ['text' => 'Pesan maksimal ' . Schedule::MAX_TEXT_LEN . ' karakter.'],
+        ]);
+    }
+
+    // Waktu boleh ditulis bebas ("besok 09:00", "09/10/2026 14:30", dst).
+    $defaultTime = Validate::str($body, 'default_time', '09:00');
+    $when = Schedule::parseWhen((string) $body['scheduled_at'], '', null, $defaultTime);
+    if ($when === null) {
+        ApiResponse::validation([
+            'fields' => ['scheduled_at' => 'Waktu kirim tidak valid. '
+                . 'Contoh: 09/10/2026 14:30 atau "besok 09:00".'],
+        ]);
+    }
+
+    $gap = sched_gap($body);
+    $phone = Validate::normalizePhone($jid);
+    if ($phone === null) {
+        ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
+    }
+
+    $ids = Repo::schedules()->createBulk([[
+        'row'  => 1,
+        'ok'   => true,
+        'data' => [
+            'target_phone' => $phone,
+            'target_jid'   => $jid,
+            'text'         => $text,
+            'scheduled_at' => $when,
+        ],
+    ]], [
+        'device_code'   => $device['device_code'],
+        'batch_code'    => '',
+        'created_by'    => (int) $user['id'],
+        'delay_min_sec' => $gap['min'],
+        'delay_max_sec' => $gap['max'],
+    ]);
+
+    $row = Repo::schedules()->findById((int) ($ids[0] ?? 0));
+
+    Audit::log('schedule.created', 'scheduled_messages', (string) ($ids[0] ?? ''), [
+        'device_code' => $device['device_code'],
+        'target_jid'  => $jid,
+        'scheduled_at'=> $when,
+    ]);
+
+    ApiResponse::ok($row, null, 201);
+});
+
+$R->put('/api/v1/schedules/{id}', function (array $p): void {
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown(
+        $body,
+        ['to', 'text', 'scheduled_at', 'delay_min_sec', 'delay_max_sec', 'default_time']
+    );
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $row = Repo::schedules()->findById((int) $p['id']);
+    if ($row === null) {
+        ApiResponse::notFound('Jadwal tidak ditemukan.');
+    }
+
+    // Yang sudah masuk antrean kirim tidak boleh diubah diam-diam: worker
+    // bisa saja sudah mengambilnya, jadi user akan mengira perubahannya
+    // berlaku padahal pesan yang terkirim pesan yang lama.
+    if ((string) $row['status'] !== ScheduleRepo::OPEN_STATUS) {
+        ApiResponse::validation([
+            'fields' => ['status' => 'Pesan sudah ' . $row['status']
+                . '. Tidak bisa diubah lagi - batalkan saja lalu buat baru.'],
+        ]);
+    }
+
+    $patch = [];
+
+    if (array_key_exists('to', $body)) {
+        $jid = Validate::toJid((string) $body['to']);
+        if ($jid === null) {
+            ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
+        }
+        if (Repo::contacts()->isBlacklisted($jid)) {
+            ApiResponse::forbidden('Nomor ini ada di blacklist kontak.');
+        }
+        $phone = Validate::normalizePhone($jid);
+        if ($phone === null) {
+            ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
+        }
+        $patch['target_phone'] = $phone;
+        $patch['target_jid']   = $jid;
+    }
+
+    if (array_key_exists('text', $body)) {
+        $text = trim((string) $body['text']);
+        if ($text === '') {
+            ApiResponse::validation(['fields' => ['text' => 'Pesan tidak boleh kosong.']]);
+        }
+        if (mb_strlen($text) > Schedule::MAX_TEXT_LEN) {
+            ApiResponse::validation([
+                'fields' => ['text' => 'Pesan maksimal ' . Schedule::MAX_TEXT_LEN . ' karakter.'],
+            ]);
+        }
+        $patch['text'] = $text;
+    }
+
+    if (array_key_exists('scheduled_at', $body)) {
+        $defaultTime = Validate::str($body, 'default_time', '09:00');
+        $when = Schedule::parseWhen((string) $body['scheduled_at'], '', null, $defaultTime);
+        if ($when === null) {
+            ApiResponse::validation([
+                'fields' => ['scheduled_at' => 'Waktu kirim tidak valid. '
+                    . 'Contoh: 09/10/2026 14:30 atau "besok 09:00".'],
+            ]);
+        }
+        $patch['scheduled_at'] = $when;
+    }
+
+    if (array_key_exists('delay_min_sec', $body) || array_key_exists('delay_max_sec', $body)) {
+        $gap = Schedule::normalizeGap(
+            $body['delay_min_sec'] ?? null,
+            $body['delay_max_sec'] ?? null
+        );
+        $patch['delay_min_sec'] = $gap['min'];
+        $patch['delay_max_sec'] = $gap['max'];
+    }
+
+    if ($patch === []) {
+        ApiResponse::validation(['fields' => ['body' => 'Tidak ada field yang diubah.']]);
+    }
+
+    $updated = Repo::schedules()->updatePending((int) $row['id'], $patch);
+    if ($updated === null) {
+        ApiResponse::validation([
+            'fields' => ['status' => 'Pesan sudah tidak bisa diubah.'],
+        ]);
+    }
+
+    Audit::log('schedule.updated', 'scheduled_messages', (string) $row['id'], $patch);
+
+    ApiResponse::ok($updated);
+});
+
+$R->post('/api/v1/schedules/{id}/cancel', function (array $p): void {
+    Auth::require();
+    $row = Repo::schedules()->findById((int) $p['id']);
+    if ($row === null) {
+        ApiResponse::notFound('Jadwal tidak ditemukan.');
+    }
+
+    $n = Repo::schedules()->cancel((int) $row['id'], 'Dibatalkan dari dashboard');
+    if ($n === 0) {
+        ApiResponse::validation([
+            'fields' => ['status' => 'Pesan sudah ' . $row['status']
+                . '. Tidak bisa dibatalkan lagi.'],
+        ]);
+    }
+
+    Audit::log('schedule.cancelled', 'scheduled_messages', (string) $row['id'], []);
+
+    ApiResponse::ok([
+        'id'      => (int) $row['id'],
+        'status'  => 'cancelled',
+        'message' => 'Jadwal dibatalkan.',
+    ]);
+});
+
+$R->delete('/api/v1/schedules/{id}', function (array $p): void {
+    Auth::require();
+    $row = Repo::schedules()->findById((int) $p['id']);
+    if ($row === null) {
+        ApiResponse::notFound('Jadwal tidak ditemukan.');
+    }
+
+    Db::query('DELETE FROM scheduled_messages WHERE id = ?', [(int) $row['id']]);
+    Audit::log('schedule.deleted', 'scheduled_messages', (string) $row['id'], []);
+
+    ApiResponse::ok(['message' => 'Jadwal dihapus.']);
+});
+
+// ---------------------------------------------------------------------------
+// Helper WA SCHEDULE
+// ---------------------------------------------------------------------------
+
+/**
+ * Filter daftar dari query string /schedules.
+ *
+ * @param array<string,mixed> $q
+ */
+function sched_filters(array $q): array
+{
+    $out = [
+        'limit'  => max(1, min(200, Validate::int($q, 'limit', 50))),
+        'offset' => max(0, Validate::int($q, 'offset', 0)),
+    ];
+
+    foreach (['device_code', 'status', 'batch_code'] as $f) {
+        $v = Validate::str($q, $f, '');
+        if ($v !== '') {
+            $out[$f] = $v;
+        }
+    }
+
+    foreach (['date_from', 'date_to'] as $f) {
+        $v = Validate::str($q, $f, '');
+        if ($v === '') {
+            continue;
+        }
+        if (!Validate::isDate($v)) {
+            ApiResponse::validation(['fields' => [$f => 'Format tanggal harus YYYY-MM-DD.']]);
+        }
+        $out[$f] = $v;
+    }
+
+    if (isset($out['status'])
+        && !in_array($out['status'], ['pending', 'queued', 'sent', 'failed', 'cancelled'], true)) {
+        ApiResponse::validation(['fields' => ['status' => 'Status tidak dikenal.']]);
+    }
+
+    return $out;
+}
+
+/**
+ * Device tujuan jadwal (device_code atau device_id).
+ *
+ * @param array<string,mixed> $body
+ * @return array<string,mixed>
+ */
+function sched_require_device(array $body): array
+{
+    $device = null;
+
+    if (!empty($body['device_code'])) {
+        $device = Repo::devices()->findByCode((string) $body['device_code']);
+    } elseif (!empty($body['device_id'])) {
+        $device = Repo::devices()->findById($body['device_id']);
+    }
+
+    if ($device === null) {
+        ApiResponse::validation(['fields' => ['device' => 'Device tidak ditemukan.']]);
+    }
+
+    return $device;
+}
+
+/**
+ * Parse body import (rows JSON atau csv mentah) menjadi daftar item.
+ *
+ * @param array<string,mixed> $body
+ * @return array<string,mixed> hasil Schedule::itemsFromCsv/itemsFromRows
+ */
+function sched_parse(array $body): array
+{
+    $hasRows = isset($body['rows']) && is_array($body['rows']);
+    $hasCsv  = isset($body['csv']) && is_string($body['csv']) && trim($body['csv']) !== '';
+
+    // Dua-duanya sekaligus = ambigu. Lebih baik menolak supaya user
+    // tidak diam-diam mengimport file yang salah.
+    if ($hasRows && $hasCsv) {
+        ApiResponse::validation([
+            'fields' => ['file' => 'Kirim file sebagai csv ATAU rows, jangan keduanya.'],
+        ]);
+    }
+
+    if (!$hasRows && !$hasCsv) {
+        ApiResponse::validation([
+            'fields' => ['file' => 'Tidak ada data. Unggah file (csv) atau kirim baris (rows).'],
+        ]);
+    }
+
+    $defaults = [];
+    $dt = Validate::str($body, 'default_time', '');
+    if ($dt !== '') {
+        $defaults['default_time'] = $dt;
+    }
+    $msg = Validate::str($body, 'message', '');
+    if ($msg !== '') {
+        $defaults['message'] = $msg;
+    }
+
+    $parsed = $hasCsv
+        ? Schedule::itemsFromCsv((string) $body['csv'], $defaults)
+        : Schedule::itemsFromRows((array) $body['rows'], $defaults);
+
+    return sched_cap($parsed);
+}
+
+/**
+ * Potong hasil import sesuai batas dari settings.
+ *
+ * Batas ikut dibaca dari settings (SCHEDULE_MAX_BATCH) supaya operator bisa
+ * menurunkan batasnya tanpa menyentuh kode -IMPORT 10.000 baris di VPS
+ * kecil akan menyimpan 10.000 baris dan menyendanya semua.
+ *
+ * @param array<string,mixed> $parsed
+ * @return array<string,mixed>
+ */
+function sched_cap(array $parsed): array
+{
+    $max = max(1, Settings::getInt('SCHEDULE_MAX_BATCH', Schedule::MAX_BATCH));
+
+    $extra = count($parsed['items']) - $max;
+    if ($extra > 0) {
+        $parsed['items']    = array_slice($parsed['items'], 0, $max);
+        $parsed['overflow'] = $parsed['overflow'] + $extra;
+    }
+
+    return $parsed;
+}
+
+/**
+ * Buang baris yang nomornya ada di blacklist.
+ *
+ * Dilakukan di server, bukan hanya di preview: nomor bisa saja masuk
+ * blacklist SETELAH user melihat preview, dan import tetap harus aman.
+ *
+ * Baris yang sudah ditolak parser (nomor salah, waktu salah) TIDAK hilang -
+ * keduanya dikembalikan bersama supaya user tahu SEMUA baris yang salah,
+ * bukan cuma yang lolos ke tahap blacklist.
+ *
+ * @param array<int,array>     $items     item dari parser
+ * @param array<int,array>     $rejected  baris yang sudah ditolak parser
+ * @return array{items:array,rejected:array}
+ */
+function sched_drop_blacklisted(array $items, array $rejected = []): array
+{
+    $out  = ['items' => [], 'rejected' => array_values($rejected)];
+    $seen = [];
+
+    foreach ($items as $item) {
+        $jid = (string) ($item['data']['target_jid'] ?? '');
+
+        if (isset($seen[$jid])) {
+            continue;
+        }
+        $seen[$jid] = true;
+
+        if ($jid !== '' && Repo::contacts()->isBlacklisted($jid)) {
+            $out['rejected'][] = [
+                'row'    => (int) ($item['row'] ?? 0),
+                'errors' => ['nomor ada di blacklist kontak'],
+            ];
+            continue;
+        }
+
+        $out['items'][] = $item;
+    }
+
+    // Urutkan berdasarkan nomor baris supaya urutannya sama dengan file.
+    usort($out['rejected'], static function (array $a, array $b): int {
+        return ((int) $a['row']) <=> ((int) $b['row']);
+    });
+
+    return $out;
+}
+
+/**
+ * Jarak antar pesan (detik) dari body, default dari settings.
+ *
+ * @param array<string,mixed> $body
+ * @return array{min:int,max:int}
+ */
+function sched_gap(array $body): array
+{
+    $min = Settings::getInt('SCHEDULE_GAP_MIN_SEC', Schedule::GAP_MIN_DEFAULT);
+    $max = Settings::getInt('SCHEDULE_GAP_MAX_SEC', Schedule::GAP_MAX_DEFAULT);
+
+    if (isset($body['delay_min_sec']) && $body['delay_min_sec'] !== '') {
+        $min = $body['delay_min_sec'];
+    }
+    if (isset($body['delay_max_sec']) && $body['delay_max_sec'] !== '') {
+        $max = $body['delay_max_sec'];
+    }
+
+    return Schedule::normalizeGap($min, $max);
+}
+
+/**
+ * Kode batch untuk satu kali import.
+ *
+ * Dipakai user untuk membatalkan seluruh isi satu file dengan satu klik,
+ * dan muncul di log audit.
+ */
+function sched_batch_code(): string
+{
+    return 'b' . date('ymd') . bin2hex(random_bytes(4));
+}
+
 // ===================== GATEWAY BRIDGE (Node.js) ===========================
 
 // Rotasi token bridge. Endpoint ini yang pasting-nya ke .env Node.js,
@@ -1054,6 +1602,139 @@ $R->post('/api/v1/gateway/queue/claim', function (array $p): void {
     }
 
     ApiResponse::ok($items, ['count' => count($items)]);
+});
+
+// Pindahkan pesan terjadwal yang sudah waktunya tiba ke antrean kirim.
+//
+// Dipanggil dispatcher Node.js (src/gateway/scheduleDispatcher.js) setiap
+// SCHEDULE_POLL_INTERVAL_SEC.
+//
+// SELURUH pekerjaan ini dalam SATU transaksi, dan itu bukan Detail kecil:
+//
+//   1. claimDue() menandai baris 'queued' dengan UPDATE bersyarat, jadi dua
+//      dispatcher (mis. VPS lama yang belum mati + VPS baru) tidak bisa
+//      mengambil baris yang sama. Kalau gagal di sini, satu pesan bisa
+//      terkirim DUA KALI - untuk pesan promosi itu berarti pelanggan memblokir
+//      nomor kita.
+//   2. Jarak antar pesan dihitung di sini: pesan ke-2 dijadwalkan
+//      now + gap, pesan ke-3 = pesan ke-2 + gap, dst. Kalau semua pesan
+//      due diberi next_attempt_at = now, worker akan mengirimnya beruntun
+//      dalam hitungan detik - pola paling cepat membuat nomor kena ban.
+//   3. Device yang sudah dihapus tidak mungkin mengirim apa pun. Barisnya
+//      ditandai failed dengan alasan, bukan dibiarkan menggantung "Menunggu"
+//      selamanya di dashboard.
+$R->post('/api/v1/gateway/schedules/dispatch', function (array $p): void {
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['limit'], []);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $limit = max(1, min(200, Validate::int($body, 'limit', 50)));
+    $now   = date('Y-m-d H:i:s');
+
+    $claimed = Repo::schedules()->claimDue($limit, $now);
+    if ($claimed === []) {
+        ApiResponse::ok([
+            'dispatched'    => 0,
+            'skipped'       => 0,
+            'remaining_due' => 0,
+        ]);
+    }
+
+    $stats = Db::transaction(static function () use ($claimed, $now): array {
+        $dispatched = 0;
+        $skipped    = 0;
+        $failed     = 0;
+
+        // next_attempt_at terakhir per device: pesan berikutnya dijadwalkan
+        // relatif terhadap ini, bukan terhadap "sekarang".
+        $lastAt = [];
+
+        foreach ($claimed as $row) {
+            $id     = (int) $row['id'];
+            $code   = (string) $row['device_code'];
+
+            $device = Repo::devices()->findByCode($code);
+            if ($device === null) {
+                Repo::schedules()->markResult(
+                    $id,
+                    false,
+                    'Device ' . $code . ' tidak ada atau sudah dihapus. '
+                    . 'Jadwal dibatalkan - pilih device lain lalu import ulang.'
+                );
+                $skipped++;
+                continue;
+            }
+
+            $gapMin = max(Schedule::GAP_FLOOR, (int) $row['delay_min_sec']);
+            $gapMax = max($gapMin, (int) $row['delay_max_sec']);
+
+            $nextAt = $now;
+            if (isset($lastAt[$code])) {
+                $nextAt = Schedule::nextSendAt($lastAt[$code], $gapMin, $gapMax);
+                // Jadwal tidak boleh mundur ke masa lalu: kalau gap yang
+                // terjadi sangat kecil dan antrean sudah lewat, worker akan
+                // mengambilnya pada poll berikutnya - tetap dengan jeda.
+                if ($nextAt < $now) {
+                    $nextAt = $now;
+                }
+            }
+
+            try {
+                $queueId = Db::insert('message_queue', [
+                    'device_code'     => $code,
+                    'target_jid'      => $row['target_jid'],
+                    'target_phone'    => $row['target_phone'],
+                    'text'            => $row['text'],
+                    'message_type'    => 'text',
+                    'source'          => 'schedule',
+                    'status'          => 'pending',
+                    'priority'        => 90,
+                    'next_attempt_at' => $nextAt,
+                    'created_by'      => $row['created_by'],
+                    'created_at'      => $now,
+                ]);
+            } catch (Throwable $e) {
+                // Satu baris gagal (mis. teks melebihi kolom) tidak boleh
+                // membatalkan seluruh dispatch - sisa jadwal tetap jalan.
+                Repo::schedules()->markResult($id, false, 'Gagal masuk antrean: ' . $e->getMessage());
+                $failed++;
+                continue;
+            }
+
+            Db::query('UPDATE scheduled_messages SET queue_id = ? WHERE id = ?', [$queueId, $id]);
+
+            $lastAt[$code] = $nextAt;
+            $dispatched++;
+        }
+
+        return ['dispatched' => $dispatched, 'skipped' => $skipped, 'failed' => $failed];
+    });
+
+    // Sisa yang masih due akan diambil pada panggilan berikutnya (limit
+    // per panggilan). Node memakai angka ini untuk log, jadi dashboard
+    // bisa menampilkan "N masih menunggu giliran".
+    $remaining = (int) Db::fetchValue(
+        "SELECT COUNT(*) FROM scheduled_messages WHERE status = 'pending' AND scheduled_at <= ?",
+        [date('Y-m-d H:i:s')]
+    );
+
+    if ($stats['dispatched'] > 0) {
+        Audit::log('schedule.dispatched', 'scheduled_messages', null, [
+            'dispatched' => $stats['dispatched'],
+            'skipped'    => $stats['skipped'],
+            'failed'     => $stats['failed'],
+            'remaining'  => $remaining,
+        ]);
+    }
+
+    ApiResponse::ok([
+        'dispatched'    => $stats['dispatched'],
+        'skipped'       => $stats['skipped'],
+        'failed'        => $stats['failed'],
+        'remaining_due' => $remaining,
+    ]);
 });
 
 $R->get('/api/v1/gateway/commands', function (array $p): void {
@@ -1376,6 +2057,11 @@ $R->post('/api/v1/cron/retention', function (array $p): void {
     // command_queue juga harus dipurge, kalau tidak tabel ini tumbuh tanpa
     // batas - satu device yang bermasalah bisa menghasilkan ribuan row.
     $result['commands_purged']    = Repo::commands()->purgeOld(7);
+
+    // Jadwal yang sudah selesai ikut dibersihkan. Tanpa ini tabel
+    // scheduled_messages tumbuh tanpa batas: satu import 500 baris setiap
+    // hari akan menumpuk ribuan baris yang tidak pernah dibaca lagi.
+    $result['schedules_deleted']  = Repo::schedules()->purgeFinished(30);
 
     ApiResponse::ok($result);
 });
