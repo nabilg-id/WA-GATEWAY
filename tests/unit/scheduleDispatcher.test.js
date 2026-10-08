@@ -266,44 +266,67 @@ test('error jaringan tidak membuat tick melempar (gateway harus tetap hidup)', a
   assert.equal(stats.error, 'ECONNRESET', 'error harus dilaporkan, bukan ditelan diam-diam');
 });
 
-test('ApiError 401 menghentikan loop dan memberi tahu alasannya', async () => {
-  // Token bridge salah = masalah konfigurasi. Terus mencoba tidak akan
-  // pernah berhasil dan hanya menambah baris di log.
+test('ApiError 401 TIDAK menghentikan loop', async () => {
+  // Versi lama test ini|Sport nama "401 menghentikan loop" - dan itu
+  // persis bug yang harus hilang. Token salah bisa diperbaiki dari
+  // dashboard; dispatcher yang mati berarti jadwal menumpuk tanpa pernah
+  // dikirim, tanpa error yang terlihat dari dashboard.
+  const { ApiError } = require('../../src/gateway/client');
+  const bridgeHealth = require('../../src/gateway/bridgeHealth');
+
+  bridgeHealth.reset();
   const { gw, timer } = mount(null, {
-    throw: new dispatcher.ApiError('Token bridge tidak valid', 401),
+    throw: new ApiError('Token bridge tidak valid', 401),
   });
 
   dispatcher.start();
   await timer.fire();
 
-  assert.equal(timer.count, 0, 'loop harus berhenti, tidak menjadwalkan putaran lagi');
+  assert.ok(timer.count > 0, 'loop harus tetap menjadwalkan putaran setelah 401');
+  assert.equal(dispatcher.getHealth().stopped, false, 'dispatcher tidak boleh berhenti');
 
   await timer.fire();
-  assert.equal(gw.calls.length, 1, 'tidak ada panggilan kedua setelah 401');
+  assert.ok(gw.calls.length >= 2,
+    `harus mencoba lagi setelah 401,_calls=${gw.calls.length}`);
+
+  assert.equal(bridgeHealth.snapshot().degraded, true,
+    'serta harus tercatat sebagai degraded supaya /health truthfully');
 
   unmount();
+  bridgeHealth.reset();
 });
 
-test('ApiError 401 dilaporkan sebagai fatal, dengan pesan aslinya', async () => {
+test('ApiError 401 ditandai authFailed, bukan fatal', async () => {
+  const { ApiError } = require('../../src/gateway/client');
   const { gw } = mount(null, {
-    throw: new dispatcher.ApiError('Token bridge tidak valid', 401),
+    throw: new ApiError('Token bridge tidak valid', 401),
   });
 
   const stats = await dispatcher.tick({ gateway: gw });
 
-  assert.equal(stats.error, 'fatal');
-  assert.equal(stats.message, 'Token bridge tidak valid');
+  assert.equal(stats.authFailed, true, 'status 401 harus ditandai authFailed');
+  assert.equal(stats.fatal, false,
+    'fatal tidak lagi berarti dispatcher dihentikan');
+  assert.equal(stats.message, 'Token bridge tidak valid',
+    'pesan asli harus tetap terbaca, bukan diganti kata "fatal"');
 });
 
-test('error lain (500) tidak menghentikan loop', async () => {
-  const { timer } = mount(null, { throw: new dispatcher.ApiError('Server error', 500) });
+test('error lain (500) juga tercatat sebagai degraded, loop tetap hidup', async () => {
+  const { ApiError } = require('../../src/gateway/client');
+  const bridgeHealth = require('../../src/gateway/bridgeHealth');
+  bridgeHealth.reset();
+
+  const { timer } = mount(null, { throw: new ApiError('Server error', 500) });
 
   dispatcher.start();
   await timer.fire();
 
   assert.equal(timer.count, 1, 'loop harus tetap hidup setelah 500');
+  assert.equal(bridgeHealth.snapshot().degraded, true,
+    '500 juga harus terlihat di /health, bukan hanya 401');
 
   unmount();
+  bridgeHealth.reset();
 });
 
 // ---------------------------------------------------------------------------
@@ -349,9 +372,8 @@ test('setDeps({}) mengembalikan semua dependency default', () => {
 
 test('isRunning() jujur soal keadaan loop (dipakai /health)', () => {
   // Penting: /health dipakai uptime monitor. Kalau isRunning() selalu
-  // true, monitor thinks gateway sehat padahal dispatcher sudah mati
-  // karena token bridge salah - dan semua pesan terjadwal diam.
-  const { timer } = mount(DISPATCH_OK);
+  // true, monitor thinks gateway sehat padahal dispatcher sudah berhenti.
+  const timer = mount(DISPATCH_OK);
 
   assert.equal(dispatcher.isRunning(), false, 'sebelum start() = false');
 
@@ -361,16 +383,35 @@ test('isRunning() jujur soal keadaan loop (dipakai /health)', () => {
   dispatcher.stop();
   assert.equal(dispatcher.isRunning(), false, 'sesudah stop() = false');
 
-  // Loop yang sudah berhenti total (mis. karena 401) juga harus false.
-  dispatcher.setDeps({ gateway: fakeGateway(null, {
-    throw: new dispatcher.ApiError('Token bridge tidak valid', 401),
-  }), timer: fakeTimer() });
-  dispatcher.start();
-  dispatcher.stop();
-  assert.equal(dispatcher.isRunning(), false);
-
   void timer;
   unmount();
+});
+
+test('getHealth() melaporkan dispatcher hidup walau bridge 401', async () => {
+  // 401 tidak boleh mematikan loop anymore - jadi isRunning() tetap true dan
+  // yang jadi sinyal masalah adalah bridge.degraded.
+  const { ApiError } = require('../../src/gateway/client');
+  const bridgeHealth = require('../../src/gateway/bridgeHealth');
+  bridgeHealth.reset();
+
+  const { timer } = mount(null, {
+    throw: new ApiError('Token bridge tidak valid', 401),
+  });
+
+  dispatcher.start();
+  // Tik harus benar-benar jalan supaya kegagalan tercatat. start() saja
+  // baru memasang timer, belum memanggil api.php.
+  await timer.fire();
+
+  const h = dispatcher.getHealth();
+
+  assert.equal(h.stopped, false, 'dispatcher tetap hidup setelah 401');
+  assert.equal(h.running, true);
+  assert.equal(h.bridge.degraded, true,
+    'sinyal masalah ada di bridge.degraded, bukan di loop mati');
+
+  unmount();
+  bridgeHealth.reset();
 });
 
 test('after stop() tidak ada request lagi walau timer ditembakkan', async () => {

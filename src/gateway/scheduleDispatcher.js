@@ -30,7 +30,8 @@
 
 'use strict';
 
-const { Gateway: RealGateway, ApiError } = require('./client');
+const { Gateway: RealGateway } = require('./client');
+const bridgeHealth = require('./bridgeHealth');
 
 /** Default interval penanyakan jadwal (detik). */
 const POLL_FALLBACK_SEC = 15;
@@ -68,6 +69,10 @@ let running = false;
 // loop, bukan satu kali jalan.
 let stopped = false;
 let intervalSec = POLL_FALLBACK_SEC;
+
+// Jeda khusus untuk putaran berikutnya setelah bridge gagal. null = pakai
+// interval normal.
+let nextDelayMs = null;
 
 /**
  * Ganti dependensi. Dipakai test supaya loop bisa dijalankan tanpa
@@ -142,6 +147,7 @@ function resolveIntervalSec(settings) {
 
 function start() {
   stopped = false;
+  nextDelayMs = null;
   // start() dua kali tidak boleh jadi dua loop: itu membuat proses jadwal
   // dua kali per detik dan membebani hosting.
   if (timer !== null) {
@@ -192,15 +198,20 @@ async function runOnce(opts) {
   } catch (e) {
     const status = e && typeof e.status === 'number' ? e.status : 0;
     const message = e && e.message ? e.message : String(e);
-    // 401 = token bridge salah. Masalah konfigurasi, bukan gangguan sesaat:
-    // mencoba terus tidak akan pernah berhasil, hanya menambah log.
-    const fatal = status === 401;
 
+    // Dulu 401 dianggap "fatal" dan dispatcher dihentikan permanen. Itu
+    // keliru: token salah bisa diperbaiki dari dashboard, dan dispatcher
+    // yang mati berarti jadwal menumpuk tanpa pernah dikirim - tanpa error
+    // yang terlihat dari dashboard. Sekarang ditandai supaya tick() tahu
+    // cara 맡icornya: coba lagi dengan jeda bertingkat.
     return Object.assign(normalizeStats(null), {
-      error: fatal ? 'fatal' : message,
+      error: message,
       message: message,
       status: status,
-      fatal: fatal,
+      // Field ini tetap ada supaya tidak ada pemanggil yang rusak, tapi
+      // tidak lagi berarti "hentikan dispatcher".
+      fatal: false,
+      authFailed: status === 401,
     });
   }
 }
@@ -242,28 +253,28 @@ async function tick(opts) {
 
     const stats = await runOnce(opts || {});
 
-    if (stats.fatal) {
-      console.error(
-        '[schedule] FATAL: ' + stats.message + '. Dispatcher jadwal dihentikan.'
-      );
-      stop();
-      return stats;
-    }
-
     if (stats.error) {
-      console.warn('[schedule] gagal dispatch jadwal:', stats.message);
-    } else if (stats.dispatched > 0) {
-      console.log(
-        `[schedule] ${stats.dispatched} pesan terjadwal masuk antrean`
-        + (stats.remaining_due > 0 ? ` · ${stats.remaining_due} masih menunggu giliran` : '')
+      bridgeHealth.recordFailure(
+        new Error(stats.message),
+        function (msg) { console.error(msg); }
       );
+      nextDelayMs = bridgeHealth.nextDelayMs();
+    } else {
+      bridgeHealth.recordSuccess(function (msg) { console.log(msg); });
+      nextDelayMs = null;
+      if (stats.dispatched > 0) {
+        console.log(
+          `[schedule] ${stats.dispatched} pesan terjadwal masuk antrean`
+          + (stats.remaining_due > 0 ? ` · ${stats.remaining_due} masih menunggu giliran` : '')
+        );
+      }
     }
 
     return stats;
   } finally {
     running = false;
     if (!opts) {
-      schedule(intervalSec * 1000);
+      schedule(nextDelayMs !== null ? nextDelayMs : intervalSec * 1000);
     }
   }
 }
@@ -273,6 +284,13 @@ module.exports = {
   stop,
   tick,
   runOnce,
+  getHealth: function () {
+    return {
+      running: !stopped,
+      stopped: stopped,
+      bridge: bridgeHealth.snapshot(),
+    };
+  },
   setDeps,
   isRunning,
   resolveIntervalSec,
@@ -283,5 +301,4 @@ module.exports = {
   POLL_MAX_SEC,
   DEFAULT_LIMIT,
   MAX_LIMIT,
-  ApiError,
 };

@@ -535,8 +535,8 @@ walaupun hijau.
 
 ## Uji nyata — WA Sender dan WA Schedule
 
-Laravel di sini bukan test harness: pesan dikirim beneran lewat WhatsApp ke
-nomor sendiri, laluuktur dibuktikan sampai punya `wa_message_id` asli.
+Di sini bukan test harness: pesan dikirim beneran lewat WhatsApp ke nomor
+sendiri, lalu hasilnya dibuktikan sampai punya `wa_message_id` asli.
 
 ### Dua bug yang HANYA ketahuan karena benar-benar mengirim
 
@@ -547,6 +547,9 @@ Node sempat start 11:34 saat token belum cocok → worker berhenti diam-diam.
 Device tetap `connected` dan `last_seen_at` tetap segar (itu jalur event
 WhatsApp, terpisah dari worker), jadi dashboard tampak sehat. Pesan menumpuk
 di antrean tanpa pernah terkirim — dan tidak ada error yang terlihat.
+
+Diperbaiki lengkap di bagian "Worker mati permanen saat token bridge 401" di
+bawah.
 
 Perbaikan ada di bagian bawah daftar ini.
 
@@ -605,6 +608,70 @@ Jadi jarak antar pesan terbukti jalan di produksi, bukan hanya di test.
 - nomor dobel dilaporkan, bukan dibuang diam-diam
 - preview dan import melaporkan hal yang sama
 
+## Worker mati permanen saat token bridge 401
+
+Bug yang ditemukan waktu uji nyata: pesan 107 masuk antrean tapi tidak pernah
+terkirim. Log Node menunjukky penyebabnya:
+
+```
+[worker] FATAL: token bridge tidak valid.
+[poller] FATAL: token bridge tidak valid. Hentikan polling.
+```
+
+Tiga modul — `worker.js`, `poller.js`, `scheduleDispatcher.js` — memanggil
+`stop()` begitu dapat 401, lalu **tidak pernah mencoba lagi**. Node sempat start
+pada 11:34 saat token di `.env` belum cocok dengan `settings.NODE_API_TOKEN`.
+Efeknya:
+
+- Pengiriman mati sampai proses Node di-restart manual
+- **Device tetap `connected` dan `last_seen_at` tetap segar**, karena itu
+  jalur event WhatsApp yang terpisah dari worker. Dashboard terlihat sehat
+  sementara pesan menumpuk di antrean tanpa pernah keluar
+- `/health` tetap menjawab `status: ok`, jadi uptime monitor tidak pernah
+  melihat masalah
+
+### Perbaikan
+
+`src/gateway/bridgeHealth.js` — satu helper dipakai ketiga modul:
+
+| Aturan | Kenapa |
+|---|---|
+| 401 tidak pernah menghentikan apa pun | Token salah bisa diperbaiki dari dashboard |
+| Jeda naik: 2s → 4s → 8s … → 120s | Tidak membanjiri API/log saat bridge mati lama, tetap pulih cepat kalau hanya sesaat |
+| Pemberitahuan 1× saat masuk degraded, lalu diulang tiap 12× | Tidak spam log, tapi operator tidak lupa masalah yang masih berjalan |
+| Error **yang sama** berulang = satu masalah | Satu outage 10 menit tidak dilaporkan sebagai ratusan masalah |
+| Sukses pertama = reset semua + lapor pemulihan | Pemulihan tidak diam-diam |
+
+`/health` sekarang menjawab `status: 'degraded'` dan menambah field `bridge`
+(failures, lastError, degradedForSec, nextDelayMs) plus `worker` dan `poller`
+yang jujur soal keadaan loop.
+
+### Bukti di dunia nyata
+
+Token sengaja dirusak di PHP, dipulihkan 45 detik kemudian, **tanpa restart
+Node**:
+
+| | |
+|---|---|
+| Token salah | `status: degraded`, `failures: 8`, `lastError: "Token API tidak valid."`, `worker: true` |
+| Log | `[bridge] Jembatan ke api.php bermasalah (1x berturut-turut): … Trying lagi dalam 2 detik.` — bukan `FATAL` |
+| Backoff | tumbuh sampai ceiling 120 detik |
+| Token dikembalikan | `status: ok`, `failures: 0` |
+| Log | `[bridge] Jembatan pulih setelah 77 detik (sebelumnya: Token API tidak valid.).` |
+| Restart? | **Tidak.** `StartTime` Node sama, uptime kontinyu 963 → 1008 → 1054 |
+| Setelah pulih | pesan nyata terkirim lagi tanpa restart, `wa_message_id` asli |
+
+### Test
+
+`tests/unit/bridgeHealth.test.js`, 19 test: backoff naik & berbatas, error sama
+dihitung satu masalah, notifikasi transisi tidak spam, snapshot tidak bocor
+state internal, dan ketiga modul terbukti tidak `stop()` saat 401 lalu pulih
+otomatis.
+
+Test lama `scheduleDispatcher.test.js` ikut ditulis ulang — sebelumnya ada test
+bernama *"ApiError 401 menghentikan loop"* yang **mengunci perilaku salah itu**.
+Test yang mengunci bug hampir lebih berbahaya daripada tidak ada test.
+
 ---
 
 # Test suite
@@ -634,7 +701,7 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\test_register.php
 ```
 
-**Node** — `npm test`, 140 test, `node --test` bawaan (nol dependency baru):
+- **Node** — `npm test`, 160 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
@@ -642,6 +709,7 @@ php tests\test_register.php
 | `tests/unit/antiBan.test.js` | Fungsi jeda + sanitasi setting |
 | `tests/unit/worker.test.js` | Worker memakai jeda **di jalur produksi (`tick()`)** |
 | `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
+| `tests/unit/bridgeHealth.test.js` | Tidak mati saat 401, backoff, pemulihan otomatis |
 | `tests/unit/scheduleDispatcher.test.js` | Dispatcher tidak bisa kirim dua kali |
 | `tests/unit/sheet.test.js` | Parser CSV/TSV + normalisasi nomor |
 | `tests/unit/sheetStartAt.test.js` | Kolom tanggal opsional + template bisa diimpor ulang |
@@ -694,10 +762,6 @@ memanggil `tick()` — bukan `runBatch()` — supaya tidak bisa lolos lagi.
 - `test_register.php` belum masuk `run.php`
 - `config.maxRetryAttempts` di Node (`src/config.js`) mati — keputusan retry
   diambil PHP dari `MAX_RETRY_ATTEMPTS`. Tidak berbahaya, tapi duplikat
-- **Worker masih `stop()` permanen saat token bridge 401.** Satu kali
-  ketidakcocokan token mematikan pengiriman sampai proses Node di-restart,
-  tanpa error yang terlihat karena device tetap `connected`. Perlu retry
-  dengan backoff + peringatan di dashboard.
 - `.xlsx` asli tidak bisa diimport (butuh library); hanya CSV/TSV
 - XAMPP menyajikan salinan terpisah, bukan symlink — kode harus disalin manual
   tiap perubahan. Tidak ada script sync di repo

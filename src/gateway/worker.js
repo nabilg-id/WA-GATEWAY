@@ -19,9 +19,10 @@
  * setting itu tidak pernah dipakai sama sekali meskipun tampil di UI.
  */
 
-const { Gateway: RealGateway, ApiError } = require('./client');
+const { Gateway: RealGateway } = require('./client');
 const { SessionManager: RealSessionManager } = require('../whatsapp/sessionManager');
 const { pickDelayMs, resolveDelayRange } = require('./antiBan');
+const bridgeHealth = require('./bridgeHealth');
 
 const POLL_FAST_MS = 700;    // ada antrean -> poll cepat
 const POLL_SLOW_MS = 3000;   // antrean kosong -> poll lambat
@@ -163,14 +164,20 @@ async function tick(opts) {
     // sedangkan produksi menjalankan loop lain.
     const stats = await runBatch(o);
     pollMs = (stats && stats.total) ? POLL_FAST_MS : POLL_SLOW_MS;
+    bridgeHealth.recordSuccess(function (msg) { console.log(msg); });
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      console.error('[worker] FATAL: token bridge tidak valid.');
-      stop();
-      return;
-    }
-    console.warn('[worker] gagal klaim antrean:', e.message);
-    pollMs = POLL_SLOW_MS;
+    // 401 dulu berarti.call stop() dan mati permanen. Itu salah: token
+    // salah adalah kondisi yang bisa diperbaiki, dan yangankedepan bukan
+    // worker-nya mati tapi tidak ada yang memberi tahu.
+    //
+    // Device tetap `connected` dan last_seen_at tetap segar (jalur event
+    // WhatsApp terpisah dari worker), jadi dashboard terlihat sehat
+    // sementara pesan menumpuk di antrean tanpa pernah keluar.
+    //
+    // Sekarang: catat, beri tahu sekali, lalu coba lagi dengan jeda
+    // bertingkat. Pulih sendiri begitu token dikembalikan.
+    bridgeHealth.recordFailure(e, function (msg) { console.error(msg); });
+    pollMs = bridgeHealth.nextDelayMs();
   } finally {
     running = false;
     // Tick yang dipanggil tanpa argumen = produksi, jadwalkan putaran
@@ -280,4 +287,12 @@ module.exports = {
   runBatch,
   setDeps,
   getDelayRange: function () { return delayRange; },
+  // Untuk /health dan test: apakah worker masih hidup, dan kondisi bridge.
+  getHealth: function () {
+    return {
+      running: !stopped,
+      stopped: stopped,
+      bridge: bridgeHealth.snapshot(),
+    };
+  },
 };

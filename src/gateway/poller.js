@@ -8,16 +8,21 @@
  */
 
 const { cfg } = require('../config');
-const { Gateway, ApiError } = require('./client');
+const { Gateway } = require('./client');
 const { SessionManager } = require('../whatsapp/sessionManager');
+const bridgeHealth = require('./bridgeHealth');
 
 let timer = null;
 let running = false;
 let stopped = false;
 
+// Jeda khusus untuk putaran berikutnya. null = pakai interval normal.
+let nextMs = null;
+
 /** Mulai polling command queue. */
 function start() {
   stopped = false;
+  nextMs = null;
   schedule(cfg.pollIntervalSec * 1000);
 }
 
@@ -32,7 +37,7 @@ function schedule(ms) {
   timer = setTimeout(tick, ms);
 }
 
-async function tick() {
+async function tick(opts) {
   if (stopped || running) return;
   running = true;
 
@@ -44,18 +49,20 @@ async function tick() {
         await handleCommand(cmd);
       }
     }
+    bridgeHealth.recordSuccess(function (msg) { console.log(msg); });
+    nextMs = null;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      // Token salah - berhenti, biar operator sadar. Jangan spam log.
-      console.error('[poller] FATAL: token bridge tidak valid. Hentikan polling.');
-      stop();
-      return;
-    }
-    // Network error, retry di tick berikutnya.
-    console.warn('[poller] gagal ambil command:', e.message);
+    // Tidak berhenti sendiri. 401 = token salah, itu kondisi yang bisa
+    // diperbaiki dari dashboard; mati permanen hanya menunggu restart
+    // manual dan tidak kelihatan dari dashboard karena device tetap
+    // `connected`.
+    bridgeHealth.recordFailure(e, function (msg) { console.error(msg); });
+    nextMs = bridgeHealth.nextDelayMs();
   } finally {
     running = false;
-    schedule(cfg.pollIntervalSec * 1000);
+    // opts diisi test -> jangan pasang timer.
+    if (opts) return;
+    schedule(nextMs !== null ? nextMs : cfg.pollIntervalSec * 1000);
   }
 }
 
@@ -111,4 +118,15 @@ async function handleCommand(cmd) {
   }
 }
 
-module.exports = { start, stop };
+module.exports = {
+  start,
+  stop,
+  tick,
+  getHealth: function () {
+    return {
+      running: !stopped,
+      stopped: stopped,
+      bridge: bridgeHealth.snapshot(),
+    };
+  },
+};

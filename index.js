@@ -38,6 +38,7 @@ const { Gateway } = require('./src/gateway/client');
 const Poller = require('./src/gateway/poller');
 const Worker = require('./src/gateway/worker');
 const ScheduleDispatcher = require('./src/gateway/scheduleDispatcher');
+const bridgeHealth = require('./src/gateway/bridgeHealth');
 const { SessionManager } = require('./src/whatsapp/sessionManager');
 
 const app = express();
@@ -45,12 +46,28 @@ app.use(express.json());
 
 // ---------------------------------------------------------------- health ---
 // Dipakai PM2 / uptime monitor. Tidak butuh auth.
+//
+// `status` sengaja TIDAK hanya "ok". Dulu worker bisa mati permanen karena
+// token bridge 401 sementara device tetap `connected`, jadi endpoint ini
+// tetap bilang "ok" - padahal pesan menumpuk di antrean tanpa pernah keluar.
+// Monitor yang hanya melihat `status` tidak akan pernah tahu.
+//
+// Jadi sekarang `status` = 'degraded' kalau jembatan ke api.php bermasalah,
+// dan `bridge` berisi detailnya (berapa detik, sejak kapan, error apa).
 app.get('/health', function (req, res) {
+  const bridge = bridgeHealth.snapshot();
+  const degraded = bridge.degraded;
+
   res.json({
-    status: 'ok',
+    status: degraded ? 'degraded' : 'ok',
     uptime: Math.floor(process.uptime()),
     devices: SessionManager.listConnected().length,
     schedule_dispatcher: ScheduleDispatcher.isRunning(),
+    // Kalau worker/poller berhenti karena alasan lain (mis. SIGTERM), itu
+    // juga harus terlihat - bukan dilaporkan "ok".
+    worker: Worker.getHealth().running,
+    poller: Poller.getHealth().running,
+    bridge: bridge,
     timezone: cfg.timezone,
     gateway: cfg.gateway.baseUrl,
     time: new Date().toISOString(),
