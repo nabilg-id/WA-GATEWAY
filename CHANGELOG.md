@@ -672,6 +672,40 @@ Test lama `scheduleDispatcher.test.js` ikut ditulis ulang — sebelumnya ada tes
 bernama *"ApiError 401 menghentikan loop"* yang **mengunci perilaku salah itu**.
 Test yang mengunci bug hampir lebih berbahaya daripada tidak ada test.
 
+## WA Schedule pindah ke group "WhatsApp" di sidebar
+
+Menu `WA Schedule` sebelumnya ada di group **Manajemen**, padahal itu fitur
+WhatsApp — import daftar lalu kirim terjadwal. Menu yang salah tempat bikin
+fitur yang paling sering dipakai untuk broadcast justru tidak kelihatan.
+
+Posisi baru mengikuti urutan pakai: kirim manual → broadcast terjadwal →
+Contacts. Ini juga sesuai urutan di diagram arsitektur
+(WA SENDER / WA BOT / WA SCHEDULE / WA CONTACT SAVER).
+
+Route `#/jadwal` tidak berubah, dan `scheduleBadge` ikut pindah bersama itemnya
+— kalau badge tidak ikut, jadwal yang menunggu akan terlihat seperti tidak ada
+pesan tertunda.
+
+### Test
+
+`tests/unit/sidebarNav.test.js`, 11 test. Parser sidebar dari `app.html`
+(regex, tanpa dependency) lalu memeriksa:
+
+- `WA Schedule` ada di group `WhatsApp`, tidak ada di `Manajemen`
+- hanya muncul **satu kali** di seluruh sidebar
+- urutan di group WhatsApp: Sender → Schedule → Contact Saver
+- badge `scheduleBadge` masih menempel di dalam tag `<a>` WA Schedule
+- route tetap `/jadwal`
+- setiap route nav unik dan diawali `/`
+- tidak ada item nav sebelum judul group pertama (item yang menggantung)
+
+Yang menguji **posisi**, bukan hanya keberadaan: file yang isinya benar tapi
+salah tempat akan lolos kalau yang diperiksa cuma "ada tidak".
+
+Parser label di test sempat salah: regex `>([^<]+)<` mengambil isi `<svg>`
+karena nama menu ada SESUDAH icon. Diperbaiki dengan membuang `<svg>` dan
+badge dulu sebelum sisa tag dibersihkan.
+
 ---
 
 # Test suite
@@ -701,7 +735,7 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\test_register.php
 ```
 
-- **Node** — `npm test`, 160 test, `node --test` bawaan (nol dependency baru):
+- **Node** — `npm test`, 171 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
@@ -710,6 +744,7 @@ php tests\test_register.php
 | `tests/unit/worker.test.js` | Worker memakai jeda **di jalur produksi (`tick()`)** |
 | `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
 | `tests/unit/bridgeHealth.test.js` | Tidak mati saat 401, backoff, pemulihan otomatis |
+| `tests/unit/sidebarNav.test.js` | Posisi menu sidebar + badge ikut pindah |
 | `tests/unit/scheduleDispatcher.test.js` | Dispatcher tidak bisa kirim dua kali |
 | `tests/unit/sheet.test.js` | Parser CSV/TSV + normalisasi nomor |
 | `tests/unit/sheetStartAt.test.js` | Kolom tanggal opsional + template bisa diimpor ulang |
