@@ -1,0 +1,12 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Sesi Baileys - selain .gitignore, perlakukan juga sebagai biner supaya
+# diff tidak mengacaukan kalau pernah dipaksakan masuk. creds.json
+# berisi kunci kripto: isinya tidak boleh pernah tampil di log git.
+sessions/** -diff -merge linguist-generated=true
+auth_info_baileys/** -diff -merge linguist-generated=true
+
+# Log: satu baris panjang berisi payload enkripsi + nomor telepon.
+*.log -diff -merge
+*.log.* -diff -merge

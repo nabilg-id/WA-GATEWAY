@@ -1,0 +1,167 @@
+/**
+ * WA-Gateway Node.js (VPS side) - bootstrap.
+ *
+ * Arsitektur (PENTING):
+ *   Node (VPS) ---HTTPS---> api.php (cPanel hosting) ---MySQL
+ *   PHP TIDAK PERNAH memanggil VPS. Node selalu yang inisiasi request.
+ *
+ * Bootstrap:
+ *   1. Validasi .env
+ *   2. Sinkron daftar device dari api.php -> startWA untuk tiap device
+ *   3. Mulai poller (tarik command dari api.php)
+ *   4. Mulai worker (kirim pesan dari message_queue)
+ *   5. Express minimal untuk /health (dipakai PM2/uptime monitor)
+ *
+ * Express versi lama (auth, send-message, api/sessions, dashboard) sudah
+ * TIDAK dipakai - semua logika bisnis pindah ke api.php + dashboard.
+ */
+
+const express = require('express');
+const { cfg, validate } = require('./src/config');
+
+// Validasi konfigurasi dulu - kalau GATEWAY_TOKEN kosong, hentikan.
+try {
+  validate();
+} catch (e) {
+  console.error('\n  KONFIGURASI TIDAK VALID');
+  console.error('  ' + e.message);
+  console.error('  Salin .env.example ke .env lalu isi nilai sebenarnya.\n');
+  process.exit(1);
+}
+
+const { Gateway } = require('./src/gateway/client');
+const Poller = require('./src/gateway/poller');
+const Worker = require('./src/gateway/worker');
+const { SessionManager } = require('./src/whatsapp/sessionManager');
+
+const app = express();
+app.use(express.json());
+
+// ---------------------------------------------------------------- health ---
+// Dipakai PM2 / uptime monitor. Tidak butuh auth.
+app.get('/health', function (req, res) {
+  res.json({
+    status: 'ok',
+    uptime: Math.floor(process.uptime()),
+    devices: SessionManager.listConnected().length,
+    timezone: cfg.timezone,
+    gateway: cfg.gateway.baseUrl,
+    time: new Date().toISOString(),
+  });
+});
+
+// ---------------------------------------------------------------- boot -----
+
+async function bootstrap() {
+  console.log('==============================================================');
+  console.log('  WA-Gateway Node.js (VPS) - bootstrap');
+  console.log('  Gateway: ' + cfg.gateway.baseUrl);
+  console.log('  Timezone: ' + cfg.timezone);
+  console.log('==============================================================\n');
+
+  // 1. Verifikasi koneksi ke api.php
+  try {
+    const health = await Gateway.get('/gateway/health');
+    console.log('[bootstrap] api.php terhubung:', health && health.status, '·', health && health.timezone);
+  } catch (e) {
+    console.error('[bootstrap] GAGAL menghubungi api.php:', e.message);
+    console.error('  Periksa GATEWAY_BASE_URL dan GATEWAY_TOKEN di .env.');
+    console.error('  Lanjut boot - poller akan retry.');
+  }
+
+  // 2. Sinkron daftar device dari api.php
+  // Node TIDAK memakai /devices (itu route dashboard, butuh session login).
+  // Route khusus Node adalah /gateway/devices yang diawai Bearer token.
+  try {
+    const items = await Gateway.listDevices();
+    const list = Array.isArray(items) ? items : (items && items.items) || [];
+    console.log(`[bootstrap] ${list.length} device terdaftar di api.php`);
+
+    for (const d of list) {
+      // Device yang sengaja mati (dihapus / invalid) tidak auto-start.
+      // Operator harus klik "Add Device"/"Restart" di dashboard, yang akan
+      //membuat command create_session / restart_session.
+      if (d.status === 'disconnected' || d.status === 'offline' || d.status === 'failed') {
+        console.log(`[bootstrap] lewati ${d.device_code} (status: ${d.status})`);
+        continue;
+      }
+
+      console.log(`[bootstrap] start ${d.device_code} (${d.name})`);
+      await SessionManager.start(d.device_code, d.name);
+      // Jeda kecil: jangan spawn beberapa koneksi Baileys bersamaan di VPS kecil.
+      await sleep(800);
+    }
+  } catch (e) {
+    console.error('[bootstrap] gagal sinkron device:', e.message);
+    console.error('  Device yang sudah ada tetap bisa dibuat dari dashboard.');
+  }
+
+  // 3. Mulai poller command queue
+  Poller.start();
+  console.log('[bootstrap] poller command queue dimulai (' + cfg.pollIntervalSec + 's)');
+
+  // 4. Mulai worker message queue
+  Worker.start();
+  console.log('[bootstrap] worker message queue dimulai');
+
+  // 5. Heartbeat status: tiap 30 detik, lapor status + last_seen
+  // supaya dashboard tahu Node masih jalan.
+  startHeartbeat();
+}
+
+function startHeartbeat() {
+  setInterval(async function () {
+    // Lapor SEMUA sesi yang hidup, bukan hanya yang 'connected'.
+    //
+    // Kalau hanya 'connected' yang dilapor, device yang sedang menunggu
+    // scan QR tidak pernah memperbarui last_seen_at. Setelah beberapa menit
+    // PHP menganggapnya stale dan menandai offline - padahal QR-nya
+    // masih berlaku dan Node-nya masih jalan.
+    //
+    // Status yang dilapor harus status sebenarnya. Men报告会
+    // 'connected' untuk device yang Sebenarnya waiting_scan/connecting
+    // membuat dashboard berbohong.
+    const active = SessionManager.listActive();
+    for (const item of active) {
+      const code = item.device_code;
+      const status = item.status;
+      try {
+        await Gateway.reportStatus(code, status, status === 'connected' ? 'Heartbeat' : null);
+      } catch (e) { /* diam - heartbeat gagal tidak fatal */ }
+    }
+  }, 30000);
+}
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// ------------------------------------------------------- lifecycle ---
+
+const server = app.listen(cfg.port, function () {
+  console.log(`\n[server] listening di port ${cfg.port}\n`);
+  bootstrap().catch(function (e) {
+    console.error('[bootstrap] fatal:', e);
+  });
+});
+
+// Graceful shutdown
+function shutdown(signal) {
+  console.log(`\n[shutdown] ${signal} diterima, menutup...`);
+  Poller.stop();
+  Worker.stop();
+  server.close(function () {
+    console.log('[shutdown] server berhenti.');
+    process.exit(0);
+  });
+
+  // Force exit setelah 8 detik kalau ada yang hang.
+  setTimeout(function () { process.exit(1); }, 8000).unref();
+}
+
+process.on('SIGINT', function () { shutdown('SIGINT'); });
+process.on('SIGTERM', function () { shutdown('SIGTERM'); });
+process.on('uncaughtException', function (e) {
+  console.error('[uncaughtException]', e);
+});
+process.on('unhandledRejection', function (e) {
+  console.error('[unhandledRejection]', e);
+});

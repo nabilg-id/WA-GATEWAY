@@ -1,0 +1,56 @@
+# --- Kredensial WA-Gateway (JANGAN di-commit) ---
+config.local.php
+config.php.bak
+.env
+.env.*
+!.env.example
+
+# Backup kode lama. index.js.bak memuat kredensial login plaintext
+# (user + password hardcode) dari versi single-file yang sudah digantikan.
+*.bak
+*.orig
+
+# --- Session Baileys: SETIAP file di sini = bisa login ke akun WA ---
+# creds.json = full account takeover kalau bocor
+sessions/
+auth_info_baileys/
+*.session
+pre-key-*.json
+
+# --- Log & runtime Node.js ---
+#
+# Log Baileys berisi nomor telepon dan JID (@s.whatsapp.net, @g.us) dari
+# percakapan asli. Bukan rahasia seperti token, tapi tetap data pribadi
+# yang tidak punya alasan masuk ke repo.
+*.log
+*.log.*
+logs/
+npm-debug.log*
+cookies.txt
+pids/
+*.pid
+
+# --- Data legacy (sudah pindah ke MySQL) ---
+log.json
+reply.json
+
+# --- Vendor / cache ---
+node_modules/
+vendor/
+.cache/
+.tmp/
+
+# --- Screenshot debugging ---
+# Berisi nomor HP / isi chat dari sesi debug. Tidak ada gunanya di repo.
+Screen Shot*.png
+screenshot*.png
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+.vscode/
+*.sublime-*
