@@ -706,77 +706,6 @@ Parser label di test sempat salah: regex `>([^<]+)<` mengambil isi `<svg>`
 karena nama menu ada SESUDAH icon. Diperbaiki dengan membuang `<svg>` dan
 badge dulu sebelum sisa tag dibersihkan.
 
-## Layout dashboard mengikuti acuan "beritahoo"
-
-Acuan: sidebar biru langit dengan menu datar, dan dashboard berisi blok
-**Ringkasan** (tiga kartu angka) + daftar **Riwayat Pesan Terbaru**.
-
-Broadcast / Billing / Pembayaran di acuan **dilewati** — produk ini tidak punya
-fitur seperti itu, dan membuat menunya berarti link ke halaman yang tidak ada
-(router diam-diam mengalihkan ke dashboard).
-
-### Yang berubah
-
-| File | Perubahan |
-|---|---|
-| `css/app.css` | `:root` → tema terang; variabel sidebar biru langit; `.stat-icon`, `.section-title`, `.recent-*` |
-| `app.html` | Sidebar jadi menu datar, urutan & label mengikuti acuan |
-| `js/pages/dashboard.js` | `ringkasanStat()`, `recentRow()`, `sectionTitle()`; blok Kontak / Balasan Otomatis / Aksi Cepat dihapus |
-
-Tema terang cukup menukar variabel di `:root` — semua komponen dibangun dari
-`--bg`, `--surface`, `--text`, `--border`, bukan warna langsung. Sisa warna
-gelap yang masih ditulis langsung sudah diganti (hover tombol, baris tabel,
-pilihan dropdown, badge muted); yang tetap gelap hanya scram/backdrop yang memang
-harus gelap.
-
-### Menu di acuan yang TIDAK ada fiturnya
-
-| Menu di acuan | Kenapa tidak dibuat |
-|---|---|
-| Broadcast | Tidak ada; fungsinya sudah dicakup WA Schedule (import + jadwal) |
-| Billing / Pembayaran |Diminta dilewati |
-| Auto Reply | Fiturnya ada, tapi dikelola di dalam halaman Perangkat — belum ada halaman sendiri |
-| Daftar Grup | belum ada; contact saver hanya mencatat orang yang sudah chat |
-| API Playground | belum ada |
-| Template Pesan | Hanya tombol unduh di dalam WA Schedule, belum halaman sendiri |
-| Manajemen User | Belum ada UI, padahal tabel `users` sudah ada |
-
-Menu tidak dibuat untuk yang belum punya halaman: routerDiam-diam diarahkan ke
-dashboard, jadi user menekan "Daftar Grup" lalu mendarat di halaman yang tidak
-berisi apa-apa.
-
-### Urutan sidebar
-
-`Dashboard → Perangkat → Pesan Terjadwal → Daftar Kontak → Riwayat Pesan →
-WA Sender → Antrean → Pengaturan`
-
-Mengikuti urutan di acuan. `WA Sender`, `Antrean`, `Pengaturan` dipertahankan
-karena memang fitur yang ada dan tidak ada padanannya di acuan.
-
-Badge (`deviceBadge`, `scheduleBadge`, `queueBadge`) pindah bersama itemnya —
-kalau tidak, jadwal dan antrean yang menunggu terlihat seperti tidak ada.
-
-### Halaman yang hampir ikut rusak
-
-`statCard()` dihapus dari `dashboard.js` karena dashboard baru tidak memakainya.
-Ternyata `kontak.js` memakainya — halaman Kontak akan error saat dibuka.
-Fungsinya dikembalikan, dan ada test yang memeriksa **setiap** helper yang
-dipanggil halaman lain masih terdefinisi.
-
-### Test
-
-- `tests/unit/dashboardLayout.test.js` — 16 test: menu datar, urutan, tiga
-  kartu ringkasan, Riwayat Pesan dari `Api.messages()`, blok lama hilang, warna
-  sidebar, tema terang, dan helper lintas halaman.
-- `tests/unit/sidebarNav.test.js` — ditulis ulang. Sebelumnya mengunci struktur
-  berkelompok; sekarang yang dijaga justru yang tetap benar apa pun gayanya:
-  setiap route terdaftar di `Router.register`, route unik, badge menempel,
-  label inti ada.
-
-Verifikasi: sidebar dibaca ulang dari halaman yang **benar-benar tersaji** di
-`http://localhost/wa-gateway/`, dan bentuk data `/dashboard/summary` +
-`/messages?limit=12` dicek langsung ke API.
-
 ---
 
 # Test suite
@@ -806,7 +735,7 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\test_register.php
 ```
 
-- **Node** — `npm test`, 189 test, `node --test` bawaan (nol dependency baru):
+- **Node** — `npm test`, 171 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
@@ -815,8 +744,7 @@ php tests\test_register.php
 | `tests/unit/worker.test.js` | Worker memakai jeda **di jalur produksi (`tick()`)** |
 | `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
 | `tests/unit/bridgeHealth.test.js` | Tidak mati saat 401, backoff, pemulihan otomatis |
-| `tests/unit/dashboardLayout.test.js` | Layout dashboard + helper lintas halaman |
-| `tests/unit/sidebarNav.test.js` | Route sidebar valid, badge menempel, menu inti ada |
+| `tests/unit/sidebarNav.test.js` | Posisi menu sidebar + badge ikut pindah |
 | `tests/unit/scheduleDispatcher.test.js` | Dispatcher tidak bisa kirim dua kali |
 | `tests/unit/sheet.test.js` | Parser CSV/TSV + normalisasi nomor |
 | `tests/unit/sheetStartAt.test.js` | Kolom tanggal opsional + template bisa diimpor ulang |
