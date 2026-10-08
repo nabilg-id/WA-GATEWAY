@@ -157,6 +157,30 @@ const Api = {
     });
   },
 
+  /**
+   * Buat akun baru.
+   *
+   * Endpoint publik, jadi csrf: false - belum ada session untuk
+   * dibandingkan. Server yang memutuskan apakah pendaftaran dibuka.
+   */
+  register(username, password, fullName) {
+    const body = { username: username, password: password };
+    if (fullName) { body.full_name = fullName; }
+    return Api.request('POST', '/auth/register', body,
+      { csrf: false, retryCsrf: false });
+  },
+
+  /**
+   * Apakah pendaftaran sedang dibuka?
+   *
+   * Endpoint publik yang tidak butuh session, supaya halaman login bisa
+   * menampilkan form daftar hanya kalau memang tersedia.
+   */
+  registerStatus() {
+    return Api.get('/auth/register-status', { silent401: true })
+      .catch(function () { return { open: false }; });
+  },
+
   logout() {
     return Api.request('POST', '/auth/logout', {}).catch(function () {
       csrfToken = '';

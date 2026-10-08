@@ -5,34 +5,121 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Login - WA-Gateway</title>
 <link rel="stylesheet" href="css/app.css">
+<style>
+  /* Ganti form login <-> daftar tanpa reload halaman. */
+  .login-form { display: block; }
+  .login-form[hidden] { display: none; }
+
+  .login-switch {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .login-switch button {
+    background: none;
+    border: 0;
+    color: var(--accent, #25d366);
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-decoration: underline;
+  }
+  .login-switch button:hover { opacity: .8; }
+
+  .login-strength {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #8a8a9a;
+  }
+  .login-strength[data-level="weak"]   { color: #e06c6c; }
+  .login-strength[data-level="medium"] { color: #d9a441; }
+  .login-strength[data-level="good"]   { color: #6fbf73; }
+
+  .field-hint {
+    font-size: 12px;
+    color: #7d7d8c;
+    margin-top: 4px;
+  }
+</style>
 </head>
 <body class="login-body">
 
 <div class="login-card">
   <h1>WA<span class="brand-dot">-</span>Gateway</h1>
-  <p class="subtitle">Silakan masuk untuk melanjutkan</p>
 
   <div class="login-alert" id="alert" role="alert"></div>
 
-  <form id="loginForm" autocomplete="on">
-    <div class="field">
-      <label for="username">Username</label>
-      <input type="text" id="username" name="username"
-             autocomplete="username" required autofocus
-             placeholder="admin">
-    </div>
+  <!-- ============ Masuk ============ -->
+  <div class="login-form" id="loginView">
+    <p class="subtitle">Silakan masuk untuk melanjutkan</p>
 
-    <div class="field">
-      <label for="password">Password</label>
-      <input type="password" id="password" name="password"
-             autocomplete="current-password" required
-             placeholder="••••••••">
-    </div>
+    <form id="loginForm" autocomplete="on">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username"
+               autocomplete="username" required autofocus
+               placeholder="admin">
+      </div>
 
-    <button type="submit" class="login-btn" id="loginBtn">
-      <span id="btnText">Masuk</span>
-    </button>
-  </form>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password"
+               autocomplete="current-password" required
+               placeholder="••••••••">
+      </div>
+
+      <button type="submit" class="login-btn" id="loginBtn">
+        <span id="btnText">Masuk</span>
+      </button>
+    </form>
+  </div>
+
+  <!-- ============ Daftar ============ -->
+  <div class="login-form" id="registerView" hidden>
+    <p class="subtitle" id="registerSubtitle">Buat akun baru</p>
+
+    <form id="registerForm" autocomplete="on" novalidate>
+      <div class="field">
+        <label for="regUsername">Username</label>
+        <input type="text" id="regUsername" name="username"
+               autocomplete="username" required
+               placeholder="budi">
+        <div class="field-hint">3-64 karakter: huruf, angka, titik, underscore, strip.</div>
+      </div>
+
+      <div class="field">
+        <label for="regFullName">Nama lengkap <span style="opacity:.6">(opsional)</span></label>
+        <input type="text" id="regFullName" name="full_name"
+               autocomplete="name"
+               placeholder="Budi Santoso">
+      </div>
+
+      <div class="field">
+        <label for="regPassword">Password</label>
+        <input type="password" id="regPassword" name="password"
+               autocomplete="new-password" required
+               placeholder="••••••••">
+        <div class="field-hint">Minimal 8 karakter, tidak boleh sama dengan username.</div>
+        <div class="login-strength" id="strength" data-level="weak">Kuat: −</div>
+      </div>
+
+      <div class="field">
+        <label for="regPassword2">Ulangi password</label>
+        <input type="password" id="regPassword2" name="password2"
+               autocomplete="new-password" required
+               placeholder="••••••••">
+      </div>
+
+      <button type="submit" class="login-btn" id="registerBtn">
+        <span id="regBtnText">Daftar</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="login-switch" id="switch" hidden>
+    <button type="button" id="toRegister">Belum punya akun? Daftar</button>
+    <button type="button" id="toLogin" hidden>Sudah punya akun? Masuk</button>
+  </div>
 
   <div class="login-hint">
     Protected by CSRF token, rate limit, dan account lockout.
@@ -45,46 +132,97 @@
 (function () {
   'use strict';
 
-  var form    = $id('loginForm');
-  var btn     = $id('loginBtn');
-  var btnText = $id('btnText');
+  var loginView    = $id('loginView');
+  var registerView = $id('registerView');
+  var switchBox    = $id('switch');
+  var toRegister   = $id('toRegister');
+  var toLogin      = $id('toLogin');
+  var regSubtitle  = $id('registerSubtitle');
+  var strength     = $id('strength');
+
+  var loginForm    = $id('loginForm');
+  var loginBtn     = $id('loginBtn');
+  var loginBtnText = $id('btnText');
+  var regForm      = $id('registerForm');
+  var regBtn       = $id('registerBtn');
+  var regBtnText   = $id('regBtnText');
+
   var alertBox = $id('alert');
   var username = $id('username');
   var password = $id('password');
+  var regUsername = $id('regUsername');
+  var regFullName  = $id('regFullName');
+  var regPassword  = $id('regPassword');
+  var regPassword2 = $id('regPassword2');
 
   function showAlert(msg) {
     alertBox.textContent = msg;
     alertBox.style.display = 'block';
   }
-
   function hideAlert() {
     alertBox.style.display = 'none';
     alertBox.textContent = '';
   }
-
-  function setBusy(busy) {
+  function setBusy(btn, btnText, busy, label) {
     btn.disabled = busy;
-    btnText.textContent = busy ? 'Memproses...' : 'Masuk';
+    btnText.textContent = busy ? 'Memproses...' : label;
   }
+
+  function showLogin() {
+    loginView.hidden = false;
+    registerView.hidden = true;
+    toRegister.hidden = false;
+    toLogin.hidden = true;
+    hideAlert();
+    username.focus();
+  }
+
+  function showRegister() {
+    loginView.hidden = true;
+    registerView.hidden = false;
+    toRegister.hidden = true;
+    toLogin.hidden = false;
+    hideAlert();
+    regUsername.focus();
+  }
+
+  // Form daftar selalu tersedia, jadi tautan ini juga selalu tampil.
+  switchBox.hidden = false;
+
+  toRegister.addEventListener('click', showRegister);
+  toLogin.addEventListener('click', showLogin);
+
+  // Form daftar selalu tampil. Endpoint status cuma memberi tahu apakah
+  // ini instalasi baru (belum ada akun), supaya orang pertama tahu dia
+  // akan dibuat jadi admin.
+  //
+  // Kalau request status gagal, form tetap ditampilkan: pendaftaran tidak
+  // punya sakelar, jadi tidak ada kondisi di mana form ini harus disembunyikan.
+  Api.registerStatus().then(function (st) {
+    if (st && st.first_user) {
+      regSubtitle.textContent = 'Belum ada akun. Buat akun admin pertama.';
+    }
+  }).catch(function () {
+    // Gagal cek status tidak menghalangi pendaftaran.
+  });
 
   // Kalau sudah punya sesi valid, langsung ke dashboard.
   Api.me().then(function () {
     window.location.replace('app.html');
-  }).catch(function () {
-    // Belum login - tampilkan form seperti biasa
-  });
+  }).catch(function () { /* belum login */ });
 
-  form.addEventListener('submit', function (e) {
+  // ---- Login ----
+  loginForm.addEventListener('submit', function (e) {
     e.preventDefault();
     hideAlert();
-    setBusy(true);
+    setBusy(loginBtn, loginBtnText, true, 'Masuk');
 
     Api.login(username.value.trim(), password.value)
       .then(function () {
         window.location.replace('app.html');
       })
       .catch(function (err) {
-        setBusy(false);
+        setBusy(loginBtn, loginBtnText, false, 'Masuk');
 
         if (err instanceof ApiError) {
           if (err.status === 401) {
@@ -93,7 +231,6 @@
             showAlert('Terlalu banyak percobaan login. Coba lagi dalam '
               + (err.retryAfter || 60) + ' detik.');
           } else if (err.fields) {
-            // Validasi field dari server
             var msgs = [];
             if (Array.isArray(err.fields)) {
               msgs = err.fields;
@@ -113,6 +250,109 @@
 
         password.value = '';
         password.focus();
+      });
+  });
+
+  // ---- Indikator kekuatan password ----
+  //
+  // Password tidak pernah dikirim ke server untuk diperiksa - ini murni
+  // umpan balik visual di browser.
+  function scorePassword(p) {
+    if (!p) return 0;
+    var s = 0;
+    if (p.length >= 8)  s++;
+    if (p.length >= 12) s++;
+    if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++;
+    if (/[0-9]/.test(p)) s++;
+    if (/[^A-Za-z0-9]/.test(p)) s++;
+    return s;
+  }
+
+  regPassword.addEventListener('input', function () {
+    var p = regPassword.value;
+    var s = scorePassword(p);
+    if (!p) {
+      strength.textContent = 'Kuat: −';
+      strength.dataset.level = 'weak';
+      return;
+    }
+    var label = 'Kuat: lemah';
+    var level = 'weak';
+    if (s >= 4) { label = 'Kuat: bagus'; level = 'good'; }
+    else if (s >= 3) { label = 'Kuat: cukup'; level = 'medium'; }
+    strength.textContent = label;
+    strength.dataset.level = level;
+  });
+
+  // ---- Daftar ----
+  regForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    hideAlert();
+
+    var u = regUsername.value.trim();
+    var p = regPassword.value;
+    var p2 = regPassword2.value;
+
+    // Validasi basicsisi di browser. Server tetap memvalidasi ulang -
+    // ini cuma untuk umpan balik cepat, bukan penjaga.
+    if (u.length < 3) {
+      showAlert('Username minimal 3 karakter.');
+      regUsername.focus();
+      return;
+    }
+    if (p.length < 8) {
+      showAlert('Password minimal 8 karakter.');
+      regPassword.focus();
+      return;
+    }
+    if (p !== p2) {
+      showAlert('Ulangi password tidak sama.');
+      regPassword2.focus();
+      return;
+    }
+
+    setBusy(regBtn, regBtnText, true, 'Daftar');
+
+    Api.register(u, p, regFullName.value.trim())
+      .then(function (d) {
+        setBusy(regBtn, regBtnText, false, 'Daftar');
+        // Langsung arahkan ke form login dengan username terisi, supaya
+        // user tinggal mengetik password.
+        username.value = u;
+        password.focus();
+        showLogin();
+        showAlert('Akun dibuat'
+          + ((d && d.user && d.user.role === 'admin')
+              ? ' sebagai admin. ' : '. ')
+          + 'Silakan masuk.');
+      })
+      .catch(function (err) {
+        setBusy(regBtn, regBtnText, false, 'Daftar');
+
+        if (err instanceof ApiError) {
+          if (err.status === 429) {
+            showAlert('Terlalu banyak percobaan. Coba lagi dalam '
+              + (err.retryAfter || 60) + ' detik.');
+          } else if (err.status === 403) {
+            showAlert(err.message || 'Pendaftaran ditolak.');
+            showLogin();
+          } else if (err.fields) {
+            var msgs = [];
+            if (Array.isArray(err.fields)) {
+              msgs = err.fields;
+            } else {
+              Object.keys(err.fields).forEach(function (k) {
+                var v = err.fields[k];
+                msgs.push(v + (Array.isArray(v) ? ' (' + k + ')' : ''));
+              });
+            }
+            showAlert(msgs.join(' '));
+          } else {
+            showAlert(err.message || 'Gagal membuat akun.');
+          }
+        } else {
+          showAlert('Tidak bisa menghubungi server. Pastikan api.php jalan.');
+        }
       });
   });
 })();

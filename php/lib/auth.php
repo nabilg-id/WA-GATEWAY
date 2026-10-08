@@ -160,6 +160,107 @@ final class Auth
     }
 
     /**
+     * Buat akun baru.
+     *
+     * PENTING soal role:
+     *   - kalau tabel users masih kosong, akun pertama jadi 'admin'
+     *     (bootstrap - tanpa ini tidak ada yang bisa kelola device/token)
+     *   - selain itu SELALU 'operator', apa pun yang diminta di request
+     *
+     * Parameter $requestedRole sengaja diabaikan untuk akun kedua dan
+     * seterusnya. Kalau tidak, siapa pun yang menemukan form daftar bisa
+     * menulis role=admin dan mengambil alih dashboard.
+     *
+     * @return array{ok:bool,error:string,fields:array<string,string>,id:int,role?:string}
+     */
+    public static function register(
+        string $username,
+        string $password,
+        string $fullName = ''
+    ): array {
+        $fail = ['ok' => false, 'error' => '', 'fields' => [], 'id' => 0];
+
+        // Validasi username: 3-64 karakter, huruf/angka/underscore/titik.
+        // Titik dan underscore ikut karena device_code boleh keduanya, dan
+        // memakai aturan yang sama membuat tidak ada dua IEC berbeda.
+        if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $username)) {
+            $fail['fields']['username'] = 'Username 3-64 karakter: huruf, angka, titik, underscore, atau strip.';
+            return $fail;
+        }
+        if (preg_match('/^\.+$/', $username)) {
+            $fail['fields']['username'] = 'Username tidak boleh hanya berisi titik.';
+            return $fail;
+        }
+
+        if (strlen($password) < 8) {
+            $fail['fields']['password'] = 'Password minimal 8 karakter.';
+            return $fail;
+        }
+        if (strlen($password) > 200) {
+            // bcrypt hanya memakai 72 byte; lebih dari itu dipotong diam-diam.
+            $fail['fields']['password'] = 'Password maksimal 200 karakter.';
+            return $fail;
+        }
+        if (strcasecmp($password, $username) === 0) {
+            $fail['fields']['password'] = 'Password tidak boleh sama dengan username.';
+            return $fail;
+        }
+
+        $total = (int) Db::fetchValue('SELECT COUNT(*) FROM users');
+
+        // Pendaftaran SELALU terbuka. Tidak ada sakelar.
+        //
+        // Pertahanan yang dipakai bukan "tutup akses", tapi:
+        //   - rate limit 3 akun/menit per IP (bukan per username - kalau
+        //     per username, penyerang tinggal ganti username tiap request)
+        //   - akun pertama jadi admin, sisanya operator. Role tidak pernah
+        //     bisa datang dari request, jadi pendaftaran terbuka tidak
+        //     berarti orang bisa naik jadi admin.
+        //   - password di-hash bcrypt, minimal 8 karakter
+        //
+        // Kalau nanti butuh daftar tertutup, itu keputusan sadar: tambah
+        // sakelar di sini, bukan dengan menyembunyikan form saja.
+
+        // Username unik dicek dulu supaya pesannya ramah; UNIQUE key di
+        // level database tetap yang sesungguhnya (menutup race condition).
+        $exists = Db::fetchOne('SELECT id FROM users WHERE username = ? LIMIT 1', [$username]);
+        if ($exists !== null) {
+            $fail['fields']['username'] = 'Username sudah dipakai.';
+            return $fail;
+        }
+
+        $role = $total === 0 ? 'admin' : 'operator';
+        $hash = password_hash($password, PASSWORD_BCRYPT);
+        if ($hash === false) {
+            $fail['error'] = 'Gagal membuat hash password.';
+            return $fail;
+        }
+
+        try {
+            $id = Db::insert('users', [
+                'username'      => $username,
+                'password_hash' => $hash,
+                'full_name'     => $fullName !== '' ? $fullName : null,
+                'role'          => $role,
+                'status'        => 'active',
+                'created_at'    => date('Y-m-d H:i:s'),
+            ]);
+        } catch (PDOException $e) {
+            // 1062 = duplicate key. Another request beat us to it.
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                $fail['fields']['username'] = 'Username sudah dipakai.';
+                return $fail;
+            }
+            throw $e;
+        }
+
+        $fail['ok']  = true;
+        $fail['id']  = $id;
+        $fail['role'] = $role;
+        return $fail;
+    }
+
+    /**
      * @param array<string,mixed>|null $user
      */
     private static function registerFailure(?array $user, string $ip): void

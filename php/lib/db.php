@@ -19,8 +19,24 @@ final class Db
      */
     public static function connect(array $cfg): PDO
     {
+        // Pindah database harus dipaksa. Tanpa ini, connect() kedua kali
+        // dengan nama database berbeda akan diam-diam mengembalikan koneksi
+        // lama - test yang menggeser database akan menulis ke database yang
+        // salah, yaitu data asli.
         if (self::$pdo instanceof PDO) {
-            return self::$pdo;
+            $currentDb = self::$pdo->query('SELECT DATABASE()')->fetchColumn();
+            $wantDb    = $cfg['name'] ?? '';
+            if ((string) $currentDb === (string) $wantDb) {
+                return self::$pdo;
+            }
+            self::$pdo = null;
+
+            // Cache setting terikat ke database asal. Kalau tidak dibuang
+            // di sini, Settings::get() akan mengembalikan nilai dari
+            // database yang sudah ditinggalkan.
+            if (class_exists('Settings', false)) {
+                Settings::clearCache();
+            }
         }
 
         $charset = $cfg['charset'] ?? 'utf8mb4';

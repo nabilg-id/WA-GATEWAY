@@ -128,6 +128,8 @@ const PagePengaturan = {
       { key: 'CLAIM_TIMEOUT_SEC', label: 'Timeout klaim command (detik)', help: 'Command yoritm yang dikembalikan ke antrean.' }
     ];
 
+    const registerOn = String(settings.ALLOW_REGISTER || '0') === '1';
+
     const opsCard = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
         el('div', {}, [
@@ -138,6 +140,25 @@ const PagePengaturan = {
         el('button', {
           class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveOps'
         }, [icon('check', 13), 'Simpan'])
+      ]),
+      // Pendaftaran, bukan angka: pakai checkbox supaya tidak salah
+      //_setting 0/1 dan maksudnya jelas.
+      el('div', { class: 'form-row' }, [
+        el('label', { class: 'check-row', for: 'set_ALLOW_REGISTER' }, [
+          el('input', {
+            type: 'checkbox', id: 'set_ALLOW_REGISTER',
+            checked: registerOn ? true : null
+          }),
+          el('span', {}, [
+            el('strong', { text: 'Izinkan pendaftaran akun baru' }),
+            el('div', {
+              class: 'help',
+              text: registerOn
+                ? 'Formulir "Daftar" tampil di halaman login. Batas 3 akun per menit per IP.'
+                : 'Formulir "Daftar" disembunyikan di halaman login. Akun pertama tetap bisa dibuat saat tabel users masih kosong.'
+            })
+          ])
+        ])
       ]),
       el('div', { class: 'form-grid' }, opsFields.map(function (f) {
         return el('div', { class: 'form-row' }, [

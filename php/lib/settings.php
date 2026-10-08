@@ -18,6 +18,20 @@ final class Settings
     }
 
     /**
+     * Buat cache setting invalid.
+     *
+     * WAJIB dipanggil setiap kali koneksi database berubah. Cache-nya
+     * static per proses, jadi kalau database diganti (test yang memindah
+     * ke database uji, atau migrasi), setting yang tersimpan dari
+     * database lama akan terus terbaca - memakai nilai dari database yang
+     * sudah tidak lagi dipakai.
+     */
+    public static function clearCache(): void
+    {
+        self::$cache = null;
+    }
+
+    /**
      * Muat semua setting sekali per request.
      *
      * @return array<string,string>

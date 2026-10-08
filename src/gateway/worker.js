@@ -74,9 +74,10 @@ function schedule(ms) {
 /**
  * Satu putaran: klaim antrean lalu kirim.
  *
- * Fungsi ini yang diuji. tick() hanya lapisan tipis di atasnya (timer
- * dan lifecycle), supaya logika kirimnya bisa diuji tanpa menunggu
- * dan tanpa WhatsApp sungguhan.
+ * Fungsi ini yang dipakai produksi dan test alike: tick() memanggilnya,
+ * jadi tidak ada jalur kirim lain yang bisa melewatkan jeda. tick()
+ * cuma lapisan tipis di atasnya (timer dan lifecycle), supaya logika
+ * kirimnya bisa diuji tanpa menunggu dan tanpa WhatsApp sungguhan.
  *
  * @param {object} opts
  * @param {object} opts.gateway  klien API (fake-able)
@@ -135,12 +136,15 @@ function shouldDelay(index, total) {
   return index < total - 1;
 }
 
-async function tick() {
+async function tick(opts) {
   if (stopped || running) return;
   running = true;
 
+  // opts hanya diisi test. Produksi memanggil tick() tanpa argumen.
+  const o = opts || {};
+
   try {
-    // Refresh jeda dari settings sekali per putaran. Kalau settings
+    // refresh jeda dari settings sekali per putaran. kalau settings
     // berubah di dashboard, tidak perlu restart Node.
     try {
       const settings = await gateway.getAllSettings();
@@ -149,17 +153,16 @@ async function tick() {
       }
     } catch (e) { /* pakai cache terakhir */ }
 
-    const items = await gateway.claimQueue(10);
-
-    if (items && items.length) {
-      for (const q of items) {
-        if (stopped) break;
-        await sendOne(q, {});
-      }
-      pollMs = POLL_FAST_MS;
-    } else {
-      pollMs = POLL_SLOW_MS;
-    }
+    // WAJIB lewat runBatch(), bukan loop sendiri di sini.
+    //
+    // Versi sebelumnya punya loop `for (const q of items) await sendOne(q)`
+    // yang mengirim seluruh batch rapat-rapat tanpa jeda. runBatch() yang
+    // punya jeda hanya dipakai test - jadi Setting "delay 3-7 detik"
+    // tampil di dashboard tapi tidak pernah benar-benar dijalankan di
+    // produksi. 34/34 test tetap hijau karena yang diuji runBatch(),
+    // sedangkan produksi menjalankan loop lain.
+    const stats = await runBatch(o);
+    pollMs = (stats && stats.total) ? POLL_FAST_MS : POLL_SLOW_MS;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
       console.error('[worker] FATAL: token bridge tidak valid.');
@@ -170,7 +173,10 @@ async function tick() {
     pollMs = POLL_SLOW_MS;
   } finally {
     running = false;
-    schedule(pollMs);
+    // Tick yang dipanggil tanpa argumen = produksi, jadwalkan putaran
+    // berikutnya. Tick dengan opts = test, jangan PASANG timer (nanti
+    // test tidak berhenti dan poll-nya jalan sendiri).
+    if (!opts) schedule(pollMs);
   }
 }
 
@@ -268,6 +274,8 @@ async function deferOffline(q, gw) {
 module.exports = {
   start,
   stop,
+  // Dipakai produksi: start() -> schedule() -> tick() -> runBatch().
+  tick,
   // Dipakai test: menjalankan satu batch tanpa timer.
   runBatch,
   setDeps,

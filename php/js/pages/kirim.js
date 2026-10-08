@@ -68,7 +68,7 @@ const PageKirim = {
       ]),
       el('div', { class: 'grid grid-4' }, [
         miniStat('Delay antar pesan',
-          fmtTime(settings.MESSAGE_DELAY_MIN) + ' - ' + fmtTime(settings.MESSAGE_DELAY_MAX)),
+          fmtSec(settings.MESSAGE_DELAY_MIN) + ' - ' + fmtSec(settings.MESSAGE_DELAY_MAX)),
         miniStat('Maks / menit', fmtNum(settings.MAX_MESSAGES_PER_MINUTE || 20)),
         miniStat('Maks / jam', fmtNum(settings.MAX_MESSAGES_PER_HOUR || 500)),
         miniStat('Maks / nomor / jam', fmtNum(settings.MAX_PER_RECIPIENT_HOUR || 10))

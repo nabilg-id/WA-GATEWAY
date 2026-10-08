@@ -89,7 +89,12 @@ if ($path === '/api/v1/gateway/health' || $path === '/health') {
 // ---------------------------------------------------------------------------
 
 $isGatewayPath = strpos($path, '/api/v1/gateway/') === 0;
-$isAuthPath    = in_array($path, ['/api/v1/auth/login'], true);
+// Zona autentikasi. Login dan daftar punya batas rate limit yang
+// BERBEDA, jadi dicek terpisah - kalau keduanya masuk satu daftar, cabang
+// pertama selalu menang dan batas per-IP untuk daftar tidak pernah jalan.
+$isLoginPath    = ($path === '/api/v1/auth/login');
+$isRegisterPath = ($path === '/api/v1/auth/register');
+$isAuthPath     = ($isLoginPath || $isRegisterPath);
 
 // Rate limit: pakai helper agar tidak-copy-paste
 $rateLimitAll = static function (string $profile, string $identifier) use ($path) {
@@ -103,7 +108,11 @@ $rateLimitAll = static function (string $profile, string $identifier) use ($path
     return $r;
 };
 
-if ($isAuthPath) {
+if ($isRegisterPath) {
+    // Daftar: batas per IP SAJA. Kalau ikut per username, penyerang
+    // cukup ganti username tiap request untuk lolos batas.
+    $rateLimitAll(RateLimit::PROFILE_REGISTER, (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+} elseif ($isLoginPath) {
     $rateLimitAll(RateLimit::PROFILE_LOGIN, ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . '|' . Validate::str(Validate::body(), 'username', 'x'));
 } elseif ($isGatewayPath) {
     $rateLimitAll(RateLimit::PROFILE_GATEWAY, ApiToken::fingerprint());
@@ -118,6 +127,8 @@ if ($isAuthPath) {
 // Endpoint publik: harus bisa dipanggil tanpa session
 $publicPaths = [
     '/api/v1/auth/login',
+    '/api/v1/auth/register',
+    '/api/v1/auth/register-status',
 ];
 
 // Zona QR pairing: /api/v1/qr/{code}/{token}
@@ -200,6 +211,73 @@ $R->post('/api/v1/auth/login', function (array $p): void {
             'role'     => $user['role'],
         ],
         'csrf'  => Auth::csrfToken(),
+    ]);
+});
+
+$R->post('/api/v1/auth/register', function (array $p): void {
+    $body = Validate::body();
+
+    // Field role TIDAK ada di daftar yang diizinkan. Kalau ikut diterima,
+    // pemanggil bisa menulis role=admin dan mengambil alih dashboard.
+    $errors = Validate::rejectUnknown(
+        $body,
+        ['username', 'password', 'full_name'],
+        ['username', 'password']
+    );
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $username = trim(Validate::str($body, 'username'));
+    $password = (string) ($body['password'] ?? '');
+    $fullName = mb_substr(trim(Validate::str($body, 'full_name')), 0, 128);
+    $ip       = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+
+    $res = Auth::register($username, $password, $fullName);
+
+    if (!$res['ok']) {
+        if ($res['fields'] !== []) {
+            ApiResponse::validation(['fields' => $res['fields']]);
+        }
+        Audit::log('register.rejected', 'users', null, [
+            'username' => $username,
+            'ip'       => $ip,
+        ]);
+        ApiResponse::fail($res['error'], 403);
+    }
+
+    Audit::log('register.success', 'users', (string) $res['id'], [
+        'username' => $username,
+        'role'     => $res['role'],
+        'ip'       => $ip,
+        'first'    => $res['role'] === 'admin',
+    ]);
+
+    // Password dan hash TIDAK ikut dibalas. Role dibalas supaya UI bisa
+    // memberi tahu user pertama bahwa dia jadi admin.
+    ApiResponse::ok([
+        'user' => [
+            'id'        => $res['id'],
+            'username'  => $username,
+            'full_name' => $fullName !== '' ? $fullName : null,
+            'role'      => $res['role'],
+        ],
+        'message' => 'Akun dibuat. Silakan masuk.',
+    ], null, 201);
+});
+
+$R->get('/api/v1/auth/register-status', function (array $p): void {
+    // Endpoint publik tanpa session: halaman login memakainya untuk
+    // memutuskan apakah form daftar ditampilkan.
+    //
+    // Pendaftaran selalu dibuka. Endpoint ini cuma memberi tahu apakah
+    // ini instalasi baru (belum ada akun sama sekali), supaya UI bisa
+    // menjelaskan bahwa orang pertama ini akan jadi admin.
+    $total = (int) Db::fetchValue('SELECT COUNT(*) FROM users');
+
+    ApiResponse::ok([
+        'open'       => true,
+        'first_user' => ($total === 0),
     ]);
 });
 

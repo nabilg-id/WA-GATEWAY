@@ -55,6 +55,14 @@ function fmtNum(n) {
   return v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/** 3000 -> "3 detik", 700 -> "0,7 detik" */
+function fmtSec(ms) {
+  const v = Number(ms);
+  if (!isFinite(v) || v <= 0) return '-';
+  const s = Math.round(v / 10) / 100;
+  return String(s).replace('.', ',') + ' detik';
+}
+
 /** "2026-10-07 14:30:00" -> "07 Okt 2026, 14:30" */
 function fmtDateTime(s) {
   if (!s) return '-';

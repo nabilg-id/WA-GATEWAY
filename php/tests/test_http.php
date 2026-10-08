@@ -328,6 +328,55 @@ if (!TestDb::available()) {
 }
 
 // ===========================================================================
+T::group('Token bridge - harus konsisten antara settings dan users');
+
+// Ini regresi nyata: NODE_API_TOKEN ada di tabel settings, tapi
+// users.api_token NULL. ApiToken::require() menolak kalau user tidak
+// ditemukan, jadi Node dapat 401 padahal token-nya cocok dengan
+// settings - dan tidak ada error yang jelas di mana.
+if ($envToken === '') {
+    T::skip('test konsistensi token', 'GATEWAY_TOKEN tidak ditemukan di .env Node');
+} else {
+    $pdo = TestDb::pdo();
+    $st = $pdo->prepare('SELECT svalue FROM settings WHERE skey = ?');
+    $st->execute(['NODE_API_TOKEN']);
+    $dbToken = (string) ($st->fetchColumn() ?: '');
+
+    T::ok('NODE_API_TOKEN ada di settings', $dbToken !== '', 'kosong');
+    T::eq('token di .env sama dengan token di settings', $dbToken, $envToken);
+
+    if ($dbToken !== '') {
+        $s = $pdo->prepare('SELECT COUNT(*) FROM users WHERE api_token = ?');
+        $s->execute([$dbToken]);
+        $owners = (int) $s->fetchColumn();
+        T::ok('ada user yang memiliki token itu', $owners > 0,
+            'user dengan api_token yang cocok: ' . $owners);
+
+        if ($owners === 0) {
+            // Tunjukkan bentuk masalahnya supaya jelas ini bukan tebakan.
+            $s->execute([]);
+            $total = (int) $pdo->query('SELECT COUNT(*) FROM users WHERE api_token IS NOT NULL')->fetchColumn();
+            T::ok('tidak ada user lain yang punya token', $total === 0,
+                'user lain dengan token: ' . $total);
+        }
+    }
+
+    // Endpoint harus benar-benar meneruskan dengan token dari .env.
+    $ch = curl_init(Http::$base . '/api.php/api/v1/gateway/health');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $envToken],
+    ]);
+    curl_exec($ch);
+    $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    T::ok('gateway/health menerima token Node', $http < 400,
+        'HTTP ' . $http);
+}
+
+// ===========================================================================
 T::group('Endpoint yang tidak ada');
 
 $r = Http::req('GET', '/api.php/api/v1/tidak-ada', $jar);

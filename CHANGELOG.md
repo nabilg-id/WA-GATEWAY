@@ -267,9 +267,133 @@ Perbaikan: `src/gateway/antiBan.js` (fungsi murni + sanitasi setting) dan jeda
 di worker — hanya di antara pesan, tidak setelah yang terakhir, dan tetap
 jalan meski pengiriman gagal (skip-after-failure justru memicu throttle).
 
+> **Catatan koreksi (lihat bagian "Anti-ban tidak jalan di produksi" di bawah).**
+> Perbaikan di atas dipasang ke `runBatch()`, yang saat itu **hanya dipanggil
+> test**. Produksi menjalankan `tick()` yang punya loop sendiri tanpa jeda.
+> jadi bug-nya belum benar-benar hilang saat entri ini ditulis.
+
 ## `cron_token` masih nilai contoh
 
 Diganti acak. Lihat bagian cron di atas.
+
+---
+
+## Registrasi user normal (tanpa sakelar)
+
+Dulu ada `ALLOW_REGISTER` di `settings`, dan registrasi ditolak kalau flag itu
+false. Jadi tidak ada yang bisa mendaftar tanpa menyalakan sakelar dulu lewat
+database.
+
+Sekarang flag itu dihapus seluruhnya: dari kode, dari
+`Settings::writableKeys()`, dan dari database. `POST /api/v1/auth/register`
+selalu terbuka, dan form Daftar selalu tampil di halaman login.
+`GET /auth/register-status` masih ada — sekarang hanya melaporkan
+`first_user`, bukan membuka/menutup akses.
+
+Yang tetap membatasi, karena pendaftaran terbuka tidak berarti tanpa kontrol:
+
+| Yang dijaga | Nilai |
+|---|---|
+| Rate limit | 3 permintaan/menit **per IP** |
+| Role | Tidak boleh dikirim dari request (422). User pertama `admin`, sisanya `operator` |
+| Password | bcrypt, minimal 8 karakter, tidak boleh sama dengan username |
+| Username | 3-64 karakter, huruf/angka/titik/underscore/strip |
+
+Rate limit sengaja **per IP**, bukan per username. Kalau per username,
+penyerang cukup ganti username tiap request untuk mendapat bucket baru dan
+batasnya jadi tidak berguna. Ini bug yang ketemu dan diperbaiki saat mengerjakan
+fitur ini.
+
+Konsekuensi yang harus disadari: kalau dashboard dipublikasikan, siapa pun
+bisa membuat akun operator. Rate limit menahan volume, bukan niat.
+
+## Rate limit registrasi per IP, bukan per username
+
+Lihat di atas. Ini terverifikasi: 3 request pertama `201`, sisanya `429`.
+
+## Test registrasi
+
+`php/tests/test_register.php`, 57 assertion, database uji terpisah
+(`WA_TEST_DB_NAME`). Skenario tabel kosong hanya boleh jalan di DB uji —
+versi sebelumnya `TRUNCATE users` pada database sungguhan dan sempat
+menghapus akun admin.
+
+## `tick()` mengirim tanpa jeda — anti-ban tidak jalan di produksi
+
+Ini bug paling serius yang ditemukan, dan masuk kategori bug yang sama seperti
+`randomDelayMs()`: **angka tampil di UI, tidak ada yang memakainya.**
+
+`worker.js` punya dua jalur kirim:
+
+| Fungsi | Dipanggil oleh | Ada jeda? |
+|---|---|---|
+| `runBatch()` | test saja | Ya |
+| `tick()` | `index.js` → `Worker.start()` — **produksi** | Tidak sama sekali |
+
+`tick()` punya loop sendiri:
+
+```js
+for (const q of items) { await sendOne(q, {}); }
+```
+
+Seluruh batch dikirim rapat-rapat, lalu poll lagi 700ms kemudian. Persis pola
+yang paling cepat membuat nomor kena ban.
+
+Yang membuatnya menyesatkan: **34/34 test tetap hijau.** Semua test memanggil
+`runBatch()`, sedangkan produksi menjalankan loop yang lain. Test mengukur kode
+yang tidak pernah dieksekusi.
+
+Perbaikan: `tick()` sekarang memanggil `runBatch()`, jadi tidak ada jalur kirim
+kedua yang bisa melewatkan jeda.
+
+Regresi ditambahkan: `tests/unit/worker.test.js` memanggil `tick()` — jalur
+yang dipakai produksi — lalu memastikan jeda benar-benar dipanggil. Dibuktikan
+dengan **mutation test**: loop lama dipasang kembali → test gagal
+(`delays.length` 0). Dipasang lagi → lolos.
+
+Yang sudah bekerja sejak awal dan tidak berubah: kuota 20/menit, 500/jam,
+10/nomor/jam ditegakkan di `php/api.php` (`checkSendQuota`,
+`checkRecipientQuota`), dan retry 3x di `repository.php::markResult()`.
+Kalau ada yang perlu diperiksa, kuota yang menahan — bukan delay.
+
+Belum terukur: jeda 3-7 detik asli belum diuji lewat pengiriman Baileys
+sungguhan. Yang diuji adalah keputusan menundanya, bukan durasi wall-clock.
+
+## "Delay antar pesan" tampil NaN
+
+Bukan data rusak — `MESSAGE_DELAY_MIN`/`MAX` di database benar (`3000`/`7000`).
+Yang salah format tampilnya.
+
+`miniStat()` memaksa semua nilai lewat `fmtNum()`, dan `fmtNum()` memanggil
+`Number()`. Nilai yang masuk ke sana adalah string rentang dari `fmtTime()`:
+
+```
+fmtTime('3000') + ' - ' + fmtTime('7000')  ->  "3 - 7"
+fmtNum("3 - 7")                             ->  Number("3 - 7")  ->  NaN
+```
+
+Jadi tampilannya `NaN`, sementara angka mentah tidak pernah sampai ke user.
+
+Perbaikan dua bagian:
+
+- `fmtSec()` baru di `helpers.js` — ubah ms ke detik dengan satuan
+  (`3000` → `"3 detik"`), dan tidak menghasilkan `NaN` untuk input buruk.
+- `miniStat()` tidak lagi memaksa `fmtNum()` pada string non-numerik, tapi
+  nilai kosong (`undefined`/`null`/`""`) tetap jadi `"0"` seperti perilaku lama.
+
+Regresi dari perbaikan pertama: `undefined` sempat tampil sebagai teks
+`"undefined"` di kartu dashboard (sebelumnya `0`). Test frontend
+menangkapnya sebelum commit.
+
+## Test frontend baru
+
+`tests/unit/frontend.test.js`, 7 test. File frontend bukan modul (script
+browser dengan global function), jadi dimuat lewat `new Function()` dengan
+stub `el()`/`document` supaya bisa diuji di Node tanpa browser.
+
+Menutup: `fmtSec()` untuk input buruk, `miniStat()` tidak pernah menghasilkan
+`NaN`/`undefined`, nilai kosong tetap `"0"`, dan guard statis bahwa `kirim.js`
+tidak memakai `fmtTime()` untuk nilai numerik.
 
 ---
 
@@ -281,22 +405,32 @@ tidak pernah disimpan di repo — angka itu tidak ada dasarnya.
 
 Sekarang ada dua suite, keduanya persisten:
 
-**PHP** — `php tests/run.php`, 4 suite, 153 assertion:
+**PHP** — `php tests/run.php`, 4 suite, 159 assertion:
 
 | Suite | Assertion | Fokus |
 |---|---|---|
 | `test_unit.php` | 86 | Validasi, router, envelope respons, integrasi DB, zona waktu |
-| `test_http.php` | 37 | Guard auth, CSRF, zona QR, loop resurrect |
+| `test_http.php` | 41 | Guard auth, CSRF, zona QR, loop resurrect, konsistensi token bridge |
 | `test_watchdog.php` | 11 | Heartbeat basi vs segar vs status jujur |
-| `test_safety.php` | 19 | Token cron, guard hapus riwayat, filter |
+| `test_safety.php` | 21 | Token cron, guard hapus riwayat, filter |
 
-**Node** — `npm test`, 30 test, `node --test` bawaan (nol dependency baru):
+Plus `test_register.php` — 57 assertion, **belum** masuk `run.php` (butuh
+`WA_TEST_DB_NAME` dan tidak boleh ikut database produksi):
+
+```bat
+set WA_TEST_DB_NAME=wa_gateway_test
+php tests\test_register.php
+```
+
+**Node** — `npm test`, 43 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
 | `tests/smoke/config.test.js` | Characterisation test `src/config.js` |
 | `tests/unit/antiBan.test.js` | Fungsi jeda + sanitasi setting |
-| `tests/unit/worker.test.js` | Worker benar-benar memakai jeda |
+| `tests/unit/worker.test.js` | Worker memakai jeda **di jalur produksi (`tick()`)** |
+| `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
+| `tests/unit/dependencies.test.js` | Hygiene dependency |
 
 ## Validasi dengan mutation test
 
@@ -309,11 +443,17 @@ dan memastikan test gagal:
 | Loop resurrect | Gagal: `deleted_at=NULL` (device di-resurrect) + `create_session` dibuat |
 | Zona QR publik | Gagal: `401 "Anda harus login terlebih dahulu"` — persis gejala "Memuat..." |
 | Jeda anti-ban | Gagal: 3 test, `delays.length` 0 |
+| `tick()` lewat `runBatch()` | Gagal: 2 test, `delays.length` 0 — jeda tidak jalan di produksi |
+| `fmtSec()` + `miniStat()` | Gagal: `NaN` + regresi `undefined` tampil sebagai teks |
 
 Awalnya test resurrect **lulus padahal bug-nya masih ada**, karena path-nya
 salah (`/gateway/status` tidak pernah ada; yang benar
 `/gateway/events/status`). Test yang "lulus" karena salah alamat adalah
 kelompok test paling berbahaya.
+
+Kasus `tick()` adalah contoh kedua dari pola yang sama: test hijau karena
+yang diuji bukan jalur yang dijalankan produksi. Karena itu test baru sengaja
+memanggil `tick()` — bukan `runBatch()` — supaya tidak bisa lolos lagi.
 
 ---
 
@@ -334,7 +474,9 @@ kelompok test paling berbahaya.
 - `index.js.bak` masih di disk (sudah di-ignore)
 - `cron_token` masih di `config.php` (untuk produksi sebaiknya environment variable)
 - `GATEWAY_BASE_URL` dan `base_url` masih `localhost` — wajib diubah saat deploy
-- Side PHP belum jadi repo git
+- `test_register.php` belum masuk `run.php`
+- `config.maxRetryAttempts` di Node (`src/config.js`) mati — keputusan retry
+  diambil PHP dari `MAX_RETRY_ATTEMPTS`. Tidak berbahaya, tapi duplikat
 - Media sending (gambar/audio/dokumen/sticker) — butuh kolom baru di 2 tabel,
   endpoint upload di PHP, dan `downloadMediaMessage` di Node. Proyek tersendiri.
 - Contact saver hanya mencatat orang yang **sudah chat** ke device, tidak
@@ -348,3 +490,7 @@ kelompok test paling berbahaya.
 - Antrean message_queue end-to-end di bawah beban (batch besar, device mati
   di tengah pengiriman)
 - Jalur ekspor CSV 441+ baris (test `exportCsv` hanya data kecil)
+- Jeda 3-7 detik diukur hanya sebagai keputusan menunda, bukan durasi
+  wall-clock pada pengiriman Baileys sungguhan
+- Registrasi end-to-end lewat browser (UI form Daftar) — API-nya sudah diuji
+  langsung terhadap server Apache lokal

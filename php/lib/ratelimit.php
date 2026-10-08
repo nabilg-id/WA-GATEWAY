@@ -15,9 +15,10 @@ declare(strict_types=1);
 final class RateLimit
 {
     /** Profil limit yang tersedia. */
-    public const PROFILE_ADMIN   = 'admin';
-    public const PROFILE_GATEWAY = 'gateway';
-    public const PROFILE_LOGIN   = 'login';
+    public const PROFILE_ADMIN    = 'admin';
+    public const PROFILE_GATEWAY  = 'gateway';
+    public const PROFILE_LOGIN    = 'login';
+    public const PROFILE_REGISTER = 'register';
 
     private function __construct()
     {
@@ -25,6 +26,13 @@ final class RateLimit
 
     /**
      * Batas per menit untuk sebuah profil.
+     *
+     * PENTING: ini hanya batas JUMLAH request. Sekarang ini juga
+     * menentukan seberapa sering satu identitas boleh meminta. Untuk
+     * pendaftaran, identitasnya IP SAJA - bukan IP+username seperti
+     * login. Kalau memakai IP+username, penyerang cukup ganti username
+     * tiap request untuk mendapat bucket baru, dan batasnya jadi tidak
+     * berguna sama sekali.
      */
     public static function limitFor(string $profile): int
     {
@@ -35,6 +43,11 @@ final class RateLimit
                 return Settings::getInt('GATEWAY_RATE_LIMIT', 120);
             case self::PROFILE_LOGIN:
                 return 10; // percobaan login per menit per IP+username
+            case self::PROFILE_REGISTER:
+                // 3 pendaftaran per menit per IP. Cukup untuk admin yang
+                // sedang membuat beberapa akun, dan terlalu lambat untuk
+                // diisi berguna.
+                return 3;
             default:
                 return 60;
         }
