@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WA-Gateway</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <!-- ============================ SIDEBAR KIRI ============================ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <div class="logo">WA<span>·</span>Gateway</div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-group-title">Umum</div>
+      <a class="nav-item" href="#/" data-nav="/">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/></svg>
+        Dashboard
+      </a>
+
+      <div class="nav-group-title">WhatsApp</div>
+      <a class="nav-item" href="#/kirim" data-nav="/kirim">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        WA Sender
+      </a>
+      <a class="nav-item" href="#/kontak" data-nav="/kontak">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        WA Contact Saver
+      </a>
+
+      <div class="nav-group-title">Manajemen</div>
+      <a class="nav-item" href="#/riwayat" data-nav="/riwayat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+        Riwayat
+      </a>
+      <a class="nav-item" href="#/antrean" data-nav="/antrean">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+        Antrean
+        <span class="nav-badge" id="queueBadge" style="display:none">0</span>
+      </a>
+      <a class="nav-item" href="#/devices" data-nav="/devices">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+        Devices
+        <span class="nav-badge" id="deviceBadge" style="display:none">0</span>
+      </a>
+
+      <div class="nav-group-title">Sistem</div>
+      <a class="nav-item" href="#/pengaturan" data-nav="/pengaturan">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Pengaturan
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-chip">
+        <div class="avatar" id="userAvatar">?</div>
+        <div class="user-meta">
+          <div class="name" id="userName">Memuat...</div>
+          <div class="role" id="userRole"></div>
+        </div>
+      </div>
+      <button class="btn btn-sm" id="btnLogout" type="button" style="width:100%">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Keluar
+      </button>
+    </div>
+  </aside>
+
+  <div class="overlay-backdrop" id="sidebarBackdrop"></div>
+
+  <!-- ============================== KONTEN ================================ -->
+  <div class="main">
+    <header class="main-head">
+      <button class="btn btn-ghost btn-icon menu-toggle" id="menuToggle" type="button" aria-label="Menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <div>
+        <h2 id="pageTitle">Dashboard</h2>
+        <div class="head-sub" id="pageSub"></div>
+      </div>
+      <div class="head-actions" id="headActions"></div>
+    </header>
+
+    <main class="content" id="outlet"></main>
+  </div>
+</div>
+
+<!-- =============================== MODAL ================================ -->
+
+<!-- Tambah device -->
+<div class="modal-overlay" id="modalAddDevice">
+  <div class="modal">
+    <div class="modal-head"><h3>Tambah Device</h3></div>
+    <div class="modal-body">
+      <div class="alert alert-info">
+        Device akan dibuat di dashboard, lalu Node.js membuat sesi WhatsApp-nya.
+        Scan QR yang muncul untuk menautkan nomor.
+      </div>
+      <div class="form-row">
+        <label for="mAdCode">Device Code</label>
+        <input type="text" id="mAdCode" placeholder="device_1775495630972" maxlength="64">
+        <div class="help">Kode unik. Huruf, angka, _ dan - saja. Boleh dikosongkan untuk dibuat otomatis.</div>
+      </div>
+      <div class="form-row">
+        <label for="mAdName">Nama Tampilan *</label>
+        <input type="text" id="mAdName" placeholder="Toko Utama" maxlength="128">
+      </div>
+      <div class="form-row">
+        <label for="mAdPhone">Nomor HP (opsional)</label>
+        <input type="text" id="mAdPhone" placeholder="0812-3456-7890" maxlength="24">
+        <div class="help">Bisa diisi nanti dari halaman Devices.</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalAddDevice">Batal</button>
+      <button class="btn btn-primary" type="button" id="mAdSubmit">Buat Device</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit device -->
+<div class="modal-overlay" id="modalEditDevice">
+  <div class="modal">
+    <div class="modal-head"><h3>Edit Device</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="mEdName">Nama Tampilan</label>
+        <input type="text" id="mEdName" maxlength="128">
+      </div>
+      <div class="form-row">
+        <label for="mEdPhone">Nomor HP</label>
+        <input type="text" id="mEdPhone" placeholder="0812-3456-7890" maxlength="24">
+        <div class="help">Kosongkan untuk menghapus nomor.</div>
+      </div>
+      <div class="form-row">
+        <label for="mEdNotes">Catatan</label>
+        <textarea id="mEdNotes" maxlength="2000" placeholder="Keteranganinternal..."></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalEditDevice">Batal</button>
+      <button class="btn btn-primary" type="button" id="mEdSubmit">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- QR device -->
+<div class="modal-overlay" id="modalQr">
+  <div class="modal narrow">
+    <div class="modal-head"><h3>Scan QR WhatsApp</h3></div>
+    <div class="modal-body" id="qrBody"></div>
+    <div class="modal-foot" style="border-top:0;padding-top:0">
+      <div id="qrShareBox" style="width:100%"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" id="qrRefresh">Muat ulang</button>
+      <button class="btn btn-primary" type="button" data-close="modalQr">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rule auto reply -->
+<div class="modal-overlay" id="modalReply">
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="mRyTitle">Rule Balasan Otomatis</h3></div>
+    <div class="modal-body">
+      <input type="hidden" id="mRyId">
+      <input type="hidden" id="mRyDeviceId">
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="mRyKeyword">Keyword *</label>
+          <input type="text" id="mRyKeyword" placeholder="ping" maxlength="191">
+        </div>
+        <div class="form-row">
+          <label for="mRyMatch">Tipe Pencocokan</label>
+          <select id="mRyMatch">
+            <option value="exact">Sama persis</option>
+            <option value="contains">Mengandung (substring)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="mRyText">Balasan *</label>
+        <textarea id="mRyText" placeholder="pong dari gateway"></textarea>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="mRyStart">Jam Mulai</label>
+          <input type="text" id="mRyStart" value="00:00" placeholder="00:00" maxlength="5">
+        </div>
+        <div class="form-row">
+          <label for="mRyEnd">Jam Selesai</label>
+          <input type="text" id="mRyEnd" value="23:59" placeholder="23:59" maxlength="5">
+        </div>
+        <div class="form-row">
+          <label for="mRyPriority">Prioritas</label>
+          <input type="number" id="mRyPriority" value="100" min="1" max="999">
+          <div class="help">Angka kecil dicek lebih dulu.</div>
+        </div>
+      </div>
+      <label class="checkbox" style="margin-top:6px">
+        <input type="checkbox" id="mRyActive" checked>
+        <span>Aktif</span>
+      </label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalReply">Batal</button>
+      <button class="btn btn-primary" type="button" id="mRySubmit">Simpan Rule</button>
+    </div>
+  </div>
+</div>
+
+<!-- Kirim pesan -->
+<div class="modal-overlay" id="modalSend">
+  <div class="modal">
+    <div class="modal-head"><h3>Kirim Pesan</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="mSeDevice">Device *</label>
+        <select id="mSeDevice"></select>
+      </div>
+      <div class="form-row">
+        <label for="mSeTo">Nomor Tujuan *</label>
+        <input type="text" id="mSeTo" placeholder="0812-3456-7890">
+        <div class="help">Format 08xx, 62xx, atau +62xx. Otomatis jadi format 62xx.</div>
+      </div>
+      <div class="form-row">
+        <label for="mSeText">Isi Pesan *</label>
+        <textarea id="mSeText" placeholder="Tulis pesan..."></textarea>
+      </div>
+      <div class="alert alert-info" id="mSeInfo"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalSend">Batal</button>
+      <button class="btn btn-primary" type="button" id="mSeSubmit">Kirim</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ganti password -->
+<div class="modal-overlay" id="modalPassword">
+  <div class="modal narrow">
+    <div class="modal-head"><h3>Ganti Password</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="mPwOld">Password Lama *</label>
+        <input type="password" id="mPwOld" autocomplete="current-password">
+      </div>
+      <div class="form-row">
+        <label for="mPwNew">Password Baru *</label>
+        <input type="password" id="mPwNew" autocomplete="new-password">
+        <div class="help">Minimal 8 karakter.</div>
+      </div>
+      <div class="form-row">
+        <label for="mPwConf">Ulangi Password Baru *</label>
+        <input type="password" id="mPwConf" autocomplete="new-password">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalPassword">Batal</button>
+      <button class="btn btn-primary" type="button" id="mPwSubmit">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rotate token bridge -->
+<div class="modal-overlay" id="modalToken">
+  <div class="modal">
+    <div class="modal-head"><h3>Token Bridge Node.js</h3></div>
+    <div class="modal-body">
+      <div class="alert alert-warn">
+        Token ini memberi akses penuh ke endpoint gateway (kirim pesan, baca device).
+        Jangan bagikan dan jangan commit ke git.
+      </div>
+      <div class="form-row">
+        <label>Token Saat Ini</label>
+        <div class="token-box" id="mTkBox">Belum dimuat</div>
+      </div>
+      <p style="font-size:.85rem;color:var(--text-2);margin-bottom:10px">
+        Simpan sebagai <code class="mono">GATEWAY_TOKEN</code> di file <code class="mono">.env</code> milik Node.js.
+      </p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" id="mTkCopy">Salin</button>
+      <button class="btn btn-danger" type="button" id="mTkRotate">Rotasi Token</button>
+      <button class="btn btn-primary" type="button" data-close="modalToken">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/core/api.js"></script>
+<script src="js/core/helpers.js"></script>
+<script src="js/core/ui.js"></script>
+<script src="js/core/router.js"></script>
+<script src="js/core/state.js"></script>
+
+<script src="js/pages/dashboard.js"></script>
+<script src="js/pages/devices.js"></script>
+<script src="js/pages/riwayat.js"></script>
+<script src="js/pages/kirim.js"></script>
+<script src="js/pages/kontak.js"></script>
+<script src="js/pages/antrean.js"></script>
+<script src="js/pages/pengaturan.js"></script>
+
+<script src="js/app.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,234 @@
+/* =============================================================================
+   WA-Gateway - klien api.php
+
+   Semua request ke /api/v1/*. Menangani:
+   - envelope {success, data, error, meta}
+   - 401 -> lempar ApiError dengan flag needLogin
+   - 403 + meta.reason=csrf_token_invalid -> refresh token lalu coba 1x
+   - 429 + Retry-After -> sertakan retryAfter di error
+   ========================================================================== */
+
+const API_BASE = 'api.php/api/v1';
+
+/** Token CSRF untuk session saat ini. */
+let csrfToken = '';
+
+/** Dipanggil saat 401 supaya shell bisa mengunci layar. */
+let onUnauthorized = null;
+
+class ApiError extends Error {
+  constructor(message, status, meta, data) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.meta = meta || {};
+    this.data = data || null;
+    this.fields = (this.meta && this.meta.fields) ? this.meta.fields : null;
+    // api.php memakai snake_case: meta.retry_after
+    this.retryAfter = this.meta && this.meta.retry_after ? this.meta.retry_after : 0;
+    this.needLogin = status === 401;
+    this.isCsrf = !!(this.meta && this.meta.reason === 'csrf_token_invalid');
+  }
+
+  /** Pesan validasi yang enak dibaca. */
+  fieldText(field) {
+    const f = this.fields;
+    if (!f) return '';
+    if (Array.isArray(f)) return f.join(' ');
+    if (typeof f === 'object' && f[field]) {
+      return Array.isArray(f[field]) ? f[field].join(' ') : String(f[field]);
+    }
+    return '';
+  }
+}
+
+const Api = {
+  ApiError: ApiError,
+
+  setCsrf(t) { csrfToken = t || ''; },
+  getCsrf() { return csrfToken; },
+  setUnauthorizedHandler(fn) { onUnauthorized = fn; },
+
+  /**
+   * Request inti.
+   *
+   * @param {string} method
+   * @param {string} path path relatif dari /api/v1
+   * @param {object|null} body
+   * @param {object} opts { csrf:bool, raw:bool, silent401:bool, retryCsrf:bool }
+   * @returns {Promise<any>} data saja (envelope sudah dibongkar)
+   */
+  request(method, path, body, opts) {
+    const o = opts || {};
+    const url = API_BASE + path;
+    const headers = {};
+
+    const init = {
+      method: method,
+      headers: headers,
+      credentials: 'same-origin',
+      cache: 'no-store'
+    };
+
+    if (body !== null && body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+
+    // CSRF hanya untuk request yang mengubah data dan pakai session auth
+    const needsCsrf = (o.csrf !== false)
+      && ['POST', 'PUT', 'DELETE', 'PATCH'].indexOf(method) !== -1
+      && path.indexOf('/gateway/') !== 0;
+
+    if (needsCsrf && csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+
+    return fetch(url, init)
+      .then(function (res) {
+        return res.text().then(function (txt) {
+          let json = null;
+          try { json = txt ? JSON.parse(txt) : null; } catch (e) { json = null; }
+
+          if (o.raw) {
+            return { status: res.status, text: txt, headers: res.headers };
+          }
+
+          if (res.ok && json && json.success) {
+            return json.data;
+          }
+
+          // Error: bentukkan ApiError dengan info berguna
+          const meta = (json && json.meta) || {};
+          const err = new ApiError(
+            (json && json.error) || ('HTTP ' + res.status),
+            res.status,
+            meta,
+            json && json.data
+          );
+
+          // Retry-After dari header kalau meta tidak punya
+          const ra = res.headers.get('Retry-After');
+          if (ra && !err.retryAfter) err.retryAfter = parseInt(ra, 10) || 0;
+
+          // CSRF kadaluarsa: ambil token baru lalu coba sekali lagi
+          if (err.isCsrf && o.retryCsrf !== false) {
+            return Api.request('GET', '/auth/csrf', null, { csrf: false })
+              .then(function (d) {
+                csrfToken = (d && d.csrf) || '';
+                if (!csrfToken) throw err;
+                return Api.request(method, path, body, Object.assign({}, o, { retryCsrf: false }));
+              })
+              .catch(function () { throw err; });
+          }
+
+          if (err.needLogin && !o.silent401 && typeof onUnauthorized === 'function') {
+            onUnauthorized();
+          }
+
+          throw err;
+        });
+      });
+  },
+
+  get(path, opts)  { return Api.request('GET', path, null, opts); },
+  post(path, body, opts)    { return Api.request('POST', path, body || {}, opts); },
+  put(path, body, opts)     { return Api.request('PUT', path, body || {}, opts); },
+  del(path, body, opts)     { return Api.request('DELETE', path, body, opts); },
+
+  /** Ambil text (untuk CSV) */
+  text(path) {
+    return fetch(API_BASE + path, { credentials: 'same-origin' })
+      .then(function (res) {
+        if (!res.ok) throw new ApiError('Gagal export (' + res.status + ')', res.status, {});
+        return res.text();
+      });
+  },
+
+  // ---------------------------------------------------------------- auth ---
+
+  login(username, password) {
+    return Api.request('POST', '/auth/login',
+      { username: username, password: password },
+      { csrf: false, retryCsrf: false }
+    ).then(function (d) {
+      csrfToken = (d && d.csrf) || '';
+      return d;
+    });
+  },
+
+  logout() {
+    return Api.request('POST', '/auth/logout', {}).catch(function () {
+      csrfToken = '';
+    });
+  },
+
+  me() { return Api.get('/auth/me', { silent401: true }); },
+
+  changePassword(oldPass, newPass) {
+    return Api.post('/auth/change-password', {
+      old_password: oldPass, new_password: newPass
+    });
+  },
+
+  // ------------------------------------------------------------- devices ---
+
+  devices(params) {
+    return Api.get('/devices' + qs(params));
+  },
+  device(id) { return Api.get('/devices/' + encodeURIComponent(id)); },
+  createDevice(code, name, phone) {
+    const b = { device_code: code, name: name };
+    if (phone) b.phone_number = phone;
+    return Api.post('/devices', b);
+  },
+  updateDevice(id, patch) { return Api.put('/devices/' + encodeURIComponent(id), patch); },
+  deleteDevice(id) { return Api.del('/devices/' + encodeURIComponent(id)); },
+  restartDevice(id) { return Api.post('/devices/' + encodeURIComponent(id) + '/restart', {}); },
+  deviceQr(id) { return Api.get('/devices/' + encodeURIComponent(id) + '/qr'); },
+
+  // Minta link QR tanpa login session, supaya bisa dibuka di HP atau
+  // jendela browser lain (yang tidak punya cookie dashboard).
+  deviceQrLink(id) {
+    return Api.post('/devices/' + encodeURIComponent(id) + '/qr-link', {});
+  },
+
+  // ------------------------------------------------------------- replies ---
+
+  replies(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/replies'); },
+  createReply(deviceId, data) { return Api.post('/devices/' + encodeURIComponent(deviceId) + '/replies', data); },
+  updateReply(id, patch) { return Api.put('/replies/' + encodeURIComponent(id), patch); },
+  toggleReply(id) { return Api.put('/replies/' + encodeURIComponent(id) + '/toggle', {}); },
+  deleteReply(id) { return Api.del('/replies/' + encodeURIComponent(id)); },
+
+  // ------------------------------------------------------------ messages ---
+
+  messages(params) { return Api.get('/messages' + qs(params)); },
+  messageStats(params) { return Api.get('/messages/stats' + qs(params)); },
+  deleteMessages(params) { return Api.post('/messages/bulk', params); },
+
+  // ------------------------------------------------------------ contacts ---
+
+  contacts(params) { return Api.get('/contacts' + qs(params)); },
+  updateContact(id, patch) { return Api.put('/contacts/' + encodeURIComponent(id), patch); },
+
+  // ---------------------------------------------------------------- send ---
+
+  sendMessage(data) { return Api.post('/send-message', data); },
+  queue(params) { return Api.get('/queue' + qs(params)); },
+  queueStats() { return Api.get('/queue/stats'); },
+
+  // ------------------------------------------------------------ settings ---
+
+  settings() { return Api.get('/settings'); },
+  updateSettings(patch) { return Api.put('/settings', patch); },
+  rotateGatewayToken() { return Api.post('/settings/rotate-gateway-token', {}); },
+
+  // --------------------------------------------------------------- audit ---
+
+  auditLogs(params) { return Api.get('/audit-logs' + qs(params)); },
+
+  // ----------------------------------------------------------- dashboard ---
+
+  summary() { return Api.get('/dashboard/summary'); }
+};

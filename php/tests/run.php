@@ -1,0 +1,90 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Runner semua test WA-Gateway.
+ *
+ *   php tests/run.php
+ *
+ * Keluar dengan kode 0 kalau semua lulus, 1 kalau ada yang gagal.
+ *
+ * Prasyarat (semua di-gitignore, harus dibuat manual):
+ *   cp config.example.php config.php
+ *   cp tests/credentials.example.php tests/credentials.php
+ */
+
+require_once __DIR__ . '/test_credentials.php';
+
+$root = dirname(__DIR__);
+
+$suites = [
+    ['file' => __DIR__ . '/test_unit.php',     'label' => 'Unit + integrasi DB'],
+    ['file' => __DIR__ . '/test_http.php',     'label' => 'Integrasi HTTP'],
+    ['file' => __DIR__ . '/test_watchdog.php', 'label' => 'Watchdog heartbeat'],
+    ['file' => __DIR__ . '/test_safety.php',   'label' => 'Keamanan + endpoint destruktif'],
+];
+
+echo "WA-Gateway test suite\n";
+echo str_repeat('=', 62) . "\n";
+
+// ---------------------------------------------------------------------------
+// Pre-flight: file yang WAJIB ada tapi sengaja tidak masuk git.
+//
+// config.php dan tests/credentials.php tidak pernah ter-commit - isinya
+// kredensial. Di clone baru keduanya tidak ada, dan tanpa pemeriksaan di
+// sini setiap suite akan fatal dengan "Failed opening required", yang
+// tidak menjelaskan apa yang harus dilakukan.
+// ---------------------------------------------------------------------------
+$missing = [];
+
+if (!is_file($root . '/config.php')) {
+    $missing[] = 'config.php (salinan dari config.example.php)';
+}
+if (!test_credentials_or_null()) {
+    $missing[] = 'tests/credentials.php (salinan dari credentials.example.php)';
+}
+
+if ($missing !== []) {
+    echo "\n!! Prasyarat belum siap:\n";
+    foreach ($missing as $m) {
+        echo "   - {$m}\n";
+    }
+    echo "\n   Langkah:\n";
+    echo "     cd php\n";
+    echo "     cp config.example.php config.php\n";
+    echo "     cp tests/credentials.example.php tests/credentials.php\n";
+    echo "     (isi user + pass admin di credentials.php)\n";
+    echo "\n   Alternatif tanpa file: set WAGW_TEST_USER dan WAGW_TEST_PASS,\n";
+    echo "   dan ambil nilai config dari WA_DB_*/WA_BASE_URL/WA_CRON_TOKEN.\n";
+    echo str_repeat('=', 62) . "\n";
+    exit(1);
+}
+
+$totalFail = 0;
+$totalSkip = 0;
+
+foreach ($suites as $suite) {
+    if (!is_file($suite['file'])) {
+        echo "\n!! suite hilang: {$suite['file']}\n";
+        $totalFail++;
+        continue;
+    }
+
+    echo "\n>>> {$suite['label']} ({$suite['file']})\n";
+
+    // Dipisah ke subprocess supaya exit() di dalam ApiResponse dan
+    // header() tidak mengacaukan test runner yang lain.
+    $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($suite['file']);
+    passthru($cmd, $code);
+    $totalFail += $code === 0 ? 0 : 1;
+}
+
+echo "\n" . str_repeat('=', 62) . "\n";
+if ($totalFail === 0) {
+    echo "  SEMUA SUITE LULUS\n";
+} else {
+    echo "  {$totalFail} suite GAGAL\n";
+}
+echo str_repeat('=', 62) . "\n";
+
+exit($totalFail === 0 ? 0 : 1);

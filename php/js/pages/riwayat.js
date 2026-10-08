@@ -1,0 +1,425 @@
+/* =============================================================================
+   Halaman: Riwayat
+   ========================================================================== */
+
+const PageRiwayat = {
+  title: 'Riwayat',
+  sub: 'Semua pesan masuk dan keluar',
+  filters: {
+    device_id: '', direction: '', source: '', search: '',
+    date_from: '', date_to: '', limit: 25, cursor: null
+  },
+  devices: [],
+
+  async render() {
+    PageRiwayat.devices = await loadDevices(true);
+
+    const filterBox = buildFilterBar();
+
+    const table = el('div', { id: 'riwayatTable' }, loadingState('Memuat riwayat...'));
+
+    const node = el('div', {}, [
+      el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          el('div', {}, [
+            el('h3', { text: 'Riwayat Pesan' }),
+            el('div', { class: 'sub', id: 'riwayatCount', text: '' })
+          ]),
+          el('div', { class: 'spacer' }),
+          el('div', { class: 'chips' }, [
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () { exportCsv(); }
+            }, [icon('download', 14), 'Export CSV']),
+            el('button', {
+              class: 'btn btn-sm btn-danger', type: 'button',
+              onclick: function () { bulkDelete(); }
+            }, [icon('trash', 14), 'Hapus'])
+          ])
+        ]),
+        filterBox,
+        table
+      ])
+    ]);
+
+    const refresh = function () { PageRiwayat.load(table); };
+
+    // Initial load harus setelah node masuk DOM (lihat mount() di bawah).
+    return {
+      node: node,
+      ctx: {},
+      mount: function () {
+        PageRiwayat.load($id('riwayatTable') || table);
+      }
+    };
+  },
+
+  load: function (table) {
+    const f = PageRiwayat.filters;
+    const params = {
+      limit: f.limit,
+      device_id: f.device_id,
+      direction: f.direction,
+      source: f.source,
+      search: f.search,
+      date_from: f.date_from,
+      date_to: f.date_to
+    };
+
+    if (f.cursor) {
+      params.cursor_date = f.cursor.date;
+      params.cursor_id = f.cursor.id;
+    }
+
+    renderInto(table, loadingState('Memuat riwayat...'));
+
+    Api.messages(params).then(function (r) {
+      const items = (r && r.items) || [];
+
+      const cnt = $id('riwayatCount');
+      if (cnt) {
+        cnt.textContent = fmtNum(items.length) + ' ditampilkan dari total '
+          + fmtNum((r && r.total) || 0) + ' pesan';
+      }
+
+      if (!items.length) {
+        renderInto(table, emptyState(
+          f.search || f.device_id || f.direction || f.source ? 'Tidak ada hasil' : 'Belum ada pesan',
+          f.search || f.device_id || f.direction || f.source
+            ? 'Coba ubah atau kosongkan filter pencarian.'
+            : 'Pesan akan muncul di sini setelah Node.js mengirim event ke api.php.',
+          'history'
+        ));
+        return;
+      }
+
+      // Arahkan kursor: untuk halaman berikutnya ambil pesan yang lebih lama
+      const last = items[items.length - 1];
+      PageRiwayat.nextCursor = (r && r.next_cursor) || { date: last.created_at, id: last.id };
+
+      renderInto(table, el('div', {}, [
+        messageTable(items),
+        pagination(r)
+      ]));
+    }).catch(function (err) {
+      renderInto(table, errorState(err, function () { PageRiwayat.load(table); }));
+    });
+  }
+};
+
+/* ------------------------------------------------------------- filter --- */
+
+function buildFilterBar() {
+  const f = PageRiwayat.filters;
+
+  const deviceSel = el('select', {
+    id: 'fDevice',
+    onchange: function () { f.device_id = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
+  }, [el('option', { value: '', text: 'Semua device' })]
+    .concat((PageRiwayat.devices || []).map(function (d) {
+      return el('option', {
+        value: d.id,
+        text: d.name + (d.device_code !== d.name ? ' (' + d.device_code + ')' : ''),
+        selected: String(f.device_id) === String(d.id)
+      });
+    })));
+
+  const dirSel = el('select', {
+    id: 'fDirection',
+    onchange: function () { f.direction = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
+  }, [
+    el('option', { value: '', text: 'Masuk & keluar' }),
+    el('option', { value: 'in',  text: 'Masuk saja' }),
+    el('option', { value: 'out', text: 'Keluar saja' })
+  ]);
+  dirSel.value = f.direction;
+
+  const srcSel = el('select', {
+    id: 'fSource',
+    onchange: function () { f.source = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
+  }, [
+    el('option', { value: '', text: 'Semua sumber' }),
+    el('option', { value: 'manual', text: 'Manual' }),
+    el('option', { value: 'api', text: 'API' }),
+    el('option', { value: 'bot', text: 'Bot' }),
+    el('option', { value: 'broadcast', text: 'Broadcast' }),
+    el('option', { value: 'schedule', text: 'Jadwal' }),
+    el('option', { value: 'system', text: 'Sistem' })
+  ]);
+  srcSel.value = f.source;
+
+  const from = el('input', {
+    type: 'date', id: 'fFrom', value: f.date_from,
+    onchange: function () { f.date_from = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
+  });
+
+  const to = el('input', {
+    type: 'date', id: 'fTo', value: f.date_to,
+    onchange: function () { f.date_to = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
+  });
+
+  const search = el('input', {
+    type: 'search', id: 'fSearch', placeholder: 'Cari isi pesan, nomor, atau nama...',
+    value: f.search
+  });
+
+  search.addEventListener('input', debounce(function () {
+    f.search = search.value.trim();
+    PageRiwayat.filters.cursor = null;
+    PageRiwayat.reload();
+  }, 450));
+
+  const limitSel = el('select', {
+    onchange: function () {
+      f.limit = parseInt(this.value, 10);
+      PageRiwayat.filters.cursor = null;
+      PageRiwayat.reload();
+    }
+  }, [25, 50, 100, 200].map(function (n) {
+    return el('option', { value: n, text: n + ' / halaman', selected: n === f.limit });
+  }));
+
+  return el('div', { class: 'toolbar' }, [
+    el('div', { class: 'grow' }, [el('label', { text: 'Cari' }), search]),
+    el('div', { style: 'min-width:180px' }, [el('label', { text: 'Device' }), deviceSel]),
+    el('div', { style: 'min-width:130px' }, [el('label', { text: 'Arah' }), dirSel]),
+    el('div', { style: 'min-width:130px' }, [el('label', { text: 'Sumber' }), srcSel]),
+    el('div', {}, [el('label', { text: 'Dari' }), from]),
+    el('div', {}, [el('label', { text: 'Sampai' }), to]),
+    el('div', { style: 'min-width:120px' }, [el('label', { text: 'Per halaman' }), limitSel]),
+    el('button', {
+      class: 'btn', type: 'button', title: 'Reset filter',
+      onclick: function () { PageRiwayat.resetFilters(); }
+    }, [icon('refresh', 13), 'Reset'])
+  ]);
+}
+
+PageRiwayat.reload = function () {
+  const t = $id('riwayatTable');
+  if (t) PageRiwayat.load(t);
+};
+
+PageRiwayat.resetFilters = function () {
+  PageRiwayat.filters = {
+    device_id: '', direction: '', source: '', search: '',
+    date_from: '', date_to: '', limit: 25, cursor: null
+  };
+  PageRiwayat.nextCursor = null;
+  Router.resolve();
+};
+
+/* --------------------------------------------------------------- table -- */
+
+function messageTable(items) {
+  return el('div', { class: 'table-wrap' }, [
+    el('table', {}, [
+      el('thead', {}, [
+        el('tr', {}, [
+          el('th', { class: 'nowrap', text: 'Waktu' }),
+          el('th', { class: 'nowrap', text: 'Arah' }),
+          el('th', { text: 'Pengirim' }),
+          el('th', { text: 'Isi' }),
+          el('th', { class: 'nowrap', text: 'Sumber' }),
+          el('th', { class: 'nowrap', text: 'Device' })
+        ])
+      ]),
+      el('tbody', {}, items.map(function (m) {
+        const isOut = m.direction === 'out';
+        const phone = m.pretty_phone || null;
+
+        const senderCell = el('td', {}, [
+          el('div', { class: 'cell-strong' }, [
+            m.sender_name
+              ? el('span', { text: m.sender_name })
+              : el('span', { text: phone || truncate(m.sender_jid, 22) })
+          ]),
+          el('div', { class: 'cell-sub' }, [
+            phone
+              ? el('span', { class: 'mono', text: phone })
+              : el('span', { class: 'mono', text: truncate(m.sender_jid, 26) })
+          ]),
+          m.is_lid
+            ? el('div', {}, [el('span', { class: 'badge badge-muted', title: 'WhatsApp memakai identitas LID, nomor asli tidak selalu tersedia',
+                text: 'LID' })])
+            : null
+        ]);
+
+        return el('tr', {}, [
+          el('td', { class: 'nowrap' }, [
+            el('div', { class: 'cell-sub', text: fmtDateTime(m.created_at) })
+          ]),
+          el('td', { class: 'nowrap' }, [
+            el('span', { class: 'badge ' + (isOut ? 'badge-info' : 'badge-muted') },
+              [isOut ? 'Keluar' : 'Masuk']),
+            m.is_reply ? el('div', { style: 'margin-top:3px' },
+              [el('span', { class: 'badge badge-warn', text: 'bot' })]) : null
+          ]),
+          senderCell,
+          el('td', {}, [
+            el('div', { style: 'white-space:pre-wrap;word-break:break-word', text: truncate(m.text || '(tanpa teks)', 160) }),
+            m.status === 'failed' && m.error
+              ? el('div', { class: 'cell-sub', style: 'color:var(--danger)', text: m.error })
+              : null
+          ]),
+          el('td', { class: 'nowrap' }, [sourceBadge(m.source)]),
+          el('td', { class: 'nowrap' }, [
+            el('div', { class: 'cell-sub mono', text: m.device_code || '(device dihapus)' })
+          ])
+        ]);
+      }))
+    ])
+  ]);
+}
+
+/* --------------------------------------------------------- pagination --- */
+
+function pagination(r) {
+  const f = PageRiwayat.filters;
+  const wrap = el('div', { class: 'pagination' });
+  const pageIdx = PageRiwayat.pageIndex || 0;
+  const hasMore = !!(r && r.next_cursor);
+
+  wrap.appendChild(el('button', {
+    class: 'btn btn-sm', type: 'button', title: 'Kembali ke pesan terbaru',
+    onclick: function () {
+      f.cursor = null;
+      PageRiwayat.pageIndex = 0;
+      PageRiwayat.reload();
+    }
+  }, [icon('refresh', 13), 'Terbaru']));
+
+  wrap.appendChild(el('button', {
+    class: 'btn btn-sm', type: 'button', disabled: pageIdx === 0,
+    onclick: function () {
+      PageRiwayat.goToPage(pageIdx - 1);
+    }
+  }, [svgArrow('left', 13), 'Sebelumnya']));
+
+  wrap.appendChild(el('button', {
+    class: 'btn btn-sm', type: 'button', disabled: !hasMore,
+    onclick: function () {
+      f.cursor = PageRiwayat.nextCursor;
+      PageRiwayat.pageIndex = pageIdx + 1;
+      PageRiwayat.reload();
+    }
+  }, [svgArrow('right', 13), 'Berikutnya']));
+
+  wrap.appendChild(el('span', {
+    style: 'margin-left:6px',
+    text: 'Halaman ' + (pageIdx + 1) + ' dari total ' + fmtNum((r && r.total) || 0) + ' pesan'
+  }));
+
+  return wrap;
+}
+
+/** Panah kiri/kanan tanpa ketergantungan icon(). */
+function svgArrow(dir, size) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', size || 14);
+  svg.setAttribute('height', size || 14);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.innerHTML = dir === 'left'
+    ? '<polyline points="15 18 9 12 15 6"/>'
+    : '<polyline points="9 18 15 12 9 6"/>';
+  return svg;
+}
+
+PageRiwayat.goToPage = function (idx) {
+  const f = PageRiwayat.filters;
+  PageRiwayat.pageIndex = idx;
+
+  if (idx === 0) {
+    f.cursor = null;
+  } else {
+    // Mundur: ambil offset (idx * limit) lalu ambil id terakhir dari sana
+    Api.messages(Object.assign({}, f, { limit: idx * f.limit })).then(function (r) {
+      const items = (r && r.items) || [];
+      if (items.length) {
+        const last = items[items.length - 1];
+        f.cursor = { date: last.created_at, id: last.id };
+      } else {
+        f.cursor = null;
+      }
+      PageRiwayat.reload();
+    }).catch(Toast.apiError);
+    return;
+  }
+  PageRiwayat.reload();
+};
+
+/* --------------------------------------------------------------- aksi --- */
+
+function exportCsv() {
+  const f = PageRiwayat.filters;
+  Toast.show('Menyiapkan CSV...', 'ok', 1500);
+
+  Api.text('/messages/export' + qs({
+    device_id: f.device_id,
+    direction: f.direction,
+    source: f.source,
+    search: f.search,
+    date_from: f.date_from,
+    date_to: f.date_to,
+    limit: 10000
+  })).then(function (csv) {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a', {
+      href: url,
+      download: 'riwayat-' + new Date().toISOString().slice(0, 10) + '.csv'
+    });
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    Toast.ok('CSV terunduh.');
+  }).catch(function (err) {
+    Toast.apiError(err);
+  });
+}
+
+function bulkDelete() {
+  const f = PageRiwayat.filters;
+  const body = el('div', {}, [
+    el('p', { text: 'Hapus permanen pesan yang cocok dengan filter saat ini.' }),
+    el('div', { class: 'alert alert-danger', style: 'margin-top:12px' }, [
+      el('strong', { text: 'Tidak bisa dibatalkan. ' }),
+      'Saran: export CSV dulu sebelum menghapus.'
+    ]),
+    el('div', { style: 'margin-top:12px;font-size:.85rem;color:var(--text-2)' }, [
+      'Filter aktif: ',
+      el('strong', {
+        text: [
+          f.device_id ? 'device#' + f.device_id : 'semua device',
+          f.direction ? 'arah ' + f.direction : '',
+          f.source ? 'sumber ' + f.source : '',
+          f.search ? 'cari "' + f.search + '"' : '',
+          f.date_from || f.date_to ? (f.date_from || 'awal') + ' s/d ' + (f.date_to || 'akhir') : ''
+        ].filter(Boolean).join(' · ')
+      })
+    ])
+  ]);
+
+  confirmDialog({
+    title: 'Hapus riwayat permanen?',
+    body: body,
+    okText: 'Hapus Permanen'
+  }).then(function (yes) {
+    if (!yes) return;
+
+    const payload = {};
+    if (f.device_id) payload.device_id = parseInt(f.device_id, 10);
+    if (f.date_to) payload.date_to = f.date_to;
+
+    Api.deleteMessages(payload).then(function (r) {
+      Toast.ok(fmtNum(r.deleted) + ' pesan dihapus.');
+      PageRiwayat.reload();
+    }).catch(Toast.apiError);
+  });
+}

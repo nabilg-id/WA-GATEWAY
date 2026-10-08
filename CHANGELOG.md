@@ -2,12 +2,14 @@
 
 Riwayat perubahan dari konsep awal sampai sekarang.
 
-Dua bagian berbeda ada di project ini:
+Dua bagian berbeda ada di project ini, dan keduanya sekarang sudah satu repo:
 
-- **Node.js / Baileys** (`D:\PROJEK RIDIKC\WA-GATEWAY-main\`) — bridge WhatsApp,
-  Berjalan di VPS. Repo ini yang di-push ke GitHub.
-- **PHP / MySQL** (`C:\xampp\htdocs\wa-gateway\`) — dashboard + API,
-  berjalan di hosting cPanel. **Belum** jadi repo git.
+- **Node.js / Baileys** (root repo) — bridge WhatsApp, berjalan di VPS.
+- **PHP / MySQL** (`php/`) — dashboard + API, berjalan di hosting cPanel.
+
+Keduanya dulu terpisah: PHP ada di `C:\xampp\htdocs\wa-gateway\` di luar
+version control sama sekali, sementara repo Node belum punya commit. Sekarang
+digabung supaya fix di satu sisi tidak lepas dari sisi lain.
 
 ## Arsitektur
 
@@ -27,11 +29,15 @@ koneksinya timeout. Jadi Node selalu yang menghubungi hosting.
 
 Semua request dari Node memakai header `Authorization: Bearer <GATEWAY_TOKEN>`.
 
+Repo ini monorepo. `php/` berisi control plane yang jalan di hosting; sisanya
+bridge Node.js yang jalan di VPS. Cara deploy ada di [README.md](README.md).
+
 ---
 
 ## Fase 1 — Backend PHP
 
 Dibangun dari nol. 10 tabel MySQL, tanpa Composer, PHP 7.4 compatible.
+Berada di `php/`.
 
 **Library** (`lib/`): `db`, `response`, `settings`, `ratelimit`, `validate`,
 `auth`, `apitoken`, `audit`, `router`, `repository`. Semua tanpa dependency
@@ -81,7 +87,9 @@ file itu bisa membuat ulang database.
 
 **`QR_SHARE_TOKEN` dirotasi** karena sempat tercetak di terminal.
 
-Hasil akhir: device terhubung sebagai `6281231317906`, pesan masuk real-time.
+Hasil akhir: device terhubung dan pesan masuk real-time. Nomor HP
+disensor di changelog ini karena repo bisa jadi publik - nomor aslinya
+ada di `.env` lokal dan tidak boleh ikut tersalin ke riwayat git.
 
 ---
 
@@ -240,8 +248,11 @@ benar.
 
 ## `index.js.bak` berisi kredensial plaintext
 
-`username === 'fajar' && password === '#rudin'` hardcode di kode lama. Tidak
-ter-ignore git. Sekarang di-ignore lewat `*.bak`.
+Login admin di-hardcode langsung di kode lama (`if (username === ... && password === ...)`)
+dan file `.bak`-nya tidak ter-ignore git, jadi passwordnya bisa ikut
+ter-commit. Sekarang `*.bak` di-ignore, dan password admin untuk test
+dipindah ke `tests/credentials.php` yang juga gitignored — bukan
+ditulis di file test, karena file test selalu ikut ter-commit.
 
 **Status: file masih ada di disk, belum dihapus.**
 
@@ -310,7 +321,7 @@ kelompok test paling berbahaya.
 
 **Selesai dan terverifikasi**
 
-- Pairing WhatsApp (device `nabil`, `6281231317906`)
+- Pairing WhatsApp (device `nabil`, nomor disensor)
 - Rename device_code + persistensi session saat restart
 - Kirim pesan end-to-end dengan `wa_message_id` asli dari WhatsApp
 - Test suite persisten di kedua sisi, tervalidasi mutation test

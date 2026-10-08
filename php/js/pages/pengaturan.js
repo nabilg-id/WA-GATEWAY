@@ -1,0 +1,341 @@
+/* =============================================================================
+   Halaman: Pengaturan
+   ========================================================================== */
+
+const PagePengaturan = {
+  title: 'Pengaturan',
+  sub: 'Anti-ban, token bridge, keamanan, dan audit',
+
+  async render() {
+    const [settings, me] = await Promise.all([Api.settings(), Api.me()]);
+
+    setHeadActions(null);
+
+    /* ---------- akun ---------- */
+    const accountCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'Akun' }),
+          el('div', { class: 'sub', text: 'Sedang login sebagai ' + me.username })
+        ]),
+        el('div', { class: 'spacer' }),
+        el('button', {
+          class: 'btn btn-sm', type: 'button',
+          onclick: function () {
+            $id('mPwOld').value = '';
+            $id('mPwNew').value = '';
+            $id('mPwConf').value = '';
+            $id('mPwSubmit').disabled = false;
+            Modal.open('modalPassword');
+          }
+        }, [icon('key', 13), 'Ganti Password'])
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Username' }),
+        el('span', { class: 'v', text: me.username })
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Nama lengkap' }),
+        el('span', { class: 'v', text: me.full_name || '-' })
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Peran' }),
+        el('span', { class: 'v', text: me.role })
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Login terakhir' }),
+        el('span', { class: 'v', text: me.last_login ? fmtDateTime(me.last_login) : '-' })
+      ])
+    ]);
+
+    /* ---------- token bridge ---------- */
+    const tokenCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'Token Bridge Node.js' }),
+          el('div', { class: 'sub', text: 'Dipakai Node.js (VPS) untuk memanggil /api/v1/gateway/*' })
+        ]),
+        el('div', { class: 'spacer' }),
+        el('button', {
+          class: 'btn btn-sm btn-primary', type: 'button',
+          onclick: function () { rotateToken(); }
+        }, [icon('refresh', 13), 'Rotasi Token'])
+      ]),
+      el('div', { class: 'alert alert-warn' }, [
+        el('strong', { text: 'Rahasiakan token ini. ' }),
+        'Siapa pun yang punya token bisa mengirim pesan lewat device kamu. ' +
+        'Token disimpan di file .env Node.js dan TIDAK boleh di-commit ke git.'
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Base URL api.php' }),
+        el('span', { class: 'v', text: settings.GATEWAY_BASE_URL || '-' })
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Interval poll Node' }),
+        el('span', { class: 'v', text: (settings.POLL_INTERVAL_SEC || '3') + ' detik' })
+      ]),
+      el('div', { class: 'kv' }, [
+        el('span', { class: 'k', text: 'Status token' }),
+        el('span', { class: 'v' }, [
+          el('span', { class: 'badge badge-ok' }, [el('span', { class: 'dot dot-ok' }), 'aktif'])
+        ])
+      ])
+    ]);
+
+    /* ---------- anti-ban ---------- */
+    const antiBanFields = [
+      { key: 'MESSAGE_DELAY_MIN', label: 'Delay minimum (ms)', help: 'Jeda paling pendek antar pesan.' },
+      { key: 'MESSAGE_DELAY_MAX', label: 'Delay maksimum (ms)', help: 'Jeda paling panjang. Dipakai acak antar pesan.' },
+      { key: 'MAX_MESSAGES_PER_MINUTE', label: 'Maks pesan / menit', help: 'Per device.' },
+      { key: 'MAX_MESSAGES_PER_HOUR', label: 'Maks pesan / jam', help: 'Per device.' },
+      { key: 'MAX_PER_RECIPIENT_HOUR', label: 'Maks pesan / nomor / jam', help: 'Anti spam satu penerima.' },
+      { key: 'MAX_RETRY_ATTEMPTS', label: 'Percobaan ulang', help: 'Berapa kali pesan dicoba lagi kalau gagal.' }
+    ];
+
+    const antiBanCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'Batas Anti-Ban' }),
+          el('div', { class: 'sub', text: 'Disimpan di database, berlaku untuk semua device' })
+        ]),
+        el('div', { class: 'spacer' }),
+        el('button', {
+          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveAntiBan'
+        }, [icon('check', 13), 'Simpan'])
+      ]),
+      el('div', { class: 'alert alert-info' },
+        ['Nilai bawaan mengikuti acuan WA Gateway: delay 3-7 detik, 20 pesan/menit, ' +
+         '500 pesan/jam, 10 pesan/nomor/jam, retry 3x. Jangan menaikkan di atasnya ' +
+         'kalau tidak siap menghadapi risiko nomor kena ban.']),
+      el('div', { class: 'form-grid' }, antiBanFields.map(function (f) {
+        return el('div', { class: 'form-row' }, [
+          el('label', { text: f.label, for: 'set_' + f.key }),
+          el('input', {
+            type: 'number', id: 'set_' + f.key, min: '0',
+            value: settings[f.key] || '0'
+          }),
+          el('div', { class: 'help', text: f.help })
+        ]);
+      }))
+    ]);
+
+    /* ---------- rate limit & retensi ---------- */
+    const opsFields = [
+      { key: 'ADMIN_RATE_LIMIT', label: 'Rate limit dashboard (req/menit)', help: 'Untuk request dari browser.' },
+      { key: 'GATEWAY_RATE_LIMIT', label: 'Rate limit gateway (req/menit)', help: 'Untuk polling Node.js.' },
+      { key: 'RETENTION_DAYS', label: 'Retensi riwayat (hari)', help: '0 = simpan selamanya.' },
+      { key: 'OFFLINE_AFTER_SEC', label: 'Tandai offline setelah (detik)', help: 'Kalau Node.js tidak melapor selama ini.' },
+      { key: 'CLAIM_TIMEOUT_SEC', label: 'Timeout klaim command (detik)', help: 'Command yoritm yang dikembalikan ke antrean.' }
+    ];
+
+    const opsCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'Operasional' }),
+          el('div', { class: 'sub', text: 'Rate limit, retensi, dan keamanan bridge' })
+        ]),
+        el('div', { class: 'spacer' }),
+        el('button', {
+          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveOps'
+        }, [icon('check', 13), 'Simpan'])
+      ]),
+      el('div', { class: 'form-grid' }, opsFields.map(function (f) {
+        return el('div', { class: 'form-row' }, [
+          el('label', { text: f.label, for: 'set_' + f.key }),
+          el('input', { type: 'number', id: 'set_' + f.key, min: '0', value: settings[f.key] || '0' }),
+          el('div', { class: 'help', text: f.help })
+        ]);
+      }))
+    ]);
+
+    /* ---------- audit ---------- */
+    const auditCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'Aksi Terakhir' }),
+          el('div', { class: 'sub', text: 'Jejak audit setiap aksi yang mengubah data' })
+        ])
+      ]),
+      el('div', { id: 'auditTable' }, loadingState('Memuat audit log...'))
+    ]);
+
+    const node = el('div', {}, [accountCard, tokenCard, antiBanCard, opsCard, auditCard]);
+
+    if (!PagePengaturan._wired) {
+      wirePengaturan();
+      PagePengaturan._wired = true;
+    }
+
+    // loadAudit() dipanggil dari mount() di bawah, bukan di sini.
+
+    return {
+      node: node,
+      ctx: {},
+      mount: function () {
+        loadAudit();
+      }
+    };
+  }
+};
+
+/* ---------------------------------------------------------------- aksi --- */
+
+function wirePengaturan() {
+  const need = ['btnSaveAntiBan', 'btnSaveOps', 'mPwSubmit', 'mTkCopy', 'mTkRotate']
+    .map(function (id) { return $id(id); });
+  if (need.some(function (n) { return !n; })) {
+    console.warn('[pengaturan] markup kontrol tidak ditemukan, handler dilewati');
+    return;
+  }
+
+  $id('btnSaveAntiBan').addEventListener('click', function () {
+    const keys = ['MESSAGE_DELAY_MIN', 'MESSAGE_DELAY_MAX', 'MAX_MESSAGES_PER_MINUTE',
+                  'MAX_MESSAGES_PER_HOUR', 'MAX_PER_RECIPIENT_HOUR', 'MAX_RETRY_ATTEMPTS'];
+    saveSettings(keys, this);
+  });
+
+  $id('btnSaveOps').addEventListener('click', function () {
+    const keys = ['ADMIN_RATE_LIMIT', 'GATEWAY_RATE_LIMIT', 'RETENTION_DAYS',
+                  'OFFLINE_AFTER_SEC', 'CLAIM_TIMEOUT_SEC'];
+    saveSettings(keys, this);
+  });
+
+  $id('mPwSubmit').addEventListener('click', function () {
+    const btn = this;
+    const oldP = $id('mPwOld').value;
+    const newP = $id('mPwNew').value;
+    const conf = $id('mPwConf').value;
+
+    if (!oldP) { Toast.warn('Password lama wajib diisi.'); return; }
+    if (newP.length < 8) { Toast.warn('Password baru minimal 8 karakter.'); return; }
+    if (newP !== conf) { Toast.warn('Konfirmasi password tidak cocok.'); return; }
+
+    btn.disabled = true;
+    Api.changePassword(oldP, newP).then(function () {
+      Modal.close('modalPassword');
+      Toast.ok('Password berhasil diubah.');
+    }).catch(function (err) {
+      btn.disabled = false;
+      Toast.apiError(err);
+    });
+  });
+
+  $id('mTkCopy').addEventListener('click', function () {
+    const t = $id('mTkBox').textContent;
+    if (!t || t === 'Belum dimuat') { Toast.warn('Token belum tersedia.'); return; }
+    copyText(t).then(function () {
+      Toast.ok('Token disalin.');
+    }).catch(function () {
+      Toast.error('Browser menolak copy otomatis. Salin manual dari kotak token.');
+    });
+  });
+
+  $id('mTkRotate').addEventListener('click', function () {
+    rotateToken(true);
+  });
+}
+
+function saveSettings(keys, btn) {
+  const patch = {};
+  let bad = null;
+
+  keys.forEach(function (k) {
+    const raw = val('set_' + k);
+    const n = parseInt(raw, 10);
+    if (raw === '' || isNaN(n) || n < 0) {
+      if (!bad) bad = k;
+      return;
+    }
+    patch[k] = String(n);
+  });
+
+  if (bad) {
+    Toast.warn('Nilai "' + bad + '" harus angka positif.');
+    return;
+  }
+
+  btn.disabled = true;
+  Api.updateSettings(patch).then(function (saved) {
+    btn.disabled = false;
+    Toast.ok(fmtNum(Object.keys(saved).length) + ' pengaturan disimpan.');
+  }).catch(function (err) {
+    btn.disabled = false;
+    Toast.apiError(err);
+  });
+}
+
+function rotateToken(fromModal) {
+  const run = function () {
+    Api.rotateGatewayToken().then(function (r) {
+      Toast.ok('Token baru dibuat. Token lama langsung tidak berlaku.');
+      if ($id('mTkBox')) $id('mTkBox').textContent = r.token;
+      if (fromModal) Modal.close('modalToken');
+    }).catch(Toast.apiError);
+  };
+
+  if (!fromModal) {
+    confirmDialog({
+      title: 'Rotasi token bridge?',
+      body: el('div', {}, [
+        el('p', { text: 'Token lama langsung tidak berlaku.' }),
+        el('p', { style: 'margin-top:10px;color:var(--warn)' }, [
+          'Node.js di VPS akan gagal otorisasi sampai .env diperbarui dengan token baru.'
+        ])
+      ]),
+      okText: 'Rotasi Token'
+    }).then(function (yes) { if (yes) run(); });
+    return;
+  }
+
+  run();
+}
+
+function loadAudit() {
+  const box = $id('auditTable');
+  if (!box) return;
+
+  Api.auditLogs({ limit: 15 }).then(function (r) {
+    const items = r || [];
+    if (!items.length) {
+      renderInto(box, emptyState('Belum ada aktivitas', 'Jejak audit akan muncul di sini.', 'history'));
+      return;
+    }
+
+    renderInto(box, el('div', { class: 'table-wrap' }, [
+      el('table', {}, [
+        el('thead', {}, [
+          el('tr', {}, [
+            el('th', { class: 'nowrap', text: 'Waktu' }),
+            el('th', { text: 'Aksi' }),
+            el('th', { text: 'Oleh' }),
+            el('th', { class: 'nowrap', text: 'IP' })
+          ])
+        ]),
+        el('tbody', {}, items.map(function (a) {
+          const tone = a.action.indexOf('fail') !== -1 || a.action.indexOf('reject') !== -1
+            ? 'badge-danger'
+            : (a.action.indexOf('deleted') !== -1 || a.action.indexOf('rotated') !== -1
+                ? 'badge-warn' : 'badge-ok');
+
+          return el('tr', {}, [
+            el('td', { class: 'nowrap' }, [
+              el('div', { class: 'cell-sub', text: fmtDateTime(a.created_at) })
+            ]),
+            el('td', {}, [
+              el('span', { class: 'badge ' + tone, text: a.action }),
+              a.entity ? el('div', { class: 'cell-sub', text: a.entity + ' #' + (a.entity_id || '-') }) : null
+            ]),
+            el('td', { class: 'nowrap' }, [
+              el('div', { class: 'cell-sub', text: a.username || 'sistem' })
+            ]),
+            el('td', { class: 'nowrap' }, [
+              el('div', { class: 'cell-sub mono', text: a.ip_address || '-' })
+            ])
+          ]);
+        }))
+      ])
+    ]));
+  }).catch(function (err) {
+    renderInto(box, errorState(err, loadAudit));
+  });
+}

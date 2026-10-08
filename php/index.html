@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login - WA-Gateway</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="login-body">
+
+<div class="login-card">
+  <h1>WA<span class="brand-dot">-</span>Gateway</h1>
+  <p class="subtitle">Silakan masuk untuk melanjutkan</p>
+
+  <div class="login-alert" id="alert" role="alert"></div>
+
+  <form id="loginForm" autocomplete="on">
+    <div class="field">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username"
+             autocomplete="username" required autofocus
+             placeholder="admin">
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password"
+             autocomplete="current-password" required
+             placeholder="••••••••">
+    </div>
+
+    <button type="submit" class="login-btn" id="loginBtn">
+      <span id="btnText">Masuk</span>
+    </button>
+  </form>
+
+  <div class="login-hint">
+    Protected by CSRF token, rate limit, dan account lockout.
+  </div>
+</div>
+
+<script src="js/core/api.js"></script>
+<script src="js/core/helpers.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var form    = $id('loginForm');
+  var btn     = $id('loginBtn');
+  var btnText = $id('btnText');
+  var alertBox = $id('alert');
+  var username = $id('username');
+  var password = $id('password');
+
+  function showAlert(msg) {
+    alertBox.textContent = msg;
+    alertBox.style.display = 'block';
+  }
+
+  function hideAlert() {
+    alertBox.style.display = 'none';
+    alertBox.textContent = '';
+  }
+
+  function setBusy(busy) {
+    btn.disabled = busy;
+    btnText.textContent = busy ? 'Memproses...' : 'Masuk';
+  }
+
+  // Kalau sudah punya sesi valid, langsung ke dashboard.
+  Api.me().then(function () {
+    window.location.replace('app.html');
+  }).catch(function () {
+    // Belum login - tampilkan form seperti biasa
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    hideAlert();
+    setBusy(true);
+
+    Api.login(username.value.trim(), password.value)
+      .then(function () {
+        window.location.replace('app.html');
+      })
+      .catch(function (err) {
+        setBusy(false);
+
+        if (err instanceof ApiError) {
+          if (err.status === 401) {
+            showAlert(err.message || 'Username atau password salah.');
+          } else if (err.status === 429) {
+            showAlert('Terlalu banyak percobaan login. Coba lagi dalam '
+              + (err.retryAfter || 60) + ' detik.');
+          } else if (err.fields) {
+            // Validasi field dari server
+            var msgs = [];
+            if (Array.isArray(err.fields)) {
+              msgs = err.fields;
+            } else {
+              Object.keys(err.fields).forEach(function (k) {
+                var v = err.fields[k];
+                msgs.push(k + ': ' + (Array.isArray(v) ? v.join(' ') : v));
+              });
+            }
+            showAlert(msgs.join(' '));
+          } else {
+            showAlert(err.message || 'Gagal login.');
+          }
+        } else {
+          showAlert('Tidak bisa menghubungi server. Pastikan api.php jalan.');
+        }
+
+        password.value = '';
+        password.focus();
+      });
+  });
+})();
+</script>
+
+</body>
+</html>

@@ -1,30 +1,46 @@
-# --- Kredensial WA-Gateway (JANGAN di-commit) ---
-config.local.php
-config.php.bak
+# WA-Gateway - Monorepo
+#
+# Dua bagian yang jalan di tempat BERBEDA, jadi tidak boleh tercampur:
+#
+#   php/   -> hosting cPanel. Dashboard + api.php + MySQL.
+#            Arah: Node (VPS) --> HTTPS --> php/api.php --> MySQL
+#   (root) -> VPS. Node.js + Baileys bridge.
+#
+# Secrets TIDAK BOLEH masuk repo mana pun di daftar ini.
+
+# --- Kredensial & token (JANGAN di-commit) ---
 .env
 .env.*
 !.env.example
-
-# Backup kode lama. index.js.bak memuat kredensial login plaintext
-# (user + password hardcode) dari versi single-file yang sudah digantikan.
-*.bak
-*.orig
+php/config.php
+php/config.local.php
+php/tests/credentials.php
+install.php
+php/install.php
 
 # --- Session Baileys: SETIAP file di sini = bisa login ke akun WA ---
-# creds.json = full account takeover kalau bocor
+# creds.json berisi kunci kripto. Kalau bocor, siapa pun yang memilikinya
+# bisa masuk ke akun WhatsApp kamu.
 sessions/
 auth_info_baileys/
+php_sessions/
 *.session
 pre-key-*.json
+signal-*.json
+device-*.json
+app-state-sync-key-*.json
 
-# --- Log & runtime Node.js ---
-#
-# Log Baileys berisi nomor telepon dan JID (@s.whatsapp.net, @g.us) dari
-# percakapan asli. Bukan rahasia seperti token, tapi tetap data pribadi
-# yang tidak punya alasan masuk ke repo.
+# --- Token/rahasia yang mungkin tersesat ---
+*.pem
+*.key
+*token*.json
+!package-lock.json
+
+# --- Log: berisi nomor HP dan JID dari percakapan asli ---
 *.log
 *.log.*
 logs/
+php/logs/
 npm-debug.log*
 cookies.txt
 pids/
@@ -33,15 +49,26 @@ pids/
 # --- Data legacy (sudah pindah ke MySQL) ---
 log.json
 reply.json
+public/
+php/public/
 
 # --- Vendor / cache ---
 node_modules/
 vendor/
 .cache/
 .tmp/
+*.bak
+*.orig
 
-# --- Screenshot debugging ---
-# Berisi nomor HP / isi chat dari sesi debug. Tidak ada gunanya di repo.
+# --- Aset besar ---
+#
+# diagram.png adalah export raster dari diagram vektor (19 MB). Simpan
+# vektornya (.drawio / .excalidraw) di repo kalau memang perlu -
+# ukurannya jauh lebih kecil dan tetap tajam.
+*.png
+!php/**/*.png
+
+# --- Screenshot debugging: berisi nomor HP / isi chat asli ---
 Screen Shot*.png
 screenshot*.png
 

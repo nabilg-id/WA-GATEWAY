@@ -1,0 +1,1361 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Konflik data yang sudah di-prediksi (duplikat, bentrok state).
+ * Ditangkap api.php dan dibalas sebagai HTTP 409, bukan 500.
+ */
+class ConflictException extends RuntimeException
+{
+}
+
+/**
+ * Exception bisnis dengan status HTTP yang dipilih sendiri.
+ * Dipakai misalnya: aksi tidak valid untuk state saat ini.
+ */
+class ApiException extends RuntimeException
+{
+    /** @var int */
+    private $statusCode;
+
+    public function __construct(string $message, int $statusCode = 400)
+    {
+        parent::__construct($message);
+        $this->statusCode = $statusCode;
+    }
+
+    public function status(): int
+    {
+        return $this->statusCode;
+    }
+}
+
+/**
+ * Repository layer - semua query domain di satu tempat.
+ *
+ * Routing/query SQL TIDAK boleh ditulis di dalam handler api.php, supaya:
+ *  1. bisa di-review terpisah dari request handling
+ *  2. mudah diganti ke driver lain (MySQL di hosting vs testing)
+ *  3. tidak ada SQL yang bocor ke file endpoint
+ */
+
+final class Repo
+{
+    /** @var array<string,object>|null */
+    private static $cache = null;
+
+    private function __construct()
+    {
+    }
+
+    public static function devices(): DeviceRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['devices'])) {
+            self::$cache['devices'] = new DeviceRepo();
+        }
+        return self::$cache['devices'];
+    }
+
+    public static function replies(): ReplyRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['replies'])) {
+            self::$cache['replies'] = new ReplyRepo();
+        }
+        return self::$cache['replies'];
+    }
+
+    public static function messages(): MessageRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['messages'])) {
+            self::$cache['messages'] = new MessageRepo();
+        }
+        return self::$cache['messages'];
+    }
+
+    public static function contacts(): ContactRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['contacts'])) {
+            self::$cache['contacts'] = new ContactRepo();
+        }
+        return self::$cache['contacts'];
+    }
+
+    public static function commands(): CommandRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['commands'])) {
+            self::$cache['commands'] = new CommandRepo();
+        }
+        return self::$cache['commands'];
+    }
+
+    public static function queue(): QueueRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['queue'])) {
+            self::$cache['queue'] = new QueueRepo();
+        }
+        return self::$cache['queue'];
+    }
+
+    /**
+     * Ringkasan untuk halaman dashboard.
+     */
+    public static function dashboardSummary(): array
+    {
+        $devices = Db::fetchAll(
+            "SELECT status, COUNT(*) AS c FROM devices WHERE deleted_at IS NULL GROUP BY status"
+        );
+        $byStatus = [];
+        $totalDevices = 0;
+        foreach ($devices as $d) {
+            $byStatus[(string) $d['status']] = (int) $d['c'];
+            $totalDevices += (int) $d['c'];
+        }
+
+        $todayStart = date('Y-m-d 00:00:00');
+        $dayBefore  = date('Y-m-d d', strtotime('-1 day'));
+
+        return [
+            'devices' => [
+                'total'   => $totalDevices,
+                'by_status' => $byStatus,
+                'connected' => (int) ($byStatus['connected'] ?? 0),
+            ],
+            'messages' => [
+                'total'   => (int) Db::fetchValue('SELECT COUNT(*) FROM messages'),
+                'in'      => (int) Db::fetchValue('SELECT COUNT(*) FROM messages WHERE direction = ?', ['in']),
+                'out'     => (int) Db::fetchValue('SELECT COUNT(*) FROM messages WHERE direction = ?', ['out']),
+                'today'   => (int) Db::fetchValue('SELECT COUNT(*) FROM messages WHERE created_at >= ?', [$todayStart]),
+                'yesterday' => (int) Db::fetchValue(
+                    'SELECT COUNT(*) FROM messages WHERE created_at >= ? AND created_at < ?',
+                    [$dayBefore . ' 00:00:00', $todayStart]
+                ),
+                'failed'  => (int) Db::fetchValue('SELECT COUNT(*) FROM messages WHERE status = ?', ['failed']),
+            ],
+            'queue' => self::queue()->stats(),
+            'contacts' => [
+                'total'       => (int) Db::fetchValue('SELECT COUNT(*) FROM contacts'),
+                'blacklisted' => (int) Db::fetchValue('SELECT COUNT(*) FROM contacts WHERE is_blacklisted = 1'),
+                'no_phone'    => (int) Db::fetchValue('SELECT COUNT(*) FROM contacts WHERE phone_number IS NULL'),
+            ],
+            'replies' => [
+                'total'   => (int) Db::fetchValue('SELECT COUNT(*) FROM auto_replies'),
+                'active'  => (int) Db::fetchValue('SELECT COUNT(*) FROM auto_replies WHERE is_active = 1'),
+            ],
+            'server_time' => date('Y-m-d H:i:s'),
+            'timezone'    => Settings::get('TIMEZONE', 'Asia/Jakarta'),
+        ];
+    }
+}
+
+// ===========================================================================
+// Devices
+// ===========================================================================
+
+final class DeviceRepo
+{
+    /**
+     * Tandai device yang heartbeat-nya basi sebagai 'offline'.
+     *
+     * Tanpa ini dashboard bisa menampilkan device 'connected' padahal
+     * proses Node.js sudah mati: tidak ada yang mengubah status, jadi
+     * baris itu menganggur selamanya dan user mengira device aman.
+     *
+     * Node.js mengirim heartbeat tiap 30 detik lewat
+     * /gateway/status (yang juga mengisi `last_seen_at`). Kalau heartbeat
+     * berhenti, Node sudah mati atau socket-nya menggantung.
+     *
+     * Grace longgar (default 2 menit = 4x interval heartbeat) supaya
+     * "sedang lambat" tidak salah ditandai sebagai "sudah mati".
+     *
+     * @return int jumlah baris yang ditandai offline
+     */
+    public function markStaleOffline(?int $graceSec = null): int
+    {
+        // Grace dari settings dashboard, bukan angka hardcode. Kalau
+        // hardcode, setelan OFFLINE_AFTER_SEC di halaman Pengaturan jadi
+        // hiasan - user mengubahnya dan tidak terjadi apa-apa.
+        if ($graceSec === null) {
+            $graceSec = max(30, Settings::getInt('OFFLINE_AFTER_SEC', 120));
+        }
+
+        $cut = date('Y-m-d H:i:s', time() - max(30, $graceSec));
+
+        // Hanya status yang MELETAHKAN koneksi. 'disconnected'/'failed'
+        // sudah jujur, jadi tidak perlu disentuh.
+        //
+        // Penting: Db::query() mengembalikan PDOStatement, BUKAN jumlah baris.
+        // Cast langsung ke int menghasilkan 1/0 yang tidak berguna plus PHP
+        // notice "Object of class PDOStatement could not be converted to int".
+        return Db::query(
+            "UPDATE devices
+                SET status = 'offline',
+                    gateway_status_note = 'Node.js berhenti melapor (heartbeat basi). Periksa proses Node.'
+              WHERE deleted_at IS NULL
+                AND status IN ('connected', 'connecting', 'waiting_scan', 'initializing', 'reconnecting')
+                AND (last_seen_at IS NULL OR last_seen_at < ?)",
+            [$cut]
+        )->rowCount();
+    }
+
+    /**
+     * @param array<string,mixed> $q
+     */
+    public function list(array $q): array
+    {
+        // Self-healing: sebelum membaca daftar, tandai yang heartbeat-nya
+        // sudah basi. Cheap (satu UPDATE berindeks kecil) dan membuat
+        // dashboard selalu menampilkan kenyataan, bukan status terakhir
+        // yang ditulis sebelum Node mati.
+        $this->markStaleOffline();
+
+        $limit  = max(1, min(200, (int) ($q['limit'] ?? 50)));
+        $offset = max(0, (int) ($q['offset'] ?? 0));
+
+        $where  = ['d.deleted_at IS NULL'];
+        $params = [];
+
+        if (!empty($q['status'])) {
+            $where[] = 'd.status = ?';
+            $params[] = (string) $q['status'];
+        }
+        if (!empty($q['search'])) {
+            $where[] = '(d.name LIKE ? OR d.device_code LIKE ? OR d.phone_number LIKE ?)';
+            $like = '%' . (string) $q['search'] . '%';
+            array_push($params, $like, $like, $like);
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $total = (int) Db::fetchValue(
+            "SELECT COUNT(*) FROM devices d WHERE {$whereSql}",
+            $params
+        );
+
+        $rows = Db::fetchAll(
+            "SELECT d.*,
+                    (SELECT COUNT(*) FROM auto_replies r WHERE r.device_id = d.id AND r.is_active = 1) AS active_replies,
+                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id) AS message_count
+             FROM devices d
+             WHERE {$whereSql}
+             ORDER BY d.id DESC
+             " . Db::limit($limit, $offset),
+            $params
+        );
+
+        foreach ($rows as $i => $r) {
+            $rows[$i]['has_qr'] = !empty($r['qr_data_url']);
+            $rows[$i]['pretty_phone'] = $r['phone_number'] !== null
+                ? Validate::prettyPhone((string) $r['phone_number'])
+                : null;
+        }
+
+        return [
+            'items' => $rows,
+            'total' => $total,
+            'limit' => $limit,
+            'offset'=> $offset,
+        ];
+    }
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    public function findById($id): ?array
+    {
+        return Db::fetchOne(
+            'SELECT * FROM devices WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+            [(int) $id]
+        );
+    }
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    public function findByCode(string $code): ?array
+    {
+        return Db::fetchOne(
+            'SELECT * FROM devices WHERE device_code = ? AND deleted_at IS NULL LIMIT 1',
+            [$code]
+        );
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function create(array $data): array
+    {
+        // Pengecekan awal supaya pesannya ramah, race condition tetap
+        // ditangani oleh UNIQUE key di level database.
+        $existing = Db::fetchOne(
+            'SELECT id, deleted_at FROM devices WHERE device_code = ? LIMIT 1',
+            [$data['device_code']]
+        );
+        if ($existing !== null) {
+            if ($existing['deleted_at'] === null) {
+                throw new ConflictException('device_code sudah dipakai: ' . $data['device_code']);
+            }
+            // Pernah dihapus (soft delete) -> pakai kembali baris yang sama
+            Db::query(
+                'UPDATE devices SET deleted_at = NULL, name = ?, phone_number = ?,
+                        status = ?, qr_data_url = NULL, qr_updated_at = NULL,
+                        last_seen_at = NULL, created_at = ? WHERE id = ?',
+                [
+                    $data['name'],
+                    $data['phone_number'] ?? null,
+                    'initializing',
+                    date('Y-m-d H:i:s'),
+                    $existing['id'],
+                ]
+            );
+            $id = (int) $existing['id'];
+        } else {
+            try {
+                $id = Db::insert('devices', [
+                    'device_code' => $data['device_code'],
+                    'name'        => $data['name'],
+                    'phone_number'=> $data['phone_number'] ?? null,
+                    'status'      => $data['status'] ?? 'initializing',
+                    'created_by'  => $data['created_by'] ?? null,
+                    'created_at'  => date('Y-m-d H:i:s'),
+                ]);
+            } catch (PDOException $e) {
+                // Race: dua request create dengan device_code sama.
+                if ((int) $e->errorInfo[1] === 1062) {
+                    throw new ConflictException('device_code sudah dipakai: ' . $data['device_code']);
+                }
+                throw $e;
+            }
+        }
+
+        // Antrikan create_session supaya Node membuat folder auth + QR
+        Repo::commands()->enqueue($data['device_code'], 'create_session', [
+            'name'         => $data['name'],
+            'phone_number' => $data['phone_number'],
+            'device_id'    => $id,
+        ]);
+
+        return $this->findById($id) ?? [];
+    }
+
+    /**
+     * @param array<string,mixed> $patch
+     * @return array<string,mixed>
+     */
+    public function update(int $id, array $patch): array
+    {
+        if (!empty($patch)) {
+            $patch['updated_at'] = date('Y-m-d H:i:s');
+            Db::update('devices', $id, $patch);
+        }
+        return $this->findById($id) ?? [];
+    }
+
+    /**
+     * Soft delete + antrikan delete_session.
+     * Rows messages TIDAK ikut terhapus (ON DELETE SET NULL di FK).
+     */
+    public function delete(int $id): void
+    {
+        $device = $this->findById($id);
+        if ($device === null) {
+            return;
+        }
+
+        Db::transaction(static function (PDO $pdo) use ($id, $device): void {
+            // Batalkan antrean yang masih pending untuk device ini
+            Db::query(
+                "UPDATE command_queue SET status = 'failed', last_error = ?
+                 WHERE device_code = ? AND status IN ('pending','processing')",
+                ['Device dihapus dari dashboard.', $device['device_code']]
+            );
+            Db::query(
+                "UPDATE message_queue SET status = 'cancelled', error = ?
+                 WHERE device_code = ? AND status IN ('pending','processing')",
+                ['Device dihapus dari dashboard.', $device['device_code']]
+            );
+
+            Db::query('UPDATE devices SET deleted_at = ?, status = ? WHERE id = ?', [
+                date('Y-m-d H:i:s'),
+                'disconnected',
+                $id,
+            ]);
+        });
+
+        Repo::commands()->enqueue($device['device_code'], 'delete_session', [
+            'device_id' => $id,
+        ]);
+    }
+}
+
+// ===========================================================================
+// Auto replies
+// ===========================================================================
+
+final class ReplyRepo
+{
+    /**
+     * @return array<int,array<string,mixed>>
+     */
+    public function listForDevice(int $deviceId): array
+    {
+        return Db::fetchAll(
+            'SELECT * FROM auto_replies WHERE device_id = ? ORDER BY priority ASC, sort_order ASC, id ASC',
+            [$deviceId]
+        );
+    }
+
+    /**
+     * Rule aktif saja - ini yang diambil Node tiap pesan masuk.
+     * Logika pencocokan tetap di Node (JS), MySQL hanya menyimpan.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function activeForDevice(int $deviceId): array
+    {
+        return Db::fetchAll(
+            'SELECT id, keyword, reply_text, match_type, time_start, time_end, priority
+             FROM auto_replies
+             WHERE device_id = ? AND is_active = 1
+             ORDER BY priority ASC, sort_order ASC, id ASC',
+            [$deviceId]
+        );
+    }
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    public function findById($id): ?array
+    {
+        return Db::fetchOne('SELECT * FROM auto_replies WHERE id = ? LIMIT 1', [(int) $id]);
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function create(array $data): array
+    {
+        $id = Db::insert('auto_replies', [
+            'device_id'  => $data['device_id'],
+            'keyword'    => $data['keyword'],
+            'reply_text' => $data['reply_text'],
+            'match_type' => $data['match_type'],
+            'is_active'  => $data['is_active'],
+            'time_start' => $data['time_start'],
+            'time_end'   => $data['time_end'],
+            'priority'   => $data['priority'] ?? 100,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+        return $this->findById($id) ?? [];
+    }
+
+    /**
+     * @param array<string,mixed> $patch
+     * @return array<string,mixed>
+     */
+    public function update(int $id, array $patch): array
+    {
+        if (!empty($patch)) {
+            $patch['updated_at'] = date('Y-m-d H:i:s');
+            Db::update('auto_replies', $id, $patch);
+        }
+        return $this->findById($id) ?? [];
+    }
+
+    public function delete(int $id): void
+    {
+        Db::query('DELETE FROM auto_replies WHERE id = ?', [$id]);
+    }
+
+    public function incrementHit(int $id): void
+    {
+        Db::query('UPDATE auto_replies SET hit_count = hit_count + 1 WHERE id = ?', [$id]);
+    }
+}
+
+// ===========================================================================
+// Messages
+// ===========================================================================
+
+final class MessageRepo
+{
+    /**
+     * List riwayat dengan filter + paginasi.
+     *
+     * Paginasi memakai keyset ((created_at, id)) BUKAN OFFSET supaya
+     * konsisten waktu ada pesan baru masuk di tengah halaman.
+     *
+     * @param array<string,mixed> $q
+     */
+    public function list(array $q): array
+    {
+        $limit = max(1, min(200, (int) ($q['limit'] ?? 50)));
+        $where  = ['1=1'];
+        $params = [];
+
+        if (!empty($q['device_id'])) {
+            $where[] = 'm.device_id = ?';
+            $params[] = (int) $q['device_id'];
+        }
+        if (!empty($q['direction'])) {
+            $where[] = 'm.direction = ?';
+            $params[] = (string) $q['direction'];
+        }
+        if (!empty($q['source'])) {
+            $where[] = 'm.source = ?';
+            $params[] = (string) $q['source'];
+        }
+        if (!empty($q['status'])) {
+            $where[] = 'm.status = ?';
+            $params[] = (string) $q['status'];
+        }
+        if (!empty($q['chat_jid'])) {
+            $where[] = 'm.chat_jid = ?';
+            $params[] = (string) $q['chat_jid'];
+        }
+        if (!empty($q['sender_jid'])) {
+            $where[] = 'm.sender_jid = ?';
+            $params[] = (string) $q['sender_jid'];
+        }
+        if (!empty($q['is_reply'])) {
+            $where[] = 'm.is_reply = ?';
+            $params[] = ((int) $q['is_reply']) === 1 ? 1 : 0;
+        }
+        if (!empty($q['date_from'])) {
+            $where[] = 'm.created_at >= ?';
+            $params[] = (string) $q['date_from'] . ' 00:00:00';
+        }
+        if (!empty($q['date_to'])) {
+            $where[] = 'm.created_at <= ?';
+            $params[] = (string) $q['date_to'] . ' 23:59:59';
+        }
+        if (!empty($q['search'])) {
+            $where[] = 'm.text LIKE ?';
+            $params[] = '%' . (string) $q['search'] . '%';
+        }
+
+        // Polling mode: ambil pesan yang lebih baru dari timestamp tertentu
+        $sinceId = isset($q['since_id']) ? (int) $q['since_id'] : 0;
+
+        // Keyset pagination
+        if (!empty($q['cursor_date']) && !empty($q['cursor_id'])) {
+            $where[] = '(m.created_at < ? OR (m.created_at = ? AND m.id < ?))';
+            $cd = (string) $q['cursor_date'];
+            array_push($params, $cd, $cd, (int) $q['cursor_id']);
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $limitSql = Db::limit($limit, 0);
+
+        if ($sinceId > 0) {
+            $rows = Db::fetchAll(
+                "SELECT m.*, d.name AS device_name, d.device_code
+                 FROM messages m
+                 LEFT JOIN devices d ON d.id = m.device_id
+                 WHERE m.id > ? AND {$whereSql}
+                 ORDER BY m.id ASC
+                 {$limitSql}",
+                array_merge([$sinceId], $params)
+            );
+        } else {
+            $rows = Db::fetchAll(
+                "SELECT m.*, d.name AS device_name, d.device_code
+                 FROM messages m
+                 LEFT JOIN devices d ON d.id = m.device_id
+                 WHERE {$whereSql}
+                 ORDER BY m.created_at DESC, m.id DESC
+                 {$limitSql}",
+                $params
+            );
+        }
+
+        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM messages m WHERE {$whereSql}", $params);
+
+        foreach ($rows as $i => $r) {
+            $rows[$i]['pretty_phone'] = $r['sender_phone'] !== null
+                ? Validate::prettyPhone((string) $r['sender_phone'])
+                : Validate::prettyPhone((string) $r['sender_jid']);
+            $rows[$i]['is_lid'] = strpos((string) $r['sender_jid'], '@lid') !== false;
+        }
+
+        $nextCursor = null;
+        if (!empty($rows) && $sinceId === 0 && !isset($q['cursor_date'])) {
+            $last = $rows[count($rows) - 1];
+            $nextCursor = ['date' => $last['created_at'], 'id' => (int) $last['id']];
+        }
+
+        return [
+            'items'       => $rows,
+            'total'       => $total,
+            'limit'       => $limit,
+            'next_cursor' => $nextCursor,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $q
+     */
+    public function stats(array $q): array
+    {
+        $where  = ['1=1'];
+        $params = [];
+
+        if (!empty($q['device_id'])) {
+            $where[] = 'device_id = ?';
+            $params[] = (int) $q['device_id'];
+        }
+        if (!empty($q['date_from'])) {
+            $where[] = 'created_at >= ?';
+            $params[] = (string) $q['date_from'] . ' 00:00:00';
+        }
+        if (!empty($q['date_to'])) {
+            $where[] = 'created_at <= ?';
+            $params[] = (string) $q['date_to'] . ' 23:59:59';
+        }
+
+        $w = implode(' AND ', $where);
+
+        $perDay = Db::fetchAll(
+            "SELECT DATE(created_at) AS d,
+                    SUM(direction = 'in')  AS incoming,
+                    SUM(direction = 'out') AS outgoing,
+                    COUNT(*) AS total
+             FROM messages WHERE {$w}
+             GROUP BY DATE(created_at)
+             ORDER BY d DESC
+             LIMIT 30",
+            $params
+        );
+
+        $perDevice = Db::fetchAll(
+            "SELECT m.device_id, COALESCE(d.name, '(device dihapus)') AS device_name,
+                    COALESCE(d.device_code, '-') AS device_code,
+                    COUNT(*) AS total,
+                    SUM(m.direction = 'out') AS outgoing
+             FROM messages m
+             LEFT JOIN devices d ON d.id = m.device_id
+             WHERE {$w}
+             GROUP BY m.device_id, d.name, d.device_code
+             ORDER BY total DESC",
+            $params
+        );
+
+        $topContacts = Db::fetchAll(
+            "SELECT sender_jid, MAX(COALESCE(sender_name, '')) AS sender_name,
+                    COUNT(*) AS total
+             FROM messages WHERE {$w}
+             GROUP BY sender_jid
+             ORDER BY total DESC
+             LIMIT 20",
+            $params
+        );
+
+        return [
+            'per_day'     => $perDay,
+            'per_device'  => $perDevice,
+            'top_contacts'=> $topContacts,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @return int id pesan baru
+     */
+    public function insertFromGateway(array $data): int
+    {
+        return Db::transaction(static function (PDO $pdo) use ($data): int {
+            $id = Db::insert('messages', [
+                'device_id'        => $data['device_id'] ?? null,
+                'direction'        => $data['direction'],
+                'sender_jid'       => $data['sender_jid'],
+                'chat_jid'         => $data['chat_jid'],
+                'sender_phone'     => $data['sender_phone'] ?? null,
+                'sender_name'      => $data['sender_name'] ?? null,
+                'text'             => $data['text'] ?? null,
+                'message_type'     => $data['message_type'] ?? 'text',
+                'is_reply'         => $data['is_reply'] ?? 0,
+                'matched_reply_id' => $data['matched_reply_id'] ?? null,
+                'source'           => $data['source'] ?? 'manual',
+                'status'           => $data['status'] ?? 'sent',
+                'wa_message_id'    => $data['wa_message_id'] ?? null,
+                'created_at'       => $data['created_at'] ?? date('Y-m-d H:i:s'),
+            ]);
+
+            // Kalau pesan ini berasal dari antrean, update status antrean
+            if (!empty($data['queue_id'])) {
+                Db::query(
+                    'UPDATE message_queue SET message_id = ?, status = ?, sent_at = ?, wa_message_id = ?
+                     WHERE id = ?',
+                    [
+                        $id,
+                        $data['direction'] === 'out' ? 'sent' : 'sent',
+                        date('Y-m-d H:i:s'),
+                        $data['wa_message_id'] ?? null,
+                        (int) $data['queue_id'],
+                    ]
+                );
+            }
+
+            if (!empty($data['matched_reply_id'])) {
+                Repo::replies()->incrementHit((int) $data['matched_reply_id']);
+            }
+
+            return $id;
+        });
+    }
+
+    /**
+     * @param array<string,mixed> $q
+     */
+    public function exportCsv(array $q): string
+    {
+        $res  = $this->list($q + ['limit' => 10000]);
+        $rows = $res['items'];
+
+        $fh = fopen('php://temp', 'r+');
+        fwrite($fh, "\xEF\xBB\xBF"); // BOM supaya Excel baca UTF-8 dengan benar
+
+        fputcsv($fh, [
+            'id', 'waktu', 'device', 'arah', 'sumber', 'status',
+            'pengirim_jid', 'nomor', 'nama', 'tipe', 'is_reply', 'teks',
+        ]);
+
+        foreach ($rows as $r) {
+            fputcsv($fh, [
+                $r['id'],
+                $r['created_at'],
+                $r['device_code'] ?? '',
+                $r['direction'] === 'in' ? 'masuk' : 'keluar',
+                $r['source'],
+                $r['status'],
+                $r['sender_jid'],
+                $r['sender_phone'] ?? '',
+                $r['sender_name'] ?? '',
+                $r['message_type'],
+                ((int) $r['is_reply']) === 1 ? 'ya' : 'tidak',
+                str_replace(["\r\n", "\n"], ' ', (string) $r['text']),
+            ]);
+        }
+
+        rewind($fh);
+        $csv = (string) stream_get_contents($fh);
+        fclose($fh);
+
+        return $csv;
+    }
+
+    /**
+     * Hapus riwayat sesuai filter.
+     *
+     * WAJIB selalu punya minimal satu filter yang bermakna. Tanpa guard
+     * ini, $where tetap ['1=1'] dan hasilnya DELETE FROM messages WHERE 1=1
+     * - yaitu menghapus SELURUH riwayat. Filter kosong bukan berarti
+     * "hapus semua", itu berarti request-nya tidak lengkap.
+     *
+     * @param array<string,mixed> $filters
+     *
+     * @throws ConflictException kalau tidak ada filter yang bisa membatasi
+     * @return int jumlah dihapus
+     */
+    public function bulkDelete(array $filters): int
+    {
+        $where  = [];
+        $params = [];
+        $scope  = [];
+
+        if (!empty($filters['device_id']) && (int) $filters['device_id'] > 0) {
+            $where[] = 'device_id = ?';
+            $params[] = (int) $filters['device_id'];
+            $scope[] = 'device_id';
+        }
+        if (!empty($filters['before'])) {
+            $where[] = 'created_at < ?';
+            $params[] = (string) $filters['before'] . ' 23:59:59';
+            $scope[] = 'before';
+        }
+        if (!empty($filters['date_to'])) {
+            $where[] = 'created_at <= ?';
+            $params[] = (string) $filters['date_to'] . ' 23:59:59';
+            $scope[] = 'date_to';
+        }
+
+        // Tidak ada satu pun filter yang membatasi: JANGAN jalankan DELETE.
+        if (empty($where)) {
+            throw new ConflictException(
+                'Hapus riwayat harus punya filter minimal satu (device, atau rentang tanggal).'
+                . ' Menghapus seluruh riwayat tanpa filter sengaja ditolak.'
+            );
+        }
+
+        return Db::query(
+            'DELETE FROM messages WHERE ' . implode(' AND ', $where),
+            $params
+        )->rowCount();
+    }
+
+    /**
+     * @return int jumlah dihapus
+     */
+    public function purgeOlderThan(int $days): int
+    {
+        $cutoff = date('Y-m-d H:i:s', time() - ($days * 86400));
+        return Db::query('DELETE FROM messages WHERE created_at < ?', [$cutoff])->rowCount();
+    }
+}
+
+// ===========================================================================
+// Contacts
+// ===========================================================================
+
+final class ContactRepo
+{
+    /**
+     * @param array<string,mixed> $q
+     */
+    public function list(array $q): array
+    {
+        $limit  = max(1, min(500, (int) ($q['limit'] ?? 100)));
+        $offset = max(0, (int) ($q['offset'] ?? 0));
+
+        $where  = ['1=1'];
+        $params = [];
+
+        if (!empty($q['search'])) {
+            $where[] = '(display_name LIKE ? OR phone_number LIKE ? OR jid LIKE ?)';
+            $like = '%' . (string) $q['search'] . '%';
+            array_push($params, $like, $like, $like);
+        }
+        if (isset($q['blacklisted']) && $q['blacklisted'] !== '') {
+            $where[] = 'is_blacklisted = ?';
+            $params[] = ((int) $q['blacklisted']) === 1 ? 1 : 0;
+        }
+        if (isset($q['no_phone']) && $q['no_phone'] === '1') {
+            $where[] = 'phone_number IS NULL';
+        }
+        if (!empty($q['sort'])) {
+            $allowedSort = ['last_message_at', 'display_name', 'message_count', 'created_at'];
+            $sort = in_array((string) $q['sort'], $allowedSort, true) ? (string) $q['sort'] : 'last_message_at';
+            $dir  = (($q['dir'] ?? 'desc') === 'asc') ? 'ASC' : 'DESC';
+            // dibungkus di dalam ORDER BY yang sudah disanitasi whitelist
+            $orderBy = "ORDER BY {$sort} {$dir}";
+        } else {
+            $orderBy = 'ORDER BY last_message_at DESC, id DESC';
+        }
+
+        $w = implode(' AND ', $where);
+
+        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM contacts WHERE {$w}", $params);
+
+        $rows = Db::fetchAll(
+            "SELECT * FROM contacts WHERE {$w} {$orderBy} " . Db::limit($limit, $offset),
+            $params
+        );
+
+        foreach ($rows as $i => $r) {
+            $rows[$i]['pretty_phone'] = $r['phone_number'] !== null
+                ? Validate::prettyPhone((string) $r['phone_number'])
+                : null;
+            $rows[$i]['is_lid'] = strpos((string) $r['jid'], '@lid') !== false;
+            // Nama fallback: kalau WA tidak punya nama, tampilkan 0xx
+            if (empty($r['display_name'])) {
+                $rows[$i]['display_name'] = $rows[$i]['pretty_phone'] ?? ('Nomor tidak tersedia');
+                $rows[$i]['name_is_fallback'] = true;
+            }
+        }
+
+        return ['items' => $rows, 'total' => $total, 'limit' => $limit, 'offset' => $offset];
+    }
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    public function findById($id): ?array
+    {
+        return Db::fetchOne('SELECT * FROM contacts WHERE id = ? LIMIT 1', [(int) $id]);
+    }
+
+    public function isBlacklisted(string $jid): bool
+    {
+        $v = Db::fetchValue('SELECT is_blacklisted FROM contacts WHERE jid = ? LIMIT 1', [$jid]);
+        return (int) $v === 1;
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     */
+    public function update(int $id, array $patch): array
+    {
+        if (!empty($patch)) {
+            $patch['updated_at'] = date('Y-m-d H:i:s');
+            Db::update('contacts', $id, $patch);
+        }
+        return $this->findById($id) ?? [];
+    }
+
+    /**
+     * Auto-upsert kontak setiap ada pesan masuk.
+     * Nama diambil berjenjang: businessName -> verifiedName -> pushName.
+     * Kalau semuanya kosong, tetap disimpan - UI nanti pakai fallback 0xx.
+     *
+     * @param array<string,mixed> $data
+     */
+    public function upsertFromMessage(array $data): void
+    {
+        $jid = (string) $data['jid'];
+        $now = date('Y-m-d H:i:s');
+
+        $isGroup = strpos($jid, '@g.us') !== false;
+        $name    = trim((string) ($data['sender_name'] ?? ''));
+
+        try {
+            Db::query(
+                'INSERT INTO contacts (jid, phone_number, display_name, is_group,
+                                       last_message_at, message_count, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    phone_number    = COALESCE(VALUES(phone_number), phone_number),
+                    display_name    = IF(VALUES(display_name) IS NOT NULL AND VALUES(display_name) != \'\',
+                                         VALUES(display_name), display_name),
+                    is_group        = VALUES(is_group),
+                    last_message_at = VALUES(last_message_at),
+                    message_count   = message_count + 1,
+                    updated_at      = VALUES(updated_at)',
+                [
+                    $jid,
+                    $data['sender_phone'] ?: null,
+                    $name !== '' ? mb_substr($name, 0, 191) : null,
+                    $isGroup ? 1 : 0,
+                    $now,
+                    $now,
+                    $now,
+                ]
+            );
+        } catch (Throwable $e) {
+            error_log('[wagw-contacts] upsert gagal: ' . $e->getMessage());
+        }
+    }
+}
+
+// ===========================================================================
+// Command queue (PHP tulis, Node tarik)
+// ===========================================================================
+
+final class CommandRepo
+{
+    /**
+     * @param array<string,mixed> $payload
+     * @return int id command
+     */
+    public function enqueue(string $deviceCode, string $command, array $payload): int
+    {
+        $allowed = ['create_session', 'delete_session', 'restart_session',
+                    'rename_session', 'send_message', 'refresh_qr'];
+        if (!in_array($command, $allowed, true)) {
+            throw new InvalidArgumentException('Command tidak dikenal: ' . $command);
+        }
+
+        return Db::insert('command_queue', [
+            'device_code' => $deviceCode,
+            'command'     => $command,
+            'payload'     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            'status'      => 'pending',
+            'priority'    => $payload['priority'] ?? 100,
+            'created_by'  => $payload['created_by'] ?? ($_SESSION['user_id'] ?? null),
+            'created_at'  => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * Ambil dan KLIM command secara atomik.
+     *
+     * Ini inti anti-race: Node yang berhasil UPDATE ... WHERE status='pending'
+     * dengan rowCount() > 0 adalah pemilik command. Dua Node paralel tidak
+     * akan mendapat command yang sama.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function claim(int $limit, string $deviceCode = ''): array
+    {
+        $timeout = Settings::getInt('CLAIM_TIMEOUT_SEC', 60);
+        $stale   = date('Y-m-d H:i:s', time() - $timeout);
+
+        // Reclaim command yatim dari Node yang mati saat memproses
+        $reclaimParams = [$stale];
+        $reclaimWhere  = "status = 'processing' AND claimed_at IS NOT NULL AND claimed_at < ?";
+        if ($deviceCode !== '') {
+            $reclaimWhere .= ' AND device_code = ?';
+            $reclaimParams[] = $deviceCode;
+        }
+
+        Db::query(
+            "UPDATE command_queue SET status = 'pending', claimed_at = NULL
+             WHERE {$reclaimWhere}",
+            $reclaimParams
+        );
+
+        $out = [];
+
+        for ($i = 0; $i < $limit; $i++) {
+            // 1. Cari kandidat
+            $where  = "status = 'pending'";
+            $params = [];
+            if ($deviceCode !== '') {
+                $where .= ' AND device_code = ?';
+                $params[] = $deviceCode;
+            }
+
+            $candidate = Db::fetchOne(
+                "SELECT id FROM command_queue WHERE {$where}
+                 ORDER BY priority ASC, id ASC LIMIT 1",
+                $params
+            );
+
+            if ($candidate === null) {
+                break;
+            }
+
+            // 2. Klaim atomik. Kalau rowCount() == 0, ada Node lain yang
+            //    lebih duluan mengambilnya - coba kandidat berikutnya.
+            $claimed = Db::query(
+                "UPDATE command_queue
+                 SET status = 'processing', claimed_at = ?, attempts = attempts + 1
+                 WHERE id = ? AND status = 'pending'",
+                [date('Y-m-d H:i:s'), $candidate['id']]
+            )->rowCount();
+
+            if ($claimed === 0) {
+                continue;
+            }
+
+            $row = Db::fetchOne('SELECT * FROM command_queue WHERE id = ?', [$candidate['id']]);
+            if ($row === null) {
+                continue;
+            }
+
+            $row['payload'] = json_decode((string) $row['payload'], true) ?: [];
+            $out[] = $row;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param mixed $result
+     * @return array<string,mixed>|null
+     */
+    public function ack(int $id, bool $ok, string $error = '', $result = null): ?array
+    {
+        $cmd = Db::fetchOne('SELECT * FROM command_queue WHERE id = ? LIMIT 1', [$id]);
+        if ($cmd === null) {
+            return null;
+        }
+
+        $maxAttempts = Settings::maxRetryAttempts();
+
+        if ($ok) {
+            $status = 'done';
+        } else {
+            $status = ((int) $cmd['attempts']) >= $maxAttempts ? 'failed' : 'pending';
+        }
+
+        Db::update('command_queue', $id, [
+            'status'       => $status,
+            'last_error'   => $error !== '' ? mb_substr($error, 0, 255) : null,
+            'result'       => $result !== null ? json_encode($result, JSON_UNESCAPED_UNICODE) : null,
+            'processed_at' => date('Y-m-d H:i:s'),
+            // Kalau mau retry lagi, lepas claimed_at supaya bisa diklaim lagi
+            'claimed_at'   => $status === 'pending' ? null : $cmd['claimed_at'],
+        ]);
+
+        return Db::fetchOne('SELECT * FROM command_queue WHERE id = ? LIMIT 1', [$id]);
+    }
+
+    /**
+     * @return array{items:array<int,array<string,mixed>>,total:int}
+     */
+    public function list(int $limit, ?string $status = null): array
+    {
+        $where  = ['1=1'];
+        $params = [];
+        if ($status !== null && $status !== '') {
+            $where[] = 'status = ?';
+            $params[] = $status;
+        }
+        $w = implode(' AND ', $where);
+
+        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM command_queue WHERE {$w}", $params);
+
+        $items = Db::fetchAll(
+            "SELECT * FROM command_queue WHERE {$w} ORDER BY id DESC " . Db::limit($limit, 0),
+            $params
+        );
+
+        foreach ($items as $i => $it) {
+            $items[$i]['payload'] = json_decode((string) $it['payload'], true) ?: [];
+            $items[$i]['result']  = $items[$i]['result'] !== null
+                ? (json_decode((string) $items[$i]['result'], true) ?: $items[$i]['result'])
+                : null;
+        }
+
+        return ['items' => $items, 'total' => $total];
+    }
+
+    /**
+     * Bersihkan command selesai yang sudah lama (dipanggil dari cron).
+     * @return int jumlah dihapus
+     */
+    public function purgeOld(int $keepDays = 7): int
+    {
+        $cutoff = date('Y-m-d H:i:s', time() - ($keepDays * 86400));
+        return Db::query(
+            "DELETE FROM command_queue WHERE status IN ('done','failed') AND created_at < ?",
+            [$cutoff]
+        )->rowCount();
+    }
+}
+
+// ===========================================================================
+// Message queue (antrean kirim persisten)
+// ===========================================================================
+
+final class QueueRepo
+{
+    /**
+     * @param array<string,mixed> $data
+     * @return int id antrean
+     */
+    public function enqueue(array $data): int
+    {
+        return Db::insert('message_queue', [
+            'device_code'      => $data['device_code'],
+            'target_jid'       => $data['target_jid'],
+            'target_phone'     => $data['target_phone'] ?? null,
+            'text'             => $data['text'],
+            'message_type'     => $data['message_type'] ?? 'text',
+            'source'           => $data['source'] ?? 'manual',
+            'status'           => 'pending',
+            'priority'         => $data['priority'] ?? 100,
+            'next_attempt_at'  => date('Y-m-d H:i:s'),
+            'created_by'       => $data['created_by'] ?? null,
+            'created_at'       => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * @param array<string,mixed> $q
+     */
+    public function list(array $q): array
+    {
+        $limit  = max(1, min(200, (int) ($q['limit'] ?? 50)));
+        $offset = max(0, (int) ($q['offset'] ?? 0));
+
+        $where  = ['1=1'];
+        $params = [];
+
+        if (!empty($q['device_code'])) {
+            $where[] = 'device_code = ?';
+            $params[] = (string) $q['device_code'];
+        }
+        if (!empty($q['status'])) {
+            $where[] = 'status = ?';
+            $params[] = (string) $q['status'];
+        }
+        if (!empty($q['source'])) {
+            $where[] = 'source = ?';
+            $params[] = (string) $q['source'];
+        }
+
+        $w = implode(' AND ', $where);
+
+        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM message_queue WHERE {$w}", $params);
+        $rows  = Db::fetchAll(
+            "SELECT * FROM message_queue WHERE {$w} ORDER BY id DESC " . Db::limit($limit, $offset),
+            $params
+        );
+
+        return ['items' => $rows, 'total' => $total, 'limit' => $limit, 'offset' => $offset];
+    }
+
+    /**
+     * Klaim pesan pending secara ATOMIK (dipakai worker Node.js).
+     *
+     * Sama polanya dengan CommandRepo::claim(): cari kandidat, lalu UPDATE
+     * bersyarat. Kalau rowCount() == 0 berarti ada worker lain yang lebih
+     * duluan mengambilnya, jadi lanjut ke kandidat berikutnya.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function claimPending(int $limit, string $deviceCode = ''): array
+    {
+        $timeout = Settings::getInt('CLAIM_TIMEOUT_SEC', 60);
+        $stale   = date('Y-m-d H:i:s', time() - $timeout);
+
+        // Reclaim pesan yatim dari Node yang mati saat memproses
+        $reclaimWhere  = "status = 'processing' AND claimed_at IS NOT NULL AND claimed_at < ?";
+        $reclaimParams = [$stale];
+        if ($deviceCode !== '') {
+            $reclaimWhere .= ' AND device_code = ?';
+            $reclaimParams[] = $deviceCode;
+        }
+
+        Db::query(
+            "UPDATE message_queue
+             SET status = 'pending', claimed_at = NULL, next_attempt_at = ?
+             WHERE {$reclaimWhere}",
+            array_merge([date('Y-m-d H:i:s')], $reclaimParams)
+        );
+
+        $out = [];
+
+        for ($i = 0; $i < $limit; $i++) {
+            $where  = "status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)";
+            $params = [date('Y-m-d H:i:s')];
+            if ($deviceCode !== '') {
+                $where .= ' AND device_code = ?';
+                $params[] = $deviceCode;
+            }
+
+            $candidate = Db::fetchOne(
+                "SELECT id FROM message_queue WHERE {$where}
+                 ORDER BY priority ASC, id ASC LIMIT 1",
+                $params
+            );
+
+            if ($candidate === null) {
+                break;
+            }
+
+            // CATATAN: attempts TIDAK dinaikkan di sini. Kolom itu adalah
+            // budget retry untuk kegagalan pengiriman, dan itu diurus
+            // markResult(). Kalau naik saat klaim, pesan yang hanya ditunda
+            // karena device offline akan menghabiskan budget-nya tanpa
+            // pernah mencoba kirim.
+            $claimed = Db::query(
+                "UPDATE message_queue
+                 SET status = 'processing', claimed_at = ?
+                 WHERE id = ? AND status = 'pending'",
+                [date('Y-m-d H:i:s'), $candidate['id']]
+            )->rowCount();
+
+            if ($claimed === 0) {
+                continue;
+            }
+
+            $row = Db::fetchOne('SELECT * FROM message_queue WHERE id = ?', [$candidate['id']]);
+            if ($row !== null) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Tandai pesan gagal / jadwalkan retry.
+     *
+     * Dipakai worker kalau sendMessage throws. Kalau attempts masih di bawah
+     * MAX_RETRY_ATTEMPTS, status dikembalikan ke pending dengan tundaan
+     * exponensial supaya tidak membanjiri server saat WhatsApp down.
+     */
+    public function markResult(int $id, bool $ok, string $error = ''): void
+    {
+        if ($ok) {
+            // Status 'sent' diurus oleh reportMessage (lewat queue_id),
+            // tapi tetap defensif kalau worker memanggil ini tanpa report.
+            Db::query(
+                "UPDATE message_queue
+                 SET status = 'sent', sent_at = ?, error = NULL, claimed_at = NULL
+                 WHERE id = ?",
+                [date('Y-m-d H:i:s'), $id]
+            );
+            return;
+        }
+
+        $max = Settings::maxRetryAttempts();
+
+        // Ini kegagalan pengiriman sungguhan, jadi barulah attempts naik.
+        $attempts = Db::transaction(static function (PDO $pdo) use ($id) {
+            Db::query('UPDATE message_queue SET attempts = attempts + 1 WHERE id = ?', [$id]);
+            return (int) Db::fetchValue('SELECT attempts FROM message_queue WHERE id = ?', [$id]);
+        });
+
+        if ($attempts >= $max) {
+            Db::query(
+                "UPDATE message_queue
+                 SET status = 'failed', error = ?, claimed_at = NULL
+                 WHERE id = ?",
+                [mb_substr($error, 0, 255), $id]
+            );
+            return;
+        }
+
+        // Backoff: 10s, 40s, 90s (maks 3 percobaan)
+        $delaySeconds = min(10 * Math.pow(4, $attempts - 1), 600);
+        Db::query(
+            "UPDATE message_queue
+             SET status = 'pending', error = ?, claimed_at = NULL,
+                 next_attempt_at = ?
+             WHERE id = ?",
+            [
+                mb_substr($error, 0, 255),
+                date('Y-m-d H:i:s', time() + $delaySeconds),
+                $id,
+            ]
+        );
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    public function stats(): array
+    {
+        $rows = Db::fetchAll('SELECT status, COUNT(*) AS c FROM message_queue GROUP BY status');
+
+        $out = [
+            'pending' => 0, 'processing' => 0, 'sent' => 0,
+            'failed' => 0, 'cancelled' => 0, 'total' => 0,
+        ];
+
+        foreach ($rows as $r) {
+            $out[(string) $r['status']] = (int) $r['c'];
+            $out['total'] += (int) $r['c'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Batalkan antrean yang menggantung terlalu lama.
+     * @return int jumlah dibatalkan
+     */
+    public function cancelStale(int $olderThanSec): int
+    {
+        $cutoff = date('Y-m-d H:i:s', time() - $olderThanSec);
+        return Db::query(
+            "UPDATE message_queue
+             SET status = 'failed', error = 'Terlalu lama diproses (kemungkinan Node mati).'
+             WHERE status = 'processing' AND claimed_at IS NOT NULL AND claimed_at < ?",
+            [$cutoff]
+        )->rowCount();
+    }
+}

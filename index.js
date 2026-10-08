@@ -12,8 +12,13 @@
  *   4. Mulai worker (kirim pesan dari message_queue)
  *   5. Express minimal untuk /health (dipakai PM2/uptime monitor)
  *
- * Express versi lama (auth, send-message, api/sessions, dashboard) sudah
- * TIDAK dipakai - semua logika bisnis pindah ke api.php + dashboard.
+ * Express versi lama (auth, send-message, api/sessions, dashboard, dan
+ * folder public/) sudah TIDAK dipakai - semua logika bisnis pindah ke
+ * api.php + dashboard di hosting. Express sekarang hanya untuk /health.
+ *
+ * Folder public/ beserta isinya sudah dihapus: tidak ada express.static,
+ * jadi tidak pernah tersaji, dan HTML-nya masih memanggil /api/sessions
+ * yang sudah tidak ada (bikin 404 kalau tidak sengaja dibuka).
  */
 
 const express = require('express');

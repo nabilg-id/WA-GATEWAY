@@ -1,7 +1,7 @@
 {
   "name": "wagateway-v2",
   "version": "1.0.0",
-  "description": "",
+  "description": "Bridge WhatsApp (Baileys) di VPS yang terhubung ke dashboard PHP di hosting",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -9,19 +9,21 @@
     "test:watch": "node --test --watch \"tests/**/*.test.js\"",
     "test:coverage": "node --test --experimental-test-coverage \"tests/**/*.test.js\""
   },
-  "keywords": [],
+  "keywords": [
+    "whatsapp",
+    "baileys",
+    "gateway"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@ngrok/ngrok": "^1.7.0",
     "@whiskeysockets/baileys": "^7.0.0-rc.9",
-    "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.6",
     "express": "^5.2.1",
-    "multer": "^2.1.1",
     "pino": "^10.3.1",
-    "qrcode": "^1.5.4",
-    "qrcode-terminal": "^0.12.0",
-    "socket.io": "^4.8.3"
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
