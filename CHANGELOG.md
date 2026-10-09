@@ -1086,3 +1086,19 @@ dari daftar percakapan supaya tidak masuk tab Kontak.
   interaktif, supaya navigasi keyboard terlihat.
 - `prefers-reduced-motion` mematikan animasi dan transisi untuk pengguna yang
   memintanya.
+
+## Ganti tampilan ke palet design-system
+
+Tampilan memakai palet dari `design-system/wa-gateway/MASTER.md`:
+
+- Latar `#0F172A`, kartu `#1B2336`, aksen hijau `#22C55E`, merah `#EF4444`.
+  Teks utama `#F8FAFC`, teks sekunder `#CBD5E1`, teks kecil `#94A3B8`.
+  Semua pasangan teks utama lulus 4.5:1.
+- Font Fira Sans dan Fira Code, dimuat dari Google Fonts di semua halaman.
+- Warna yang sebelumnya ditulis langsung di CSS (rgba hijau, merah, ungu, dan
+  latar lama) sekarang memakai variabel `--accent-rgb`, `--danger-rgb`,
+  `--info-rgb`, `--bg-rgb`, dan `--on-accent`. Ganti tema cukup di `:root`.
+- Halaman login dan QR ikut memakai token yang sama. Kotak QR tetap putih
+  supaya bisa dipindai.
+- `--warn` (oranye) dan `--info` (biru langit) bukan bagian palet. Keduanya
+  dipertahankan sebagai warna status, dan `--info` disetel ke `#38BDF8`.

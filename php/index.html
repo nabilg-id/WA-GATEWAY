@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Login - WA-Gateway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
   /* Ganti form login <-> daftar tanpa reload halaman. */
@@ -18,7 +19,7 @@
   .login-switch button {
     background: none;
     border: 0;
-    color: var(--accent, #25d366);
+    color: var(--accent);
     cursor: pointer;
     font: inherit;
     padding: 0;
@@ -29,15 +30,15 @@
   .login-strength {
     margin-top: 6px;
     font-size: 12px;
-    color: #8a8a9a;
+    color: var(--text-3);
   }
-  .login-strength[data-level="weak"]   { color: #e06c6c; }
-  .login-strength[data-level="medium"] { color: #d9a441; }
-  .login-strength[data-level="good"]   { color: #6fbf73; }
+  .login-strength[data-level="weak"]   { color: var(--danger); }
+  .login-strength[data-level="medium"] { color: var(--warn); }
+  .login-strength[data-level="good"]   { color: var(--accent); }
 
   .field-hint {
     font-size: 12px;
-    color: #7d7d8c;
+    color: var(--text-3);
     margin-top: 4px;
   }
 </style>
