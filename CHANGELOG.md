@@ -1173,6 +1173,50 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Ekspor Riwayat jadi `.xlsx`
+
+`GET /messages/export` sekarang mengirim file Excel, bukan CSV. Header kolom
+**tidak berubah** — 14 kolom dengan nama yang sama seperti sebelumnya, jadi
+file lama dan baru bisa dibandingkan apples-to-apples.
+
+`MessageRepo::exportCsv()` diganti `exportXlsx()`. Batas 10.000 baris
+dipertahankan. BOM UTF-8 yang dulu ditulis manual (`\xEF\xBB\xBF`) dihapus:
+BOM itu hanya perlu untuk CSV karena Excel menebak encoding file teks,
+sedangkan encoding di dalam `.xlsx` ditentukan oleh header XML-nya.
+
+### Dua lapis test
+
+`test_xlsx.php` (repo, tanpa HTTP) memeriksa **file hasilnya**: benar-benar ZIP,
+14 kolom dengan nama yang benar, teks pesan utuh termasuk koma, kutip, `&`, dan
+`<`, arah diterjemahkan ke `masuk`/`keluar`, jenis chat ke `grup`/`kontak`,
+dan filter device tidak membocorkan pesan device lain.
+
+`test_xlsx_http.php` memeriksa **route-nya**: MIME, nama file, dan supaya
+`text/csv` benar-benar hilang dari header.
+
+Pemisahan itu perlu karena mutasi MIME tidak menyentuh isi file sama sekali.
+Isi file tetap hijau, hanya `Content-Type` yang salah — dan di browser
+gejalanya file `.xlsx` terbuka sebagai teks. Assertion yang salah tempat akan
+lolos.
+
+### Test harness harus bisa membaca header
+
+`Http::req()` sekarang mengembalikan kunci `headers` berisi blok header
+mentah. Sebelumnya tidak ada, jadi MIME tidak bisa diuji sama sekali.
+
+Menambah kunci baru (bukan mengganti) supaya puluhan suite yang sudah ada
+tidak ikut pecah.
+
+### Bug di test yang baru
+
+`Http::jar()` menerima **nama**, bukan path, dan `req()` memanggil
+`Http::jar()` sendiri. Suite pertama mengirim `tempnam(...)` sebagai nama jar;
+path-nya jadi ganda dan cookie session tidak pernah tersimpan. Gejalanya 401
+di setiap request dengan pesan yang tidak menyesatkan.
+
+Suite juga sempat salah mengira kunci penolakan di respons import itu
+`rejected_count`; yang dipakai route adalah array `rejected`.
+
 ## Import jadwal dari file .xlsx
 
 `POST /schedules/preview` dan `/import` sekarang menerima `file_base64` —

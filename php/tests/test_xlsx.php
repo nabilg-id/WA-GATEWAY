@@ -35,6 +35,7 @@ require $root . '/lib/settings.php';
 require $root . '/lib/ratelimit.php';
 require $root . '/lib/validate.php';
 require $root . '/lib/xlsx.php';
+require $root . '/lib/repository.php';
 
 /**
  * Rakit file .xlsx dari XML worksheet yang ditulis manual.
@@ -364,6 +365,168 @@ T::ok('nama sheet aneh tidak membuat file rusak',
     Xlsx::isXlsx($bin) === true, 'bukan PK zip');
 [, $hasilNama] = Xlsx::read($bin);
 T::eq('data tetap terbaca meski nama dibersihkan', 'a', (string) $hasilNama[0][0]);
+
+// ===========================================================================
+T::group('MessageRepo::exportXlsx - ekspor riwayat jadi .xlsx');
+
+// Diuji lewat file yang dihasilkan, bukan lewat nilai balik internal: yang
+// penting file-nya benar-benar bisa dibuka Excel dan isinya utuh.
+if (!TestDb::available()) {
+    T::skip('ekspor riwayat', 'koneksi MySQL gagal');
+} else {
+    Db::connect($CFG['db']);
+    $pdo = TestDb::pdo();
+
+    $devCode = 'zz_xlsx_exp';
+    $pdo->prepare('DELETE FROM messages WHERE device_id IN (SELECT id FROM devices WHERE device_code = ?)')
+        ->execute([$devCode]);
+    $pdo->prepare('DELETE FROM devices WHERE device_code = ?')->execute([$devCode]);
+    $pdo->prepare(
+        'INSERT INTO devices (device_code, name, status, created_at) VALUES (?, ?, ?, NOW())'
+    )->execute([$devCode, 'Uji Ekspor', 'connected']);
+    $devId = (int) $pdo->query(
+        'SELECT id FROM devices WHERE device_code = ' . $pdo->quote($devCode)
+    )->fetchColumn();
+
+    // Teks dengan koma, kutip, dan karakter XML - bentuk yang benar-benar
+    // muncul di pesan WhatsApp dan yang paling mudah merusak format file.
+    $teksUji = 'Halo "kak", promo 5% & <hemat> hari ini';
+
+    $pdo->prepare(
+        'INSERT INTO messages (device_id, direction, sender_jid, chat_jid,
+                               sender_phone, sender_name, text, message_type,
+                               source, status, created_at)
+         VALUES (?, "out", "628@s.whatsapp.net", "628@s.whatsapp.net",
+                 "628123456789", "Nabil", ?, "text", "manual", "sent", NOW())'
+    )->execute([$devId, $teksUji]);
+    $msgId = (int) $pdo->lastInsertId();
+
+    $pdo->prepare(
+        'INSERT INTO messages (device_id, direction, sender_jid, chat_jid,
+                               sender_phone, sender_name, text, message_type,
+                               source, status, created_at)
+         VALUES (?, "in", "628998@s.whatsapp.net", "628998@s.whatsapp.net",
+                 "628998877665", "Budi", "Halo juga", "text",
+                 "bot", "received", NOW())'
+    )->execute([$devId]);
+    $msgId2 = (int) $pdo->lastInsertId();
+
+    $bin = Repo::messages()->exportXlsx(['device_id' => $devId]);
+
+    T::ok('hasil adalah biner zip', Xlsx::isXlsx($bin),
+        'bukan PK zip - mungkin masih csv');
+    T::ok('bukan teks csv', strpos($bin, 'id,waktu') === false,
+        'masih menghasilkan csv');
+    T::ok('bukan json', strpos($bin, '{"success"') === false, 'terbungkus json');
+
+    [$sheet, $baris] = Xlsx::read($bin);
+
+    T::eq('satu sheet', 'Riwayat', $sheet);
+    T::eq('header punya 14 kolom', 14, count($baris[0]));
+    T::eq('kolom pertama id', 'id', $baris[0][0]);
+    T::eq('kolom waktu', 'waktu', $baris[0][1]);
+    T::eq('kolom device', 'device', $baris[0][2]);
+    T::eq('kolom arah', 'arah', $baris[0][3]);
+    T::eq('kolom sumber', 'sumber', $baris[0][4]);
+    T::eq('kolom status', 'status', $baris[0][5]);
+    T::eq('kolom pengirim', 'pengirim_jid', $baris[0][6]);
+    T::eq('kolom nomor', 'nomor', $baris[0][7]);
+    T::eq('kolom nama', 'nama', $baris[0][8]);
+    T::eq('kolom tipe', 'tipe', $baris[0][9]);
+    T::eq('kolom is_reply', 'is_reply', $baris[0][10]);
+    T::eq('kolom teks', 'teks', $baris[0][11]);
+    T::eq('kolom chat', 'chat', $baris[0][12]);
+    T::eq('kolom jenis_chat', 'jenis_chat', $baris[0][13]);
+
+    // Dua pesan uji harus ada, newest first (list() mengurutkan DESC).
+    T::eq('tiga baris: header + dua pesan', 3, count($baris));
+
+    $teks = '';
+    foreach ($baris as $b) {
+        if ((int) $b[0] === $msgId) {
+            $teks = (string) $b[11];
+        }
+    }
+    T::eq('teks pesan utuh: koma, kutip, & dan <>',
+        $teksUji, $teks);
+
+    // Arah harus diterjemahkan ke bahasa manusia, bukan 'in'/'out' mentah.
+    $arah = '';
+    foreach ($baris as $b) {
+        if ((int) $b[0] === $msgId2) {
+            $arah = (string) $b[3];
+        }
+    }
+    T::eq('arah "in" jadi masuk', 'masuk', $arah);
+
+    // Jenis chat: personal harus 'kontak', bukan '@s.whatsapp.net' mentah.
+    $jenis = '';
+    foreach ($baris as $b) {
+        if ((int) $b[0] === $msgId2) {
+            $jenis = (string) $b[13];
+        }
+    }
+    T::eq('jenis chat personal jadi kontak', 'kontak', $jenis);
+
+    // Grup harus terdeteksi juga - ini yang membedakan dua kolom terakhir.
+    $pdo->prepare(
+        'INSERT INTO messages (device_id, direction, sender_jid, chat_jid,
+                               sender_phone, sender_name, text, message_type,
+                               source, status, created_at)
+         VALUES (?, "in", "628998@g.us", "628998-1600@g.us",
+                 NULL, "Grup Uji", "Halo grup", "text",
+                 "manual", "received", NOW())'
+    )->execute([$devId]);
+    $grupId = (int) $pdo->lastInsertId();
+
+    $binGrup = Repo::messages()->exportXlsx(['device_id' => $devId]);
+    [, $barisGrup] = Xlsx::read($binGrup);
+    $jenisGrup = '';
+    foreach ($barisGrup as $b) {
+        if ((int) $b[0] === $grupId) {
+            $jenisGrup = (string) $b[13];
+        }
+    }
+    T::eq('jenis chat grup jadi grup', 'grup', $jenisGrup);
+
+    // Filter harus benar-benar dipakai: pesan device lain tidak boleh bocor
+    // ke file. Ini yang membuat "Export semua" tidak diam-diam menggabungkan
+// pesan dari device yang tidak sengaja dipilih.
+    $pdo->prepare(
+        'INSERT INTO messages (device_id, direction, sender_jid, chat_jid,
+                               text, message_type, source, status, created_at)
+         VALUES (NULL, "in", "628777@s.whatsapp.net", "628777@s.whatsapp.net",
+                 "pesan tanpa device", "text", "manual", "received", NOW())'
+    )->execute();
+    $tanpaDevId = (int) $pdo->lastInsertId();
+
+    [, $barisFilter] = Xlsx::read(Repo::messages()->exportXlsx(['device_id' => $devId]));
+    $bocor = false;
+    foreach ($barisFilter as $b) {
+        if ((int) $b[0] === $tanpaDevId) {
+            $bocor = true;
+        }
+    }
+    T::ok('pesan tanpa device tidak ikut diekspor', !$bocor,
+        'pesan tanpa device bocor ke file');
+
+    // Ekspor tanpa filter harus mengambil semuanya, termasuk yang tanpa device.
+    [, $barisSemua] = Xlsx::read(Repo::messages()->exportXlsx([]));
+    $adaSemua = false;
+    foreach ($barisSemua as $b) {
+        if ((int) $b[0] === $tanpaDevId) {
+            $adaSemua = true;
+        }
+    }
+    T::ok('export tanpa filter mengambil pesan tanpa device', $adaSemua,
+        'pesan tanpa device hilang dari export total');
+
+    // Bersihkan.
+    foreach ([$msgId, $msgId2, $grupId, $tanpaDevId] as $mid) {
+        $pdo->prepare('DELETE FROM messages WHERE id = ?')->execute([$mid]);
+    }
+    $pdo->prepare('DELETE FROM devices WHERE device_code = ?')->execute([$devCode]);
+}
 
 // ===========================================================================
 exit(T::summary());

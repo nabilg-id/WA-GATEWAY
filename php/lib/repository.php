@@ -915,46 +915,53 @@ final class MessageRepo
     }
 
     /**
+     * Riwayat -> binary .xlsx.
+     *
+     * Batas 10.000 baris dipertahankan dari versi CSV. Tanpa batas, ekspor
+     * dari device yang dipakai setahun penuh bisa menghasilkan file yang
+     * tidak bisa dibuka Excel.
+     *
+     * BOM UTF-8 yang dulu ditulis untuk CSV sekarang TIDAK diperlukan:
+     * encoding di dalam .xlsx ditentukan oleh header XML-nya, bukan oleh
+     * tebakan Excel seperti pada file teks.
+     *
      * @param array<string,mixed> $q
+     * @return string binary .xlsx
      */
-    public function exportCsv(array $q): string
+    public function exportXlsx(array $q): string
     {
         $res  = $this->list($q + ['limit' => 10000]);
         $rows = $res['items'];
 
-        $fh = fopen('php://temp', 'r+');
-        fwrite($fh, "\xEF\xBB\xBF"); // BOM supaya Excel baca UTF-8 dengan benar
-
-        fputcsv($fh, [
+        $out = [[
             'id', 'waktu', 'device', 'arah', 'sumber', 'status',
             'pengirim_jid', 'nomor', 'nama', 'tipe', 'is_reply', 'teks',
             'chat', 'jenis_chat',
-        ]);
+        ]];
 
         foreach ($rows as $r) {
-            fputcsv($fh, [
-                $r['id'],
-                $r['created_at'],
-                $r['device_code'] ?? '',
+            $out[] = [
+                (string) $r['id'],
+                (string) $r['created_at'],
+                (string) ($r['device_code'] ?? ''),
                 $r['direction'] === 'in' ? 'masuk' : 'keluar',
-                $r['source'],
-                $r['status'],
-                $r['sender_jid'],
-                $r['sender_phone'] ?? '',
-                $r['sender_name'] ?? '',
-                $r['message_type'],
+                (string) $r['source'],
+                (string) $r['status'],
+                (string) $r['sender_jid'],
+                (string) ($r['sender_phone'] ?? ''),
+                (string) ($r['sender_name'] ?? ''),
+                (string) $r['message_type'],
                 ((int) $r['is_reply']) === 1 ? 'ya' : 'tidak',
+                // Baris baru di dalam sel bikin laporan riwayat jadi sulit
+                // dibaca di Excel, dan tidak menambah informasi apa pun di
+                // sini. Dipatahkan jadi satu baris.
                 str_replace(["\r\n", "\n"], ' ', (string) $r['text']),
-                $r['chat_name'] ?? '',
+                (string) ($r['chat_name'] ?? ''),
                 strpos((string) $r['chat_jid'], '@g.us') !== false ? 'grup' : 'kontak',
-            ]);
+            ];
         }
 
-        rewind($fh);
-        $csv = (string) stream_get_contents($fh);
-        fclose($fh);
-
-        return $csv;
+        return Xlsx::write(['Riwayat' => $out]);
     }
 
     /**

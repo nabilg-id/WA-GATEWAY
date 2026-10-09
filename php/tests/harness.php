@@ -106,7 +106,11 @@ final class Http
 
     /**
      * @param array<string,string> $extraHeaders header tambahan, mis. X-Cron-Token
-     * @return array{code:int, body:string, json:?array}
+     * @return array{code:int, body:string, json:?array, headers:string}
+     *         `headers` adalah blok header respons mentah. Suite yang menguji
+     *         unduhan biner (.xlsx) butuh membacanya: kalau server mengirim
+     *         Content-Type csv, file .xlsx akan dibuka sebagai teks di browser
+     *         dan tidak ada assertion lain yang menangkapnya.
      */
     public static function req(
         string $method,
@@ -153,6 +157,7 @@ final class Http
             'code' => $code,
             'body' => $text,
             'json' => json_decode($text, true),
+            'headers' => substr($raw, 0, $hs),
         ];
     }
 }

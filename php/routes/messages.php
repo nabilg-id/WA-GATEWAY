@@ -19,12 +19,12 @@ $R->get('/api/v1/conversations', function (array $p): void {
 });
 
 $R->get('/api/v1/messages/export', function (array $p): void {
-    $csv = Repo::messages()->exportCsv(Validate::query());
+    $xlsx = Repo::messages()->exportXlsx(Validate::query());
     Audit::log('messages.exported', 'messages', null, []);
 
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="riwayat-' . date('Ymd-His') . '.csv"');
-    echo $csv;
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="riwayat-' . date('Ymd-His') . '.xlsx"');
+    echo $xlsx;
     exit;
 });
 

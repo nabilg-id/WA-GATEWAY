@@ -301,6 +301,53 @@ T::eq('import csv masih jalan -> 201', 201, $r['code'],
 T::eq('satu baris csv tersimpan', $sebelum + 1, $schedCount($pdo, $DEV));
 
 // ===========================================================================
+T::group('Ekspor riwayat .xlsx lewat HTTP');
+
+// Yang diuji di sini adalah route-nya. Isi filenya sudah dijaga di
+// test_xlsx.php; yang hilang dari sana adalah MIME dan nama file - dua hal
+// yang menentukan apakah browser membuka file di Excel atau menampilkannya
+// sebagai teks.
+$r = Http::req('GET', '/api.php/api/v1/messages/export?limit=50', $jar);
+T::eq('export -> 200', 200, $r['code'], 'body=' . substr((string) $r['body'], 0, 160));
+
+T::ok('isi adalah biner zip', Xlsx::isXlsx((string) $r['body']),
+    'body bukan PK zip - mungkin masih csv');
+
+$hdr = (string) ($r['headers'] ?? '');
+T::ok('MIME adalah xlsx',
+    stripos($hdr, 'application/vnd.openxmlformats-officedocument') !== false,
+    'header: ' . str_replace("\r\n", ' | ', $hdr));
+T::ok('nama file berakhiran .xlsx',
+    stripos($hdr, 'riwayat-') !== false && stripos($hdr, '.xlsx') !== false,
+    'header: ' . str_replace("\r\n", ' | ', $hdr));
+T::ok('tidak ada lagi Content-Type csv',
+    stripos($hdr, 'text/csv') === false,
+    'header masih csv: ' . str_replace("\r\n", ' | ', $hdr));
+
+// Filenya harus benar-benar bisa dibaca, dengan isi yang tidak kacau.
+$ekspor = Xlsx::read((string) $r['body'])[1];
+T::ok('file punya header 14 kolom',
+    !empty($ekspor) && count($ekspor[0]) === 14,
+    'jumlah kolom: ' . (!empty($ekspor) ? count($ekspor[0]) : 0));
+T::eq('kolom pertama id', 'id', (string) ($ekspor[0][0] ?? ''));
+T::eq('kolom terakhir jenis_chat', 'jenis_chat', (string) ($ekspor[0][13] ?? ''));
+
+// Setiap baris data harus punya 14 kolom juga - kalau tidak, ada nilai yang
+// hilang di tengah dan Excel akan menampilkannya di kolom yang salah.
+$kolomRata = true;
+foreach (array_slice($ekspor, 1) as $baris) {
+    if (count($baris) !== 14) {
+        $kolomRata = false;
+    }
+}
+T::ok('semua baris data punya 14 kolom', $kolomRata);
+
+// Tanpa session harus ditolak.
+$rTanpa = Http::req('GET', '/api.php/api/v1/messages/export', null);
+T::ok('tanpa session ditolak', $rTanpa['code'] === 401 || $rTanpa['code'] === 403,
+    'code=' . $rTanpa['code']);
+
+// ===========================================================================
 T::group('Bersihkan sisa data uji');
 
 foreach ([$batch, $batchTanpa] as $b) {
