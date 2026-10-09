@@ -1102,3 +1102,16 @@ Tampilan memakai palet dari `design-system/wa-gateway/MASTER.md`:
   supaya bisa dipindai.
 - `--warn` (oranye) dan `--info` (biru langit) bukan bagian palet. Keduanya
   dipertahankan sebagai warna status, dan `--info` disetel ke `#38BDF8`.
+
+## Dashboard: light default, dark bisa dipilih
+
+- Default light: latar `#F1F5F9`, kartu putih, aksen hijau gelap `#15803D`
+  (5.0:1 di atas putih). Teks sekunder `#5B6779` (5.2:1 di atas latar).
+- Dark lewat `<html data-theme="dark">` dengan palet design-system sebelumnya.
+  Pilihan disimpan di `localStorage` (`wagw-theme`). Skrip kecil di `<head>`
+  memasang tema sebelum CSS dimuat, supaya tidak berkedip.
+- Tombol ganti tema di header dashboard dan halaman login memakai tema yang sama.
+- Overlay hover dan modal memakai `--tint-rgb` / `--shade-rgb`, supaya berbalik
+  sesuai tema. Input memakai `--field`.
+- Belum diverifikasi di browser karena Chrome tidak terpasang. Test: `npm test`
+  197/197, semua suite PHP lulus.
