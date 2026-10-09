@@ -1142,3 +1142,5 @@ Device, lewat modal. Sekarang ada halaman sendiri, **Balas Otomatis**, di sideba
 elemen `mRySubmit`. Setelah modal Rule dihapus, pengecekan itu gagal dan
 handler tambah device, edit device, dan refresh QR ikut tidak dipasang. ID itu
 sudah dibuang dari daftar, dan `tests/unit/botPage.test.js` mengunci hal ini.
+
+Menu **Balas Otomatis** dipindah ke grup sidebar **WhatsApp**, di bawah WA Contact Saver.
