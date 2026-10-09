@@ -194,6 +194,13 @@ const Gateway = {
     return request('POST', '/gateway/events/message', body, { retries: 3 });
   },
 
+  // Daftar nama grup [{ jid, name }]. Dikirim sekali per sambungan.
+  reportChats(deviceCode, chats) {
+    return request('POST', '/gateway/events/chats', {
+      device_code: deviceCode, chats: chats,
+    }, { retries: 2 });
+  },
+
   // ---- device & queue ------------------------------------------------
 
   // Daftar device untuk sinkronisasi boot. Endpoint /devices di api.php

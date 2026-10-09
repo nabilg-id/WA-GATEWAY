@@ -1048,3 +1048,28 @@ Perbaikan:
 - Node harus di-restart supaya `handler.js` yang baru dipakai.
 - Nama grup baru terisi saat ada pesan baru di grup itu. Grup lama tampil
   "Grup tanpa nama" sampai ada pesan masuk berikutnya.
+
+## Percakapan masih menampilkan ID dan grup tanpa nama
+
+Dua gejala setelah fix sebelumnya:
+
+- **Grup lama tetap "Grup tanpa nama".** Nama grup hanya terkirim saat ada
+  pesan baru masuk ke grup itu.
+- **Kontak tampil sebagai ID.** Nama kontak diambil dari pesan terakhir saja.
+  Kalau pesan terakhirnya keluar (tidak punya `sender_name`), nama dari pesan
+  masuk sebelumnya tidak dipakai.
+
+Perbaikan:
+
+- Saat sambungan terbuka, Node memanggil `groupFetchAllParticipating()` dan
+  mengirim semua nama grup ke `POST /api/v1/gateway/events/chats`. Dikirim
+  di latar belakang, dan gagalnya tidak mengganggu status "connected".
+- Nama percakapan personal: `contacts.display_name`, lalu nama dari pesan
+  masuk terakhir. Grup hanya memakai nama dari `contacts`, tidak pernah dari
+  nama pengirim.
+
+**Yang tetap terbatas:** kontak dengan JID `@lid` yang belum pernah kirim
+pesan masuk dengan nama tetap tampil sebagai ID. WhatsApp tidak memberi nomor
+atau nama untuk kontak itu.
+
+**Perlu:** restart Node supaya sinkron nama grup berjalan.

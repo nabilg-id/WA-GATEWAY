@@ -677,7 +677,16 @@ final class MessageRepo
             "SELECT lm.chat_jid, c.total, c.last_at,
                     lm.text AS last_text, lm.direction AS last_direction,
                     lm.sender_name, lm.sender_phone, lm.sender_jid,
-                    lm.device_id, d.device_code, ct.display_name AS chat_name
+                    lm.device_id, d.device_code,
+                    CASE
+                        WHEN lm.chat_jid LIKE '%@g.us' THEN ct.display_name
+                        ELSE COALESCE(ct.display_name, (
+                            SELECT x.sender_name FROM messages x
+                            WHERE x.chat_jid = lm.chat_jid AND x.direction = 'in'
+                              AND x.sender_name IS NOT NULL AND x.sender_name <> ''
+                            ORDER BY x.id DESC LIMIT 1
+                        ))
+                    END AS chat_name
              FROM (
                  SELECT chat_jid, COUNT(*) AS total,
                         MAX(created_at) AS last_at, MAX(id) AS last_id
@@ -1052,6 +1061,41 @@ final class ContactRepo
         } catch (Throwable $e) {
             error_log('[wagw-contacts] upsert gagal: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Simpan nama grup dari groupFetchAllParticipating(). Dipanggil sekali
+     * saat sambungan terbuka, supaya grup lama langsung punya nama tanpa
+     * menunggu pesan baru.
+     *
+     * @param array<int,mixed> $groups  [['jid' => ..., 'name' => ...], ...]
+     */
+    public function upsertGroupNames(array $groups): int
+    {
+        $now   = date('Y-m-d H:i:s');
+        $saved = 0;
+
+        foreach ($groups as $g) {
+            $jid  = is_array($g) ? (string) ($g['jid'] ?? '') : '';
+            $name = is_array($g) ? trim((string) ($g['name'] ?? '')) : '';
+            if (strpos($jid, '@g.us') === false || $name === '') {
+                continue;
+            }
+
+            try {
+                Db::query(
+                    'INSERT INTO contacts (jid, display_name, is_group, message_count, created_at, updated_at)
+                     VALUES (?, ?, 1, 0, ?, ?)
+                     ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), is_group = 1',
+                    [$jid, mb_substr($name, 0, 191), $now, $now]
+                );
+                $saved++;
+            } catch (Throwable $e) {
+                error_log('[wagw-contacts] upsert grup gagal: ' . $e->getMessage());
+            }
+        }
+
+        return $saved;
     }
 }
 

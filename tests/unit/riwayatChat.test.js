@@ -120,3 +120,25 @@ test('grup disimpan dengan JID grupnya dan nama dari groupMetadata', () => {
   assert.ok(/groupMetadata\(jid\)/.test(handler), 'handler harus mengambil subject grup');
   assert.ok(/chat_name: chatName/.test(handler), 'handler harus mengirim chat_name');
 });
+
+test('nama grup dikirim sekali saat sambungan terbuka dan diterima api.php', () => {
+  const sm = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'whatsapp', 'sessionManager.js'), 'utf8');
+  assert.ok(/groupFetchAllParticipating\(\)/.test(sm), 'harus mengambil semua grup saat connect');
+  assert.ok(/syncGroupNames\(deviceCode, sock\)/.test(sm), 'sinkron nama dipanggil dari connection open');
+
+  const client = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'gateway', 'client.js'), 'utf8');
+  assert.ok(/\/gateway\/events\/chats/.test(client), 'client harus POST ke /gateway/events/chats');
+
+  const api = read('api.php');
+  assert.ok(/\$R->post\('\/api\/v1\/gateway\/events\/chats'/.test(api), 'route penerima nama grup harus ada');
+  assert.ok(/upsertGroupNames\(\$chats\)/.test(api), 'route harus memanggil upsertGroupNames');
+});
+
+test('nama percakapan personal jatuh ke pesan masuk, dan grup tidak memakai nama pengirim', () => {
+  const repo = read('lib', 'repository.php');
+  const start = repo.indexOf('public function conversations(');
+  const body = repo.slice(start, repo.indexOf('public function stats(', start));
+  assert.ok(/WHEN lm\.chat_jid LIKE '%@g\.us' THEN ct\.display_name/.test(body),
+    'grup hanya boleh pakai nama dari contacts');
+  assert.ok(/x\.direction = 'in'/.test(body), 'fallback nama personal harus dari pesan masuk');
+});

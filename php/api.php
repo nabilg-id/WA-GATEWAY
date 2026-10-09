@@ -2257,6 +2257,26 @@ $R->post('/api/v1/gateway/events/message', function (array $p): void {
     ApiResponse::ok(['message_id' => $messageId], null, 201);
 });
 
+// Node mengirim daftar nama grup sekali saat sambungan terbuka. Tanpa ini,
+// grup yang belum pernah kirim pesan baru tidak punya nama di Percakapan.
+$R->post('/api/v1/gateway/events/chats', function (array $p): void {
+    $body = Validate::body();
+
+    $code = Validate::deviceCode((string) ($body['device_code'] ?? ''));
+    if ($code === null) {
+        ApiResponse::validation(['fields' => ['device_code' => 'Format tidak valid.']]);
+    }
+    if (Repo::devices()->findByCode($code) === null) {
+        ApiResponse::notFound('Device tidak terdaftar di dashboard.');
+    }
+
+    // Batasi jumlah per request supaya satu panggilan tidak membebani DB.
+    $chats = is_array($body['chats'] ?? null) ? array_slice($body['chats'], 0, 1000) : [];
+    $saved = Repo::contacts()->upsertGroupNames($chats);
+
+    ApiResponse::ok(['saved' => $saved]);
+});
+
 $R->get('/api/v1/gateway/replies/{code}', function (array $p): void {
     $code = Validate::deviceCode((string) $p['code']);
     if ($code === null) {

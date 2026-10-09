@@ -127,6 +127,12 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
       const phone = sock.user && sock.user.id ? sock.user.id.split(':')[0] : null;
       await reportStatusSafe(deviceCode, 'connected', 'Tersambung', phone);
       console.log(`[${deviceCode}] tersambung sebagai ${sock.user ? sock.user.id : '?'}`);
+
+      // Nama grup dikirim di latar belakang: kegagalan di sini tidak boleh
+      // menggagalkan status "connected" yang sudah dilaporkan di atas.
+      syncGroupNames(deviceCode, sock).catch(function (e) {
+        console.warn(`[${deviceCode}] gagal sinkron nama grup:`, e.message);
+      });
     }
 
     if (connection === 'close') {
@@ -323,6 +329,25 @@ async function reportStatusSafe(deviceCode, status, note, phone) {  try {
     // Status gagal dilaporkan tidak boleh menjatuhkan koneksi.
     console.warn(`[${deviceCode}] gagal report status ${status}:`, e.message);
   }
+}
+
+/**
+ * Ambil nama semua grup yang diikuti akun, lalu kirim ke api.php. Dengan ini
+ * grup lama langsung punya nama, tidak menunggu pesan baru masuk.
+ */
+async function syncGroupNames(deviceCode, sock) {
+  if (typeof sock.groupFetchAllParticipating !== 'function') return;
+
+  const groups = (await sock.groupFetchAllParticipating()) || {};
+  const chats = Object.keys(groups)
+    .map(function (jid) {
+      return { jid: jid, name: groups[jid] && groups[jid].subject ? groups[jid].subject : null };
+    })
+    .filter(function (c) { return c.name; });
+
+  if (!chats.length) return;
+  await Gateway.reportChats(deviceCode, chats);
+  console.log(`[${deviceCode}] nama ${chats.length} grup dikirim ke dashboard`);
 }
 
 /**
