@@ -800,6 +800,62 @@ rasa aman yang palsu, dansomeone akan mengandalkannya.
 Mutation test: `renderInto(..., null)` dikembalikan di `editTemplate()` →
 2 test gagal. Dipasang lagi → hijau.
 
+## Device tidak pernah connect sendiri setelah Node restart
+
+Baru ketahuan waktu mau uji Template Pesan: Node sudah mati 17 jam, dan
+setelah restart device tetap `offline`. Log-nya:
+
+```
+[bootstrap] 1 device terdaftar di api.php
+[bootstrap] lewati nabil (status: offline)
+```
+
+`index.js` melewati device berstatus `offline` dengan logika "device yang
+sengaja mati tidak auto-start". Tapi status `offline` itu **di-set otomatis
+oleh watchdog** saat heartbeat basi — termasuk ketika Node-nya sendiri yang
+mati.
+
+Jadi ada lingkaran: Node mati → watchdog tandai `offline` → restart Node →
+bootstrap baca `offline` sebagai alasan untuk tidak start → device tidak
+pernah connect lagi sampai operator menekan tombol manual di dashboard.
+
+Tiap restart Node butuh intervensi manual. Itu sebabnya pengetesan Template
+Pesan sempat mentok: gateway hidup, bridge sehat, tapi tidak ada device.
+
+Perbaikan:
+
+- `offline` **tidak lagi** dipakai sebagai alasan melewati device. Yang tetap
+  dilewati hanya `disconnected` dan `failed` — dua-duanya keputusan operator
+  (dimatikan sendiri / QR gagal), bukan Consequences watchdog.
+- `SessionManager.start()` dibungkus `try/catch`. Satu device yang gagal
+  connect tidak boleh menghentikan device lain atau prosesnya; dashboard
+  masih harus bisa menyuruh operator memperbaikinya.
+
+Test `tests/unit/bootstrapDevice.test.js`, 6 assertion. Mutation test:
+`offline` dikembalikan ke daftar skip → test gagal.
+
+## Uji nyata — Template Pesan
+
+Bukan test harness. Template diambil dari database, placeholder diisi, hasil
+render dikirim ke WhatsApp sungguhan, lalu **isi yang benar-benar terkirim
+dibandingkan dengan pratinjau**.
+
+| Yang diukur | Hasil |
+|---|---|
+| Template bawaan | 3, terbaca dari DB |
+| Placeholder terdeteksi | `nama, produk, kode, tanggal, jam` |
+| Pratinjau | "Halo Budi, ada promo khusus hari ini di Kaos Polos! Kode promo: PROMO10. Berlaku sampai 09/10/2026 jam 23:59." |
+| Dikirim | HTTP 202 → antrean 180 → `sent` |
+| `wa_message_id` | `3EB0E17BD4AF2A1E73ADC6` (asl dari WhatsApp) |
+| Teks terkirim | **persis sama dengan pratinjau** |
+| Placeholder tak dikenal (`{ngarang}`) | dilaporkan `unknown`, tapi tidak ikut terkirim |
+| Placeholder diisi | tetap tampil utuh |
+
+Yang paling penting baris terakhir tabel pertama: kalau teks yang terkirim
+berbeda dari pratinjau, fitur ini tidak berguna karena user tidak bisa
+berbeda dari pratinjau, fitur ini tidak berguna karena user tidak bisa
+percaya pada apa yang dilihatnya.
+
 ---
 
 # Test suite

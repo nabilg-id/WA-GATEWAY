@@ -102,16 +102,33 @@ async function bootstrap() {
     console.log(`[bootstrap] ${list.length} device terdaftar di api.php`);
 
     for (const d of list) {
-      // Device yang sengaja mati (dihapus / invalid) tidak auto-start.
-      // Operator harus klik "Add Device"/"Restart" di dashboard, yang akan
-      //membuat command create_session / restart_session.
-      if (d.status === 'disconnected' || d.status === 'offline' || d.status === 'failed') {
+      // Device yang SENGAJA dimatikan operator tidak auto-start; operator
+      // harus klik "Restart" di dashboard yang membuat command
+      // restart_session.
+      //
+      // `offline` TIDAK ikut daftar skip itu. Status `offline` di-set
+      // otomatis oleh watchdog saat heartbeat basi - termasuk ketika Node
+      // saja yang mati. Kalau `offline` ikut dilewati, setiap restart Node
+      // membuat device tidak pernah connect lagi sampai operator menekan
+      // tombol manual. Itu_loop_: watchdog menandai offline, lalu bootstrap
+      // memakai status itu sebagai alasan tidak shredded.
+      //
+      // `disconnected` dan `failed` = operator berhenti / QR gagal, itu
+      // memang perludit Andres bredan manual.
+      if (d.status === 'disconnected' || d.status === 'failed') {
         console.log(`[bootstrap] lewati ${d.device_code} (status: ${d.status})`);
         continue;
       }
 
       console.log(`[bootstrap] start ${d.device_code} (${d.name})`);
-      await SessionManager.start(d.device_code, d.name);
+      try {
+        await SessionManager.start(d.device_code, d.name);
+      } catch (e) {
+        // Satu device gagal connect tidak boleh menghentikan device lain
+        // atau prosesnya: gateway harus tetap bisa menerima perintah
+        // dashboard untuk device itu.
+        console.error(`[bootstrap] gagal start ${d.device_code}:`, e.message);
+      }
       // Jeda kecil: jangan spawn beberapa koneksi Baileys bersamaan di VPS kecil.
       await sleep(800);
     }
