@@ -79,6 +79,7 @@ function deviceTable(rows) {
     el('table', {}, [
       el('thead', {}, [
         el('tr', {}, [
+          el('th', { text: 'ID' }),
           el('th', { text: 'Device' }),
           el('th', { text: 'Nomor' }),
           el('th', { text: 'Status' }),
@@ -95,6 +96,11 @@ function deviceTable(rows) {
 
 function deviceRow(d) {
   return el('tr', {}, [
+    // Kolom ID dipisah dari Device karena keduanya sering tertukar: ini
+    // devices.id (angka, bisa diedit), bukan device_code (nama folder
+    // session). Ditampilkan mono supaya jelas bentuknya.
+    el('td', { class: 'nowrap' },
+      el('span', { class: 'mono', text: String(d.id) })),
     el('td', {}, [
       el('div', { class: 'cell-strong', text: d.name || d.device_code }),
       el('div', { class: 'cell-sub mono', text: d.device_code })
@@ -117,6 +123,7 @@ function deviceRow(d) {
     el('td', { class: 'actions' }, [
       deviceActionBtn('QR', 'qr', d, showQr),
       deviceActionBtn('Edit', 'edit', d, openEditDevice),
+      deviceActionBtn('ID', 'hash', d, changeDeviceId),
       deviceActionBtn('Restart', 'refresh', d, restartDevice),
       deviceActionBtn('Hapus', 'trash', d, deleteDevice)
     ])
@@ -128,6 +135,11 @@ function deviceActionBtn(label, iconName, d, handler) {
     class: 'btn btn-sm' + (iconName === 'trash' ? ' btn-danger' : ''),
     type: 'button',
     title: label,
+    // Penanda ini dipakai changeDeviceId untuk menonaktifkan tombolnya
+    // selama request berjalan, supaya klik ganda tidak mengirim dua
+    // permintaan pindah id.
+    'data-action': 'device-' + iconName,
+    'data-id': String(d.id),
     onclick: function () { handler(d); }
   }, [icon(iconName, 13), label]);
   return btn;
@@ -141,6 +153,9 @@ function openAddDevice() {
   code.value = '';
   name.value = '';
   $id('mAdPhone').value = '';
+  // Dikosongkan: device baru boleh membiarkan AUTO_INCREMENT yang memberi
+  // nomor. Diisi hanya saat ingin menyalin id dari program lama.
+  $id('mAdId').value = '';
   Modal.open('modalAddDevice');
 }
 
@@ -174,8 +189,10 @@ function wireDeviceModals() {
       $id('mAdCode').value = code;
     }
 
+    const wantedId = val('mAdId');
+
     btn.disabled = true;
-    Api.createDevice(code, name, val('mAdPhone'))
+    Api.createDevice(code, name, val('mAdPhone'), wantedId)
       .then(function (d) {
         Modal.close('modalAddDevice');
         Toast.ok('Device "' + d.name + '" dibuat. Menunggu Node.js memproses.');
@@ -188,7 +205,9 @@ function wireDeviceModals() {
       .catch(function (err) {
         btn.disabled = false;
         if (err instanceof ApiError && err.fields) {
-          if (err.fields.device_code) {
+          if (err.fields.device_id) {
+            Toast.error('Device ID: ' + err.fieldText('device_id'));
+          } else if (err.fields.device_code) {
             Toast.error('Device code tidak valid: ' + err.fieldText('device_code'));
           } else if (err.fields.name) {
             Toast.error('Nama tidak valid: ' + err.fieldText('name'));
@@ -234,6 +253,54 @@ function wireDeviceModals() {
 }
 
 /* --------------------------------------------------------------- aksi --- */
+
+/**
+ * Pindahkan device ke devices.id lain.
+ *
+ * Bedanya dari Edit: yang dipindah bukan kolom biasa, tapi primary key yang
+ * dirujuk messages dan auto_replies. Karena itu konfirmasi menyebut device
+ * code yang ikut terbawa, supaya operator tahu device_code tidak berubah.
+ */
+function changeDeviceId(d) {
+  const next = window.prompt(
+    'Device ID baru untuk "' + (d.name || d.device_code) + '".\n'
+    + 'ID sekarang: ' + d.id + '\n\n'
+    + 'Riwayat pesan dan aturan balasan ikut terbawa. '
+    + 'Device code ("' + d.device_code + '") tidak berubah.\n\n'
+    + 'ID baru:',
+    String(d.id)
+  );
+  if (next === null) return;                 // dibatalkan
+
+  const trimmed = String(next).trim();
+  if (trimmed === '') {
+    Toast.warn('ID baru tidak boleh kosong.');
+    return;
+  }
+  // Dicek di server juga; ini cuma biar umpan baliknya cepat.
+  if (!/^\d+$/.test(trimmed) || Number(trimmed) < 1) {
+    Toast.warn('ID harus bilangan bulat positif.');
+    return;
+  }
+
+  const btn = document.querySelector(
+    'button[data-action="device-hash"][data-id="' + d.id + '"]');
+  if (btn) btn.disabled = true;
+
+  Api.updateDeviceId(d.id, trimmed)
+    .then(function (dev) {
+      Toast.ok('Device ID ' + d.id + ' -> ' + dev.id + '.');
+      return loadDevices(true).then(function () { PageDevices.refresh(); });
+    })
+    .catch(function (err) {
+      if (btn) btn.disabled = false;
+      if (err instanceof ApiError && err.fields && err.fields.device_id) {
+        Toast.error(err.fieldText('device_id'));
+      } else {
+        Toast.apiError(err);
+      }
+    });
+}
 
 function openEditDevice(d) {
   const m = $id('modalEditDevice');

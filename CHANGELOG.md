@@ -1172,3 +1172,87 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
+
+## `devices.id` bisa dipindah sendiri
+
+Owner yang pindah ke program baru mendapat `devices.id` yang berbeda, padahal
+ia ingin identitas device lama ikut terbawa. Sebelumnya tidak ada cara
+memilih nomor: `devices.id` murni `AUTO_INCREMENT`, dan tabel Devices tidak
+pernah menampilkan angkanya — cuma `device_code` (string, nama folder session
+di VPS). Kedua hal itu sering tertukar, jadi keduanya sekarang dipisah jelas.
+
+- Kolom **ID** baru di tabel Devices, mono, terpisah dari kolom Device.
+- Tombol **ID** di baris device untuk memindahkan nomor.
+- Field **Device ID (opsional)** di modal Tambah Device.
+- `PUT /devices/{id}/device-id` untuk memindahkan device yang sudah ada.
+- `POST /devices` menerima `device_id` opsional. Kosong = `AUTO_INCREMENT`
+  yang memilih, seperti sebelumnya.
+
+### Dua id yang tidak boleh dicampur
+
+- `devices.id` — kolom `INT`, identitas di database.
+- `devices.device_code` — string, nama folder session di VPS.
+
+Yang dipindah di fitur ini hanya `id`. `device_code` punya alur penggantian
+sendiri yang sudah ada (ikut memindahkan `command_queue`, `message_queue`,
+`scheduled_messages` dalam satu transaksi). Konfirmasi di UI menyebut
+device code yang **tidak** ikut berubah, supaya operator tidak mengira
+session WhatsApp-nya ikut pindah.
+
+### Foreign key adalah syarat, bukan detail
+
+`messages.device_id` dan `auto_replies.device_id` menunjuk `devices.id` dengan
+aturan default `ON UPDATE RESTRICT`. Artinya `UPDATE devices SET id = 20`
+ditolak MySQL dengan error 1451 selama FK masih RESTRICT — endpoint pemindah
+id akan selalu gagal.
+
+- `php/install/migration-2026-10-device-id.sql` mengubah keduanya jadi
+  `ON UPDATE CASCADE`. `AUTO_INCREMENT` sengaja dibiarkan: device baru tetap
+  bisa dibuat tanpa mengisi id, dan id yang diisi manual boleh lebih kecil
+  dari counter selama tidak bentrok.
+- `schema.sql` untuk instalasi baru sudah memakai aturan yang sama.
+- Migration aman diulang: setiap `ALTER` hanya jalan kalau FK-nya belum
+  CASCADE.
+
+### Yang ditolak, dan kenapa
+
+- ID yang sudah dipakai device lain → **409**. Update di sini akan menimpa
+  device lain *dan* cascade seluruh riwayat ke device itu. Pesannya menyebut
+  nomor yang bentrok, bukan cuma "sudah dipakai", supaya operator tidak
+  perlu menebak device mana yang menghalangi.
+- ID bukan bilangan bulat positif (`0`, `-5`, `3.5`) → **422**.
+- ID yang sama dengan id sekarang → **422**, bukan 409: ini kesalahan input,
+  bukan bentrok dengan device lain.
+- Device yang soft-deleted tetap menempati nomornya, jadi pengecekan id yang
+  terpakai tidak memfilter `deleted_at`. Kalau difilter, `INSERT` akan
+  bentrok dengan `UNIQUE` key dengan pesan yang tidak jelas.
+
+### Test
+
+`php/tests/test_device_id.php`, 41 assertion, sudah masuk `tests/run.php`.
+
+Mutasi yang dilakukan untuk memastikan test-nya benar-benar bekerja:
+`fk_msg_device` dikembalikan ke `ON DELETE SET NULL` (tanpa
+`ON UPDATE CASCADE`), lalu suite dijalankan. Hasilnya assertion FK gagal
+**dan** `updateId()` lempar `PDOException 1451` — persis error yang akan
+diterima di produksi kalau migration tidak dijalankan. Setelah FK dipulihkan
+kembali ke CASCADE, suite hijau.
+
+### Bug di test-nya sendiri
+
+Assertion "semua device uji dibersihkan" sempat gagal padahal kodenya benar.
+Penyebabnya bukan logika cleanup, tapi sisa baris dari run sebelumnya yang
+mati di tengah (run mutasi). Assertion itu sendiri wajar — hanya saja ia
+tidak bisa membedakan "cleanup gagal" dari "run lalu lalu gagal".
+
+Solusinya bukan meng-longgarkan assertion, tapi membersihkan sisa `zz_id_*`
+di awal suite. Suite sekarang bisa dijalankan dua kali berturut-turut dengan
+hasil sama.
+
+### Catatan
+
+Suite integrasi memakai database yang sedang berjalan, bukan database uji
+terpisah, karena `TestDb` membaca `config.php`. Konsekuensinya test
+`test_device_id.php` butuh FK sudah CASCADE; kalau dijalankan di instalasi
+yang migration-nya belum di-import, assertion FK akan gagal dengan pesan
+yang memang menjelaskan apa yang harus dilakukan.

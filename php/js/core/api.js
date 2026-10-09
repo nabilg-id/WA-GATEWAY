@@ -201,12 +201,19 @@ const Api = {
     return Api.get('/devices' + qs(params));
   },
   device(id) { return Api.get('/devices/' + encodeURIComponent(id)); },
-  createDevice(code, name, phone) {
+  createDevice(code, name, phone, deviceId) {
     const b = { device_code: code, name: name };
     if (phone) b.phone_number = phone;
+    // Device ID hanya dikirim kalau operator mengisinya. Kalau tidak, server
+    // membiarkan AUTO_INCREMENT yang memberi nomor.
+    if (deviceId) b.device_id = deviceId;
     return Api.post('/devices', b);
   },
   updateDevice(id, patch) { return Api.put('/devices/' + encodeURIComponent(id), patch); },
+  updateDeviceId(id, deviceId) {
+    return Api.put('/devices/' + encodeURIComponent(id) + '/device-id',
+      { device_id: deviceId });
+  },
   deleteDevice(id) { return Api.del('/devices/' + encodeURIComponent(id)); },
   restartDevice(id) { return Api.post('/devices/' + encodeURIComponent(id) + '/restart', {}); },
   deviceQr(id) { return Api.get('/devices/' + encodeURIComponent(id) + '/qr'); },

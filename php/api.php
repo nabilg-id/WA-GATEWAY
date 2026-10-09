@@ -38,6 +38,7 @@ require_once $BASE . '/lib/response.php';
 require_once $BASE . '/lib/settings.php';
 require_once $BASE . '/lib/ratelimit.php';
 require_once $BASE . '/lib/validate.php';
+require_once $BASE . '/lib/device_id.php';
 require_once $BASE . '/lib/auth.php';
 require_once $BASE . '/lib/apitoken.php';
 require_once $BASE . '/lib/audit.php';

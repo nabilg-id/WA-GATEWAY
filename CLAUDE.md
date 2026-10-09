@@ -106,6 +106,19 @@ bootstrap — kalau iya, tiap restart Node butuh operator menekan tombol manual
 Status yang benar-benar berarti "operator sengaja_dimatikan": `disconnected`
 dan `failed`.
 
+### `devices.id` vs `devices.device_code` bukan hal yang sama
+
+`id` = kolom `INT` (primary key). `device_code` = string, nama folder session
+WhatsApp di VPS. Halaman Devices menampilkan keduanya karena operator biasa
+tertukar. Hanya `device_code` yang boleh dipindah lewat `PUT /devices/{id}`;
+memindah `id` harus lewat `PUT /devices/{id}/device-id`, yang menolak id yang
+sudah dipakai device lain.
+
+Memindah `id` hanya bisa jalan kalau FK `fk_replies_device` dan
+`fk_msg_device` sudah `ON UPDATE CASCADE`. Tanpa itu MySQL menolak dengan
+error 1451. Migration-nya: `php/install/migration-2026-10-device-id.sql`.
+`tests/test_device_id.php` menjaga aturan FK ini.
+
 ### Server restart = perangkat baru
 
 `/health` changed, tapi session WhatsApp tidak. Kalau WhatsApp tiba-tiba

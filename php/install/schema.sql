@@ -94,8 +94,8 @@ CREATE TABLE IF NOT EXISTS `auto_replies` (
   PRIMARY KEY (`id`),
   KEY `idx_replies_device_active` (`device_id`, `is_active`),
   KEY `idx_replies_priority` (`priority`, `sort_order`),
-  CONSTRAINT `fk_replies_device` FOREIGN KEY (`device_id`)
-    REFERENCES `devices` (`id`) ON DELETE CASCADE
+CONSTRAINT `fk_replies_device` FOREIGN KEY (`device_id`)
+    REFERENCES `devices` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
@@ -131,8 +131,8 @@ CREATE TABLE IF NOT EXISTS `messages` (
   KEY `idx_msg_source_status` (`source`, `status`),
   KEY `idx_msg_sender` (`sender_jid`),
   KEY `idx_msg_wa_id` (`wa_message_id`),
-  CONSTRAINT `fk_msg_device` FOREIGN KEY (`device_id`)
-    REFERENCES `devices` (`id`) ON DELETE SET NULL,
+CONSTRAINT `fk_msg_device` FOREIGN KEY (`device_id`)
+    REFERENCES `devices` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_msg_reply` FOREIGN KEY (`matched_reply_id`)
     REFERENCES `auto_replies` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

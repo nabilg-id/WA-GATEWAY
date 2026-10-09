@@ -353,17 +353,35 @@ final class DeviceRepo
             $id = (int) $existing['id'];
         } else {
             try {
-                $id = Db::insert('devices', [
+                $row = [
                     'device_code' => $data['device_code'],
                     'name'        => $data['name'],
                     'phone_number'=> $data['phone_number'] ?? null,
                     'status'      => $data['status'] ?? 'initializing',
                     'created_by'  => $data['created_by'] ?? null,
                     'created_at'  => date('Y-m-d H:i:s'),
-                ]);
+                ];
+
+                // Device ID pilihan operator (dipakai saat pindah program).
+                // Kalau kosong, biarkan AUTO_INCREMENT yang memberi nomor.
+                if (!empty($data['device_id'])) {
+                    $row['id'] = (int) $data['device_id'];
+                }
+
+                $id = Db::insert('devices', $row);
             } catch (PDOException $e) {
-                // Race: dua request create dengan device_code sama.
+                // Race: dua request create dengan device_code sama, atau
+                // device_id sama. Pesannya menyebut kode/id yang bentrok
+                // supaya jelas mana yang harus diganti.
                 if ((int) $e->errorInfo[1] === 1062) {
+                    if (!empty($data['device_id'])) {
+                        throw new ConflictException(
+                            DeviceId::conflictMessage(
+                                (int) $data['device_id'],
+                                (int) $data['device_id']
+                            )
+                        );
+                    }
                     throw new ConflictException('device_code sudah dipakai: ' . $data['device_code']);
                 }
                 throw $e;
@@ -391,6 +409,70 @@ final class DeviceRepo
             Db::update('devices', $id, $patch);
         }
         return $this->findById($id) ?? [];
+    }
+
+    /**
+     * Pindahkan device ke `devices.id` yang lain.
+     *
+     * Dipakai saat pindah program: `AUTO_INCREMENT` di program baru memberi
+     * nomor yang berbeda, dan owner ingin id lama ikut terbawa.
+     *
+     * Dua hal yang membuat ini tidak sekadar `UPDATE devices SET id = ?`:
+     *
+     * 1. **Foreign key.** `messages` dan `auto_replies` menunjuk
+     *    `devices.id`. Kalau FK-nya masih `ON UPDATE RESTRICT`, MySQL
+     *    menolak update dan seluruh transaksi gagal. Karena itu migration
+     *    wajib mengubah keduanya jadi `ON UPDATE CASCADE` sebelum endpoint
+     *    ini dipakai - `tests/test_device_id.php` menjaganya.
+     *
+     * 2. **Id yang sudah dipakai.** Device lain mungkin sudah menempati
+     *    nomor itu. Update di sini akan menimpa device lain DAN cascade
+     *    seluruh riwayat ke device itu - kehilangan data yang tidak bisa
+     *    dikembalikan. Jadi dicek dulu, dan ditolak.
+     *
+     * `device_code` SENGAJA tidak disentuh: itu identitas lain (nama folder
+     * session di VPS) dan punya alur penggantian sendiri.
+     *
+     * @return array<string,mixed>|null baris terbaru, atau null kalau
+     *                              device tidak ada / tidak berubah
+     * @throws ConflictException kalau id baru sudah dipakai device lain
+     */
+    public function updateId(int $oldId, int $newId): ?array
+    {
+        if ($oldId === $newId) {
+            return null;   // tidak ada yang berubah
+        }
+
+        $device = Db::fetchOne(
+            'SELECT id FROM devices WHERE id = ? LIMIT 1',
+            [$oldId]
+        );
+        if ($device === null) {
+            return null;
+        }
+
+        // Device yang soft-deleted pun tetap menempati nomor itu: barisnya
+        // masih ada, jadi INSERT dengan id yang sama akan bentrok dengan
+        // UNIQUE key. Karena itu dicek tanpa filter deleted_at.
+        $taken = Db::fetchOne(
+            'SELECT id FROM devices WHERE id = ? LIMIT 1',
+            [$newId]
+        );
+        if ($taken !== null) {
+            throw new ConflictException(
+                DeviceId::conflictMessage($newId, (int) $taken['id'])
+            );
+        }
+
+        // UPDATE devices SET id = ... lalu FK CASCADE ikut menulis
+        // messages.device_id dan auto_replies.device_id.
+        Db::query('UPDATE devices SET id = ?, updated_at = ? WHERE id = ?', [
+            $newId,
+            date('Y-m-d H:i:s'),
+            $oldId,
+        ]);
+
+        return $this->findById($newId);
     }
 
     /**

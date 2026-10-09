@@ -13,7 +13,7 @@ $R->post('/api/v1/devices', function (array $p): void {
     $body   = Validate::body();
     $errors = Validate::rejectUnknown(
         $body,
-        ['device_code', 'name', 'phone_number'],
+        ['device_code', 'name', 'phone_number', 'device_id'],
         ['device_code', 'name']
     );
     if ($errors) {
@@ -23,6 +23,27 @@ $R->post('/api/v1/devices', function (array $p): void {
     $code = Validate::deviceCode((string) $body['device_code']);
     if ($code === null) {
         ApiResponse::validation(['fields' => ['device_code' => 'Hanya huruf, angka, _ dan - (maks 64).']]);
+    }
+
+    // Device ID opsional. Dikirim saat pindah dari program lama supaya id
+    // yang dulu ikut terbawa; dikosongkan, MySQL yang memberi nomor.
+    $wantedId = null;
+    if (isset($body['device_id']) && (string) $body['device_id'] !== '') {
+        $wantedId = DeviceId::normalize($body['device_id']);
+        if ($wantedId === null) {
+            ApiResponse::validation(['fields' => [
+                'device_id' => 'Device ID harus bilangan bulat positif.',
+            ]]);
+        }
+        // Device yang soft-deleted tetap punya baris dan tetap occupy
+        // nomor, jadi cek tanpa filter deleted_at.
+        $occupied = Db::fetchOne('SELECT id FROM devices WHERE id = ? LIMIT 1', [$wantedId]);
+        if ($occupied !== null) {
+            ApiResponse::fail(
+                DeviceId::conflictMessage($wantedId, (int) $occupied['id']),
+                409
+            );
+        }
     }
 
     $phone = null;
@@ -38,6 +59,7 @@ $R->post('/api/v1/devices', function (array $p): void {
         'name'         => mb_substr(trim((string) $body['name']), 0, 128),
         'phone_number' => $phone,
         'created_by'   => (int) $user['id'],
+        'device_id'    => $wantedId,
     ]);
 
     Audit::log('device.created', 'devices', (string) $device['id'], ['device_code' => $code]);
@@ -55,7 +77,7 @@ $R->get('/api/v1/devices/{id}', function (array $p): void {
 
 $R->put('/api/v1/devices/{id}', function (array $p): void {
     $body   = Validate::body();
-    $errors = Validate::rejectUnknown($body, ['name', 'phone_number', 'notes']);
+    $errors = Validate::rejectUnknown($body, ['name', 'phone_number', 'notes', 'device_code']);
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
     }
@@ -66,6 +88,23 @@ $R->put('/api/v1/devices/{id}', function (array $p): void {
     }
 
     $patch = [];
+    // Kode perangkat dipakai Node (nama folder sesi), antrean, dan jadwal.
+    // Penggantian harus lewat transaksi supaya tidak ada antrean yang
+    // tertinggal di kode lama.
+    $oldCode = null;
+    if (isset($body['device_code'])) {
+        $newCode = Validate::deviceCode(trim((string) $body['device_code']));
+        if ($newCode === null) {
+            ApiResponse::validation(['fields' => ['device_code' => 'Hanya huruf, angka, _ dan - (maks 64).']]);
+        }
+        if ($newCode !== $device['device_code']) {
+            if (Repo::devices()->findByCode($newCode) !== null) {
+                ApiResponse::fail('Device ID "' . $newCode . '" sudah dipakai device lain.', 409);
+            }
+            $patch['device_code'] = $newCode;
+            $oldCode = (string) $device['device_code'];
+        }
+    }
     if (isset($body['name'])) {
         $name = trim((string) $body['name']);
         if ($name === '') {
@@ -86,9 +125,87 @@ $R->put('/api/v1/devices/{id}', function (array $p): void {
         ApiResponse::validation(['fields' => ['Tidak ada field yang diubah.']]);
     }
 
-    $updated = Repo::devices()->update((int) $device['id'], $patch);
-    Audit::log('device.updated', 'devices', (string) $device['id'], $patch);
+    $updated = Db::transaction(function () use ($device, $patch, $oldCode) {
+        $row = Repo::devices()->update((int) $device['id'], $patch);
+        if ($oldCode !== null) {
+            foreach (['command_queue', 'message_queue', 'scheduled_messages'] as $table) {
+                Db::query(
+                    "UPDATE {$table} SET device_code = ? WHERE device_code = ?",
+                    [$patch['device_code'], $oldCode]
+                );
+            }
+        }
+        return $row;
+    });
 
+    Audit::log('device.updated', 'devices', (string) $device['id'], $patch);
+    if ($oldCode !== null) {
+        Audit::log('device.code_changed', 'devices', (string) $device['id'], [
+            'from' => $oldCode,
+            'to'   => $patch['device_code'],
+        ]);
+    }
+
+    // Node menyimpan sesi WhatsApp di sessions/<kode>. Kode baru belum punya
+    // folder itu: pindahkan folder lama ke nama baru, atau scan QR ulang.
+    ApiResponse::ok(array_merge($updated, ['code_changed' => $oldCode !== null]));
+});
+
+// Pindahkan device ke devices.id yang lain.
+//
+// Endpoint terpisah dari PUT /devices/{id} karena yang dipindah bukan kolom
+// biasa: `id` itu primary key yang dirujuk messages dan auto_replies lewat
+// foreign key. Menaruhnya di dalam patch biasa akan membuat update biasa
+// ikut menabrak primary key tanpa operator realizes.
+$R->put('/api/v1/devices/{id}/device-id', function (array $p): void {
+    $user = Auth::require();
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['device_id']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+    if (!array_key_exists('device_id', $body)) {
+        ApiResponse::validation(['fields' => [
+            'device_id' => 'Device ID wajib diisi.',
+        ]]);
+    }
+
+    $newId = DeviceId::normalize($body['device_id']);
+    if ($newId === null) {
+        ApiResponse::validation(['fields' => [
+            'device_id' => 'Device ID harus bilangan bulat positif.',
+        ]]);
+    }
+
+    $device = Repo::devices()->findById($p['id']);
+    if ($device === null) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+    $oldId = (int) $device['id'];
+
+    // Pesan "tidak ada yang berubah" dikembalikan sebagai 422, bukan 409:
+    // ini kesalahan input, bukan konflik dengan device lain.
+    if ($newId === $oldId) {
+        ApiResponse::validation(['fields' => [
+            'device_id' => DeviceId::sameMessage($oldId),
+        ]]);
+    }
+
+    // Id yang sudah dipakai device lain dilempar ConflictException dari
+    // repo dan jadi HTTP 409 oleh api.php - pesan menyebut nomor yang
+    // bentrok supaya operator tidak perlu menebak.
+    $updated = Db::transaction(static function () use ($oldId, $newId) {
+        return Repo::devices()->updateId($oldId, $newId);
+    });
+
+    Audit::log('device.id_changed', 'devices', (string) $newId, [
+        'from' => $oldId,
+        'to'   => $newId,
+        'by'   => $user['username'],
+    ]);
+
+    // device_code sengaja tidak ikut berubah: itu identitas lain, yaitu
+    // nama folder session di VPS.
     ApiResponse::ok($updated);
 });
 
