@@ -28,7 +28,8 @@ $R->post('/api/v1/schedules/preview', function (array $p): void {
     $body   = Validate::body();
     $errors = Validate::rejectUnknown(
         $body,
-        ['device_code', 'device_id', 'rows', 'csv', 'delay_min_sec', 'delay_max_sec',
+        ['device_code', 'device_id', 'rows', 'csv', 'file_base64',
+         'delay_min_sec', 'delay_max_sec',
          'default_time', 'message', 'start_at']
     );
     if ($errors) {
@@ -72,7 +73,8 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
     $body   = Validate::body();
     $errors = Validate::rejectUnknown(
         $body,
-        ['device_code', 'device_id', 'rows', 'csv', 'delay_min_sec', 'delay_max_sec',
+        ['device_code', 'device_id', 'rows', 'csv', 'file_base64',
+         'delay_min_sec', 'delay_max_sec',
          'default_time', 'message', 'start_at']
     );
     if ($errors) {
@@ -639,20 +641,33 @@ function sched_require_device(array $body): array
  */
 function sched_parse(array $body): array
 {
-    $hasRows = isset($body['rows']) && is_array($body['rows']);
-    $hasCsv  = isset($body['csv']) && is_string($body['csv']) && trim($body['csv']) !== '';
+    $hasRows  = isset($body['rows']) && is_array($body['rows']);
+    $hasCsv   = isset($body['csv']) && is_string($body['csv']) && trim($body['csv']) !== '';
+    $hasFile  = isset($body['file_base64']) && is_string($body['file_base64'])
+        && trim($body['file_base64']) !== '';
 
     // Dua-duanya sekaligus = ambigu. Lebih baik menolak supaya user
     // tidak diam-diam mengimport file yang salah.
+    //
+    // Dipakai operator: `file_base64` = file .xlsx yang dikirim browser apa
+    // adanya. `csv` = isi file teks, atau teks yang ditempel. `rows` = sudah
+    // di-parse di browser.
     if ($hasRows && $hasCsv) {
         ApiResponse::validation([
             'fields' => ['file' => 'Kirim file sebagai csv ATAU rows, jangan keduanya.'],
         ]);
     }
-
-    if (!$hasRows && !$hasCsv) {
+    if ($hasFile && ($hasRows || $hasCsv)) {
         ApiResponse::validation([
-            'fields' => ['file' => 'Tidak ada data. Unggah file (csv) atau kirim baris (rows).'],
+            'fields' => ['file' => 'Kirim file .xlsx ATAU csv ATAU rows, '
+                . 'jangan lebih dari satu.'],
+        ]);
+    }
+
+    if (!$hasRows && !$hasCsv && !$hasFile) {
+        ApiResponse::validation([
+            'fields' => ['file' => 'Tidak ada data. Unggah file .xlsx, atau '
+                . 'kirim csv, atau kirim baris (rows).'],
         ]);
     }
 
@@ -681,9 +696,19 @@ function sched_parse(array $body): array
         $defaults['start_at'] = $base;
     }
 
-    $parsed = $hasCsv
-        ? Schedule::itemsFromCsv((string) $body['csv'], $defaults)
-        : Schedule::itemsFromRows((array) $body['rows'], $defaults);
+    // Mode strict: base64 yang rusak mengembalikan false, bukan byte acak.
+    // Tanpa mode strict, input rusak bisa kebetulan lolos dan Xlsx::read()
+    // melaporkan file .xlsx rusak - pesan yang menyalahkan file, padahal
+    // file-nya tidak pernah sampai ke sini dalam keadaan utuh.
+    $binary = $hasFile
+        ? (string) base64_decode((string) $body['file_base64'], true)
+        : '';
+
+    $parsed = $hasFile
+        ? Schedule::itemsFromXlsx($binary, $defaults)
+        : ($hasCsv
+            ? Schedule::itemsFromCsv((string) $body['csv'], $defaults)
+            : Schedule::itemsFromRows((array) $body['rows'], $defaults));
 
     return sched_cap($parsed);
 }

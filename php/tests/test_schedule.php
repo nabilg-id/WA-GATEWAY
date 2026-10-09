@@ -26,8 +26,71 @@ require $root . '/lib/response.php';
 require $root . '/lib/settings.php';
 require $root . '/lib/ratelimit.php';
 require $root . '/lib/validate.php';
+require $root . '/lib/xlsx.php';
 require $root . '/lib/repository.php';
 require $root . '/lib/schedule.php';
+
+/**
+ * Rakit file .xlsx dengan isi sel yang dikendalikan penuh.
+ *
+ * Dipakai test yang harus meniru file yang BETULAN dibuat Excel: sel
+ * kosong dihapus dari XML, dan angka ditulis sebagai <v> - bukan inline
+ * string seperti yang selalu ditulis Xlsx::write().
+ *
+ * Tanpa helper ini, test cuma membuktikan writer dan reader-nya saling
+ * kompatibel - bukan bahwa file dari Excel bisa dibaca.
+ *
+ * @param array<int, string> $barisXml isi tiap <row>
+ */
+function xlsx_buatan(array $barisXml): string
+{
+    if ($barisXml === []) {
+        $barisXml = ['<c r="A1" t="inlineStr"><is><t></t></is></c>'];
+    }
+
+    $sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<worksheet xmlns="' . Xlsx::NS . '"><sheetData>';
+    $r = 1;
+    foreach ($barisXml as $isi) {
+        $sheet .= '<row r="' . $r . '">' . $isi . '</row>';
+        $r++;
+    }
+    $sheet .= '</sheetData></worksheet>';
+
+    $tmp = tempnam(sys_get_temp_dir(), 'sched_xlsx_');
+    $zip = new ZipArchive();
+    $zip->open($tmp, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    $zip->addFromString('[Content_Types].xml',
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        . '<Default Extension="xml" ContentType="application/xml"/>'
+        . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        . '</Types>');
+    $zip->addFromString('_rels/.rels',
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        . '</Relationships>');
+    $zip->addFromString('xl/workbook.xml',
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<workbook xmlns="' . Xlsx::NS . '"'
+        . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        . '<sheets><sheet name="Jadwal" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    $zip->addFromString('xl/_rels/workbook.xml.rels',
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        . '</Relationships>');
+    $zip->addFromString('xl/worksheets/sheet1.xml', $sheet);
+    $zip->close();
+
+    $out = (string) file_get_contents($tmp);
+    @unlink($tmp);
+
+    return $out;
+}
 
 // ===========================================================================
 T::group('Schedule::normalizeGap - jarak antar pesan (anti-ban)');
@@ -722,6 +785,183 @@ if (!TestDb::available()) {
         Db::query('DELETE FROM scheduled_messages WHERE batch_code = ?', ['uji']);
     }
 }
+
+// ===========================================================================
+T::group('Schedule::excelSerialToDate - tanggal Excel itu angka serial');
+
+// Excel menyimpan tanggal sebagai angka, dihitung dari basis 1899-12-30 (bukan
+// 12-31: Excel punya lompatan hari di 1900 yang sudah jadi bagian dari
+// format). Angka spesifiknya DIHITUNG di bawah, bukan ditulis tangan - kalau
+// basis suatu saat diganti, test ini ikut menyesuaikan sendiri.
+T::eq('serial 1 = 1899-12-31', '1899-12-31',
+    (string) Schedule::excelSerialToDate(1.0));
+T::eq('serial 2 = 1900-01-01', '1900-01-01',
+    (string) Schedule::excelSerialToDate(2.0));
+
+// Serial DIHITUNG, bukan ditulis tangan. Dua detail yang bikin hitungan
+// pertama meleset satu hari:
+//   - hitungan berbasis timestamp ikut memperhitungkan jam, jadi pola di
+//     sini mengunci jam ke 00:00 pada KEDUA sisi.
+//   - zona waktu harus sama. Beda satu jam sudah cukup untuk menggeser
+//     hasilnya.
+$serialHariIni = (int) round(
+    (
+        (new DateTimeImmutable('2026-10-10 00:00:00', new DateTimeZone('UTC')))->getTimestamp()
+        - (new DateTimeImmutable('1899-12-30 00:00:00', new DateTimeZone('UTC')))->getTimestamp()
+    ) / 86400
+);
+T::eq('serial 2026-10-10 = ' . $serialHariIni, '2026-10-10',
+    (string) Schedule::excelSerialToDate((float) $serialHariIni));
+T::eq('pecahan dibulatkan ke bawah', '2026-10-10',
+    (string) Schedule::excelSerialToDate((float) $serialHariIni + 0.75));
+
+// Di luar rentang DITOLAK. Tanpa batas atas, angka yang sebenarnya kolom jam
+// akan dikira tanggal dan lolos tanpa ada yang memperingatkan.
+T::ok('serial 0 ditolak', Schedule::excelSerialToDate(0.0) === null);
+T::ok('serial negatif ditolak', Schedule::excelSerialToDate(-5.0) === null);
+T::ok('serial jauh di masa depan ditolak',
+    Schedule::excelSerialToDate(9999999.0) === null,
+    'tanpa batas atas, angka jam bisa jadi tanggal');
+
+// ===========================================================================
+T::group('Schedule::itemsFromXlsx - file .xlsx jadi daftar item');
+
+$defs = ['default_time' => '09:00'];
+
+// Bentuk normal: semua sel teks.
+$xlsxDasar = Xlsx::write(['Jadwal' => [
+    ['nomor', 'pesan', 'tanggal', 'jam'],
+    ['081234567890', 'Halo kak', '2026-10-10', '09:00'],
+    ['081298765432', 'Promo,koma di dalam', '2026-10-10', '09:01'],
+]]);
+
+$res = Schedule::itemsFromXlsx($xlsxDasar, $defs, $now);
+T::eq('dua baris valid', 2, count($res['items']));
+T::eq('tidak ada yang ditolak', 0, count($res['rejected']));
+T::eq('kolom dengan koma utuh', 'Promo,koma di dalam',
+    $res['items'][1]['data']['text']);
+T::eq('nomor dinormalisasi', '6281234567890',
+    $res['items'][0]['data']['target_phone']);
+T::eq('tanggal jam terpisah dibaca', '2026-10-10 09:00:00',
+    $res['items'][0]['data']['scheduled_at']);
+
+// Bentuk dari Excel sungguhan: nomor dan tanggal diketik sebagai ANGKA.
+// Xlsx::write() selalu menulis teks, jadi file di bawah dirakit manual. Kalau
+// tidak, test ini hanya membuktikan writer dan reader saling kompatibel -
+// bukan bahwa file dari Excel bisa dibaca.
+$excelAsli = xlsx_buatan([
+    '<c r="A1" t="inlineStr"><is><t>nomor</t></is></c>'
+    . '<c r="B1" t="inlineStr"><is><t>pesan</t></is></c>'
+    . '<c r="C1" t="inlineStr"><is><t>tanggal</t></is></c>',
+    '<c r="A2"><v>81234567890</v></c>'                    // nol depan hilang
+    . '<c r="B2" t="inlineStr"><is><t>saya angka</t></is></c>'
+    . '<c r="C2"><v>' . $serialHariIni . '</v></c>',     // tanggal serial
+]);
+
+$res = Schedule::itemsFromXlsx($excelAsli, $defs, $now);
+T::eq('baris angka terbaca', 1, count($res['items']));
+T::eq('nomor angka dinormalisasi', '6281234567890',
+    (string) ($res['items'][0]['data']['target_phone'] ?? ''));
+T::eq('serial di kolom tanggal jadi tanggal bener', '2026-10-10',
+    substr((string) ($res['items'][0]['data']['scheduled_at'] ?? ''), 0, 10));
+
+// Serial yang TIDAK masuk akal harus ditolak, bukan diam-diam jadi tanggal
+// lain - dan sudah tentu tidak boleh jadi tahun 1902.
+$serialNgawur = xlsx_buatan([
+    '<c r="A1" t="inlineStr"><is><t>nomor</t></is></c>'
+    . '<c r="B1" t="inlineStr"><is><t>pesan</t></is></c>'
+    . '<c r="C1" t="inlineStr"><is><t>tanggal</t></is></c>',
+    '<c r="A2"><v>81234567890</v></c>'
+    . '<c r="B2" t="inlineStr"><is><t>salah</t></is></c>'
+    . '<c r="C2"><v>9999999</v></c>',
+]);
+$res = Schedule::itemsFromXlsx($serialNgawur, $defs, $now);
+T::eq('serial ngawur ditolak', 1, count($res['rejected']));
+T::ok('alasannya menyebut waktu', strpos((string) ($res['rejected'][0]['errors'][0] ?? ''), 'waktu') !== false,
+    json_encode($res['rejected']));
+
+// Kolom JAM yang diisi sebagai angka harus tetap ditolak dengan alasan yang
+// benar - bukan diam-diam berubah jadi tanggal.
+//
+// Serial Excel dan jam numerik sama-sama "sekitar 1400". Kalau konversi
+// terlalu longgar, `1400` di kolom jam akan jadi tanggal, dan operator akan
+// melihat jadwal di hari yang salah tanpa ada pesan apa pun.
+$jamAngka = xlsx_buatan([
+    '<c r="A1" t="inlineStr"><is><t>nomor</t></is></c>'
+    . '<c r="B1" t="inlineStr"><is><t>pesan</t></is></c>'
+    . '<c r="C1" t="inlineStr"><is><t>tanggal</t></is></c>'
+    . '<c r="D1" t="inlineStr"><is><t>jam</t></is></c>',
+    '<c r="A2"><v>81234567890</v></c>'
+    . '<c r="B2" t="inlineStr"><is><t>jamnya angka</t></is></c>'
+    . '<c r="C2"><v>' . $serialHariIni . '</v></c>'
+    . '<c r="D2"><v>1400</v></c>',       // 14:00 dalam format numerik Excel
+]);
+$res = Schedule::itemsFromXlsx($jamAngka, $defs, $now);
+T::eq('jam angka ditolak, bukan jadi tanggal lain', 1, count($res['rejected']),
+    json_encode($res['items']));
+T::eq('alasan penolakan menyebut waktu', 'waktu kirim tidak valid',
+    (string) ($res['rejected'][0]['errors'][0] ?? ''));
+
+// Dan harus tetap bisa menolak JAM TEKS dengan angka tanpa titik dua,
+// supaya alasan penolakannya jelas untuk user juga.
+$res = Schedule::itemsFromXlsx(Xlsx::write(['S' => [
+    ['nomor', 'pesan', 'tanggal', 'jam'],
+    ['081234567890', 'jam teks tanpa titik dua', '2026-10-10', '1400'],
+]]), $defs, $now);
+T::eq('jam teks "1400" juga ditolak', 1, count($res['rejected']));
+T::eq('alasannya tetap waktu', 'waktu kirim tidak valid',
+    (string) ($res['rejected'][0]['errors'][0] ?? ''));
+
+// Tanggal yang berupa teks dengan pemisah lain tetap jalan - konversi serial
+// tidak boleh merusak jalur yang sudah bekerja.
+$res = Schedule::itemsFromXlsx(Xlsx::write(['S' => [
+    ['nomor', 'pesan', 'tanggal', 'jam'],
+    ['081234567890', 'tanggal dd/mm', '10/10/2026', '09:00'],
+]]), $defs, $now);
+T::eq('tanggal teks dengan slash tetap jalan', 1, count($res['items']));
+T::eq('tanggal slash dibaca benar', '2026-10-10',
+    substr((string) ($res['items'][0]['data']['scheduled_at'] ?? ''), 0, 10));
+
+// ===========================================================================
+T::group('Schedule::itemsFromXlsx - penolakan');
+
+$res = Schedule::itemsFromXlsx('bukan zip sama sekali', $defs, $now);
+T::ok('file bukan zip ditolak dengan pesan', $res['error'] !== '', 'error kosong');
+T::ok('pesan menyuruh pakai Excel atau CSV',
+    stripos((string) $res['error'], 'csv') !== false
+    || stripos((string) $res['error'], 'excel') !== false,
+    'pesan: ' . $res['error']);
+
+$res = Schedule::itemsFromXlsx(Xlsx::write(['S' => []]), $defs, $now);
+T::eq('file kosong ditolak', 'File kosong. Tidak ada baris untuk dibaca.',
+    (string) $res['error']);
+
+$res = Schedule::itemsFromXlsx(
+    Xlsx::write(['S' => [['nomor', 'pesan']]]),
+    $defs,
+    $now
+);
+T::eq('hanya header ditolak', 'File hanya berisi header, tidak ada baris data.',
+    (string) $res['error']);
+
+// Kolom wajib hilang harus menyebut kolomnya, seperti jalur CSV.
+$res = Schedule::itemsFromXlsx(
+    Xlsx::write(['S' => [['kolom1', 'kolom2'], ['a', 'b']]]),
+    $defs,
+    $now
+);
+T::ok('kolom wajib hilang dilaporkan',
+    stripos((string) $res['error'], 'nomor') !== false, $res['error']);
+
+// start_at masih dihormati - alur broadcast tidak boleh rusak.
+$res = Schedule::itemsFromXlsx(Xlsx::write(['S' => [
+    ['nomor', 'pesan'],
+    ['081234567890', 'satu'],
+    ['081298765432', 'dua'],
+]]), ['start_at' => '2099-01-01 08:00:00'], $now);
+T::eq('start_at dipakai untuk jadwal tanpa kolom tanggal', 2, count($res['items']));
+T::eq('waktu pertama dari start_at', '2099-01-01 08:00:00',
+    (string) ($res['items'][0]['data']['scheduled_at'] ?? ''));
 
 // ===========================================================================
 exit(T::summary());

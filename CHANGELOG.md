@@ -1173,6 +1173,71 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Import jadwal dari file .xlsx
+
+`POST /schedules/preview` dan `/import` sekarang menerima `file_base64` —
+file `.xlsx` yang dikirim browser apa adanya, tanpa parsing di sisi browser.
+
+`Schedule::itemsFromXlsx()` mengikuti `itemsFromCsv()` persis sampai ke
+bentuk kembalannya, karena hasilnya langsung dipakai route yang sama. Kalau
+bentuknya beda, preview akan melaporkan field yang tidak ada saat import.
+
+### Tanggal dari Excel itu angka, bukan teks
+
+Kolom yang diformat sebagai Tanggal di Excel menyimpan **angka**:
+2026-10-10 = 46306, dihitung dari basis 1899-12-30 (bukan 12-31 — Excel punya
+lompatan hari di 1900 yang sudah jadi bagian dari format).
+
+Tanpa penanganan ini, angka itu ditolak sebagai "waktu kirim tidak valid". Dan
+kalau sampai lolos ke suatu tempat tanpa diperiksa, jauh lebih buruk: jadwalnya
+mendarat di tahun 1902, karena angka sekecil itu dibaca sebagai offset hari
+yang nyaris nol.
+
+Konversinya sengaja BATAS: `excelSerialToDate()` menolak serial di luar
+1..2958465. Tanpa batas atas, `1400` di kolom jam ikut dikira tanggal dan jadi
+tahun 2153 — dan operator tidak akan pernah diberi tahu jadwalnya salah hari.
+
+Konversi hanya berlaku untuk nilai yang benar-benar berbentuk serial
+(1–6 digit). Nilai lain dibiarkan apa adanya supaya `parseWhen()` yang
+menolaknya dengan pesan yang benar.
+
+### Base64 strict
+
+`base64_decode($v, true)` — mode strict. Tanpa itu, input yang rusak jadi byte
+acak yang mungkin kebetulan lolos, dan pesan errornya blames file yang
+padahal tidak pernah sampai dalam keadaan utuh.
+
+`.xlsx` + `csv`, atau `.xlsx` + `rows`, ditolak 422. Diam-diam mengabaikan
+salah satunya lebih buruk daripada menolak.
+
+### Test
+
+`php/tests/test_xlsx_http.php`, 34 assertion, suite baru di `run.php`.
+`test_schedule.php` naik dari 235 ke 265 assertion.
+
+Test import `.xlsx` merakit file-nya sendiri dengan `ZipArchive`, karena
+`Xlsx::write()` selalu menulis inline string. Kalau tidak, test cuma
+membuktikan writer dan reader saling kompatibel — bukan bahwa file dari Excel
+bisa dibaca.
+
+Serial Excel dihitung dari tanggal, bukan ditulis tangan. Dua jebakan yang
+sudah memakan waktu: `diff()` ikut memperhitungkan jam (selisihnya meleset
+satu hari), dan basisnya harus dalam zona waktu yang sama.
+
+### Dua bug di test-nya sendiri
+
+**`test_credentials()` mengembalikan `[username, password]`, bukan array dengan
+kunci.** Suite pertama ditulis `$creds['user']`, jadi login terkirim tanpa
+password dan semuanya dibalas 401/422 — pesan yang sama sekali tidak
+menyebut kredensial.
+
+**`Http::jar()` menerima NAMA, bukan path.** Suite pertama mengirim
+`tempnam(...)` sebagai nama jar; `req()` memanggil `Http::jar()` sendiri,
+jadi path-nya jadi ganda dan cookie session tidak pernah tersimpan.
+
+Keduanya berujung sama: 401 di setiap request, dan tidak ada jejak ke sebabnya
+di pesan mana pun.
+
 ## Modul `Xlsx`: tulis dan baca .xlsx tanpa library
 
 Fondasi untuk mengganti CSV dengan Excel. `php/lib/xlsx.php`, 52 assertion,

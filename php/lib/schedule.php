@@ -539,6 +539,65 @@ final class Schedule
     // =====================================================================
 
     /**
+     * Serial tanggal Excel -> 'Y-m-d'.
+     *
+     * Excel tidak menyimpan tanggal sebagai teks. Kolom yang diformat sebagai
+     * tanggal menyimpan ANGKA: 2026-10-10 = 46306. Kalau angka ini diteruskan
+     * apa adanya ke parseWhen(), dia ditolak sebagai tanggal tidak valid.
+     * Kalau suatu saat lolos tanpa sengaja, jauh lebih buruk: jadwalnya bisa
+     * mendarat di tahun 1902, karena angka sekecil itu dibaca sebagai offset
+     * hari yang nyaris nol.
+     *
+     * Basisnya 1899-12-30, bukan 12-31: Excel punya lompatan hari di 1900
+     * (29 Februari fiktif) dan itu sudah jadi bagian dari format, jadi
+     * memakai 12-31 akan menggeser SEMUA tanggal satu hari.
+     *
+     * Rentang dibatasi 1..2958465 (= 9999-12-31). Tanpa batas, angka yang
+     * sebenarnya jam - misalnya 1400 yang diketik di kolom jam - akan
+     * dikira tanggal dan jadi tahun 2156.
+     *
+     * @return string|null null kalau di luar rentang yang masuk akal
+     */
+    public static function excelSerialToDate(float $serial): ?string
+    {
+        $days = (int) floor($serial);
+
+        if ($days < 1 || $days > 2958465) {
+            return null;
+        }
+
+        $base = new DateTimeImmutable('1899-12-30', new DateTimeZone('UTC'));
+        return $base->modify('+' . $days . ' days')->format('Y-m-d');
+    }
+
+    /**
+     * Sel tanggal dari file .xlsx: kalau isinya serial Excel, ubah jadi
+     * 'Y-m-d'.
+     *
+     * Sel dari .xlsx bisa berupa teks (kalau operator memformat kolomnya
+     * sebagai Teks, atau kalau file-nya dibuat Xlsx::write) ATAU angka
+     * (kalau kolomnya diformat sebagai Tanggal di Excel).
+     *
+     * Yang TIDAK diubah: nilai di luar rentang serial yang masuk akal.
+     * Baris jam seperti `1400` dan tanggal ngawur seperti `32/13/2026` sudah
+     * ditangani parseWhen() dengan pesan yang benar. Di sini cukup
+     * opportunistik: kalau rentangnya cocok, konversi; kalau tidak,
+     * biarkan. Konversi yang "terbakar" di sini akan mengubah `1400` jadi
+     * tanggal tahun 2153 - dan kolom jam tidak seharusnya pernah jadi
+     * tanggal sama sekali.
+     */
+    private static function excelDateCell(string $raw): string
+    {
+        $raw = trim($raw);
+        if ($raw === '' || !preg_match('/^\d{1,6}$/', $raw)) {
+            return $raw;
+        }
+
+        $tanggal = self::excelSerialToDate((float) $raw);
+        return $tanggal ?? $raw;
+    }
+
+    /**
      * Ubah input sheet menjadi 'Y-m-d H:i:s'.
      *
      * Format yang diterima:
@@ -744,9 +803,9 @@ final class Schedule
         }
 
         // ---- waktu kirim -------------------------------------------------
-        $dateRaw  = self::cell($row, $map['date'] ?? null);
-        $timeRaw  = self::cell($row, $map['time'] ?? null);
-        $whenRaw  = self::cell($row, $map['when'] ?? null);
+        $dateRaw  = self::excelDateCell(self::cell($row, $map['date'] ?? null));
+        $timeRaw  = self::excelDateCell(self::cell($row, $map['time'] ?? null));
+        $whenRaw  = self::excelDateCell(self::cell($row, $map['when'] ?? null));
         $defaultT = (string) ($defaults['default_time'] ?? '09:00');
         $startAt  = trim((string) ($defaults['start_at'] ?? ''));
 
@@ -1001,6 +1060,60 @@ final class Schedule
         if ($rows === []) {
             $out            = self::emptyResult();
             $out['error']   = 'File kosong. Tidak ada baris untuk dibaca.';
+            return $out;
+        }
+
+        $header = array_shift($rows);
+        if ($rows === []) {
+            $out          = self::emptyResult();
+            $out['header'] = $header;
+            $out['error'] = 'File hanya berisi header, tidak ada baris data.';
+            return $out;
+        }
+
+        return self::itemsFromCells($header, $rows, $defaults, $now);
+    }
+
+    /**
+     * File .xlsx asli -> daftar item jadwal.
+     *
+     * Bentuk kembaliannya SAMA PERSIS dengan itemsFromCsv(), karena hasilnya
+     * langsung dipakai sched_cap() dan route yang sama. Kalau bentuknya beda,
+     * preview akan melaporkan field yang tidak ada saat import.
+     *
+     * Dua hal yang sudah ditangani sebelum sampai ke sini:
+     *
+     * 1. Operator bisa mengetik tanggal dan nomor sebagai ANGKA di Excel.
+     *    Nilainya dikonversi di itemFromRow(); lihat excelSerialToDate().
+     * 2. Sel kosong di tengah tidak boleh menggeser kolom - Xlsx::read()
+     *    menjaga posisi kolom dari atribut sel, bukan urutan.
+     *
+     * @param array<string,mixed> $defaults {message, default_time, start_at}
+     * @return array<int,mixed> lihat emptyResult()
+     */
+    public static function itemsFromXlsx(
+        string $binary,
+        array $defaults = [],
+        ?string $now = null
+    ): array {
+        if (!Xlsx::isXlsx($binary)) {
+            $out          = self::emptyResult();
+            $out['error'] = 'File bukan .xlsx yang valid. Unggah file Excel, '
+                . 'atau pakai CSV.';
+            return $out;
+        }
+
+        try {
+            [, $rows] = Xlsx::read($binary);
+        } catch (Throwable $e) {
+            $out          = self::emptyResult();
+            $out['error'] = 'File .xlsx tidak bisa dibaca. ' . $e->getMessage();
+            return $out;
+        }
+
+        if ($rows === []) {
+            $out          = self::emptyResult();
+            $out['error'] = 'File kosong. Tidak ada baris untuk dibaca.';
             return $out;
         }
 
