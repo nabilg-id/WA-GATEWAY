@@ -1115,3 +1115,11 @@ Tampilan memakai palet dari `design-system/wa-gateway/MASTER.md`:
   sesuai tema. Input memakai `--field`.
 - Belum diverifikasi di browser karena Chrome tidak terpasang. Test: `npm test`
   197/197, semua suite PHP lulus.
+
+## Light mode: header tabel dan avatar tidak terbaca
+
+- Header tabel (`thead th`) memakai overlay gelap 32%, sehingga di light mode
+  menjadi abu-abu gelap dengan teks abu-abu. Sekarang pakai `--thead-bg`
+  (ringan di light, gelap di dark).
+- Avatar memakai gradasi hijau ke abu-abu terang (`--purple` di light), dengan
+  teks putih. Sekarang gradasi hijau ke hijau gelap.
