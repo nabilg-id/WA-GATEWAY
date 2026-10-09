@@ -72,6 +72,16 @@ vendor/
 Screen Shot*.png
 screenshot*.png
 
+# --- Tooling AI agent ---
+#
+# .opencode/ berisi 170+ file skill milik OpenCode. Tidak pernah ter-track,
+# tapi juga tidak ter-ignore - jadi `git add -A` bisa memasukkan semuanya.
+# Kalau nanti pindah ke Claude Code, folder .claude/ yang menggantikannya.
+.opencode/
+
+# settings.local.json berisi izin per-pengguna, bukan untuk dibagikan.
+.claude/settings.local.json
+
 # --- OS / editor ---
 .DS_Store
 Thumbs.db

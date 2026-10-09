@@ -856,6 +856,35 @@ berbeda dari pratinjau, fitur ini tidak berguna karena user tidak bisa
 berbeda dari pratinjau, fitur ini tidak berguna karena user tidak bisa
 percaya pada apa yang dilihatnya.
 
+## CLAUDE.md + .claude/settings.json untuk pindah ke Claude Code
+
+Repositori ini sekarang punya konfigurasi Claude Code. Yang ditulis ke
+`CLAUDE.md` bukan deskripsi kode (Claude bisa baca sendiri), tapi pengetahuan
+yang costing banyak kesalahan:
+
+- **Jebakan XAMPP.** Test PHP dan HTTP test menjalankan kode di
+  `C:\xampp\htdocs\wa-gateway\`, bukan di repo. Edit repo tanpa menyalin =
+  test hijau tapi browser masih versi lama.
+- **Token bridge harus tiga tempat sama**: `.env`, `settings.NODE_API_TOKEN`,
+  `users.api_token`.
+- **`syncFullHistory` harus false** — kalau tidak, `428 Connection
+  Terminated`.
+- **`offline` bukan alasan melewati device di bootstrap** — status itu di-set
+  watchdog otomatis.
+- **`test_register.php` me-`TRUNCATE users`** dan TIDAK ikut `run.php`.
+- PHP 7.4, tanpa Composer, tanpa build step.
+- Commit + push setelah setiap perubahan; bahasa Indonesia untuk UI, komentar,
+  dan pesan commit.
+
+`.claude/settings.json` berisi permission per-perintah (test, git, curl,
+sync XAMPP) plus **deny** untuk file rahasia dan `git push --force`,
+`TRUNCATE`, `DROP DATABASE`. `WA_TEST_DB_NAME` diset di `env` supaya test
+tidak pernah ikut database produksi.
+
+`.gitignore` dapat tambahan `.opencode/` dan `.claude/settings.local.json`.
+`.opencode/` sebelumnya tidak ter-track tapi juga tidak ter-ignore — `git
+add -A` sudah hampir memassuk 170+ file tooling.
+
 ---
 
 # Test suite

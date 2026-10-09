@@ -1,0 +1,148 @@
+# WA-Gateway
+
+Bridge WhatsApp (Baileys) di VPS, terhubung ke dashboard PHP + MySQL di
+hosting cPanel. Satu repo, dua proses.
+
+```
+WhatsApp  <-->  Node.js + Baileys (VPS)  -->  HTTPS + Bearer token
+                                                     |
+                                                     v
+                                        api.php + MySQL (hosting)
+                                                     |
+                                                     v
+                                              dashboard (browser)
+```
+
+**Arahnya satu jalan, dan itu bukan pilihan.** Shared hosting biasanya
+memblokir outbound ke IP/port non-standar, jadi kalau PHP yang memulai
+request ke VPS, koneksinya timeout. Node selalu yang menghubungi hosting.
+
+---
+
+## WAJIB BACA DULU: repo ini bukan yang dilayani Apache
+
+```
+D:\PROJEK RIDIKC\WA-GATEWAY-main\   <- repo git, tempat kamu edit
+C:\xampp\htdocs\wa-gateway\         <- SALINAN yang dilayani Apache
+```
+
+Test PHP (`php tests\run.php`) dan HTTP test **menjalankan kode di XAMPP, bukan
+di repo**. Kalau kamu edit di repo lalu menjalankan test tanpa menyalin,
+test akan hijau sementara browser masih menampilkan versi lama — dan user
+melihat kode yang berbeda dari yang supposedly sudah diuji.
+
+Setelah mengubah file di `php\`, selalu:
+
+```bat
+copy /y php\api.php          C:\xampp\htdocs\wa-gateway\api.php
+copy /y php\lib\*.php       C:\xampp\htdocs\wa-gateway\lib\
+copy /y php\js\**\*.js      C:\xampp\htdocs\wa-gateway\js\
+copy /y php\css\*.css        C:\xampp\htdocs\wa-gateway\css\
+copy /y php\app.html         C:\xampp\htdocs\wa-gateway\app.html
+```
+
+Before menyalin `api.php`, cek dulu `C:\xampp\htdocs\wa-gateway\error_log`
+atau `C:\xampp\apache\logs\error.log` — pesan error dari request terakhir
+ada di sana, dan jauh lebih cepat daripada menebak.
+
+## Test
+
+```bat
+npm test                                    :: Node, dari root repo
+php tests\run.php                           :: PHP, dari folder php\
+set WA_TEST_DB_NAME=wa_gateway_test
+php tests\run.php
+```
+
+`php tests\run.php` menjalankan 8 suite sebagai subprocess. Kalau sebuah suite
+butuh HTTP, XAMPP harus hidup di `http://localhost/wa-gateway`.
+
+**`php tests\test_register.php` TIDAK ikut `run.php` dan tidak boleh dijalankan
+sembarangan.** Suite itu me-`TRUNCATE` tabel `users` untuk menguji bootstrap
+instalasi baru, jadi HANYA boleh jalan dengan `WA_TEST_DB_NAME` yang menunjuk
+database uji. Menjalankannya tanpa env var itu berarti menghapus akun admin
+sungguhan.
+
+Test yang butuh login membaca kredensial dari `php/tests/credentials.php`
+(lokal, ter-ignore) atau env `WAGW_TEST_USER` / `WAGW_TEST_PASS`. Kalau tidak
+ada, suite **skip dengan alasan jelas** — bukan lulus diam-diam.
+
+## Aturan teknis
+
+- **PHP 7.4**, tanpa Composer, tanpa autoloader, tanpa build step. Jangan
+  pakai fitur PHP 8 (named arguments, constructor promotion, `match`).
+- **Node.js >= 20**, dependency hanya Baileys + express + dotenv. Tidak ada
+  test framework eksternal — semuanya `node --test` bawaan.
+- **Semua fungsi UI wajib defensive terhadap `undefined`.** Kalau nilainya
+  belum termuat, tampilkan `0`, bukan teks `"undefined"`. `fmtNum()` memanggil
+  `Number()`, jadi string rentang seperti `"3 detik - 7 detik"` akan jadi
+  `NaN` dan muncul di layar.
+- CSS dibangun dari custom property di `:root`. Ganti tema di sana, jangan
+  menimpa warna per kelas.
+
+## Yang sering jadi jebakan
+
+### `syncFullHistory` WA
+
+`src/whatsapp/` harus `syncFullHistory: false`. Mengaktifkannya memicu
+`428 Connection Terminated` dari WhatsApp.
+
+### Token bridge harus tiga tempat yang sama
+
+`.env` `GATEWAY_TOKEN` == `settings.NODE_API_TOKEN` == `users.api_token`.
+
+Pencocokan token dilakukan per-sesi di PHP. Kalau satu tidak cocok, Node
+dapat `401` terus-menerus dan **tidak ada yang kelihatan dari dashboard** —
+device tetap `connected` karena itu jalur event WhatsApp yang terpisah dari
+worker. Kalau saja worker/bridge bermasalah, cek `/health` lebih dulu.
+
+### Device tidak auto-start kalau statusnya `offline`
+
+Status `offline` di-set otomatis oleh watchdog saat heartbeat basi. Jadi
+`offline` **tidak boleh** dipakai sebagai alasan melewati device di
+bootstrap — kalau iya, tiap restart Node butuh operator menekan tombol manual
+(`tests/unit/bootstrapDevice.test.js` menjaga hal ini).
+
+Status yang benar-benar berarti "operator sengaja_dimatikan": `disconnected`
+dan `failed`.
+
+### Server restart = perangkat baru
+
+`/health` changed, tapi session WhatsApp tidak. Kalau WhatsApp tiba-tiba
+meminta scan ulang setelah restart Node, itu bukan bug — device Baileys
+menganggapnya device baru karena tidak ada yang bilang "ini yang sudah
+terhubung".
+
+## Alur kerja
+
+1. Baca `CHANGELOG.md` bagian terakhir — itu catatan bug yang sudah
+   diperbaiki beserta alasannya. Jangan mengulanginya.
+2. Tulis test yang gagal dulu, baru implementasi.
+3. Jalankan `npm test` + `php tests\run.php`.
+4. Kalau ada bugfix penting: **matikan fix-nya sementara**, buktikan test
+   gagal, pasang lagi. Fix yang tidak pernah gagal sama sekali belum
+   terbukti bekerja. Lihat tabel "Validasi dengan mutation test" di
+   `CHANGELOG.md`.
+5. Update `CHANGELOG.md` — selalu. Termasuk test yang sempat hijau tanpa
+   memeriksa apa pun, dan bug di test itu sendiri.
+6. Commit + push setelah setiap perubahan yang sudah hijau.
+
+Format commit: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
+Subject dalam bahasa Indonesia, cuerpo/body bullet di bawahnya.
+
+## Jangan pernah commit
+
+`.env`, `php/config.php`, `php/tests/credentials.php`, `sessions/`,
+`auth_info_baileys/`, `*.log`, `*.png`, `*.bak`.
+
+File-file itu sudah ter-ignore, tapi `git add -A` tetap bisa memasukkan kalau
+.gitignore-nya berubah. Cek `git status` sebelum commit.
+
+## Bahasa
+
+Semua komentar, teks UI, dan pesan commit dalam **Bahasa Indonesia**. Ini
+memang gaya repo ini — jangan campur dengan Inggris kecuali nama API/istilah
+teknis yang memang Inggris.
+
+Komentar menjelaskan **kenapa**, bukan apa. Kalau kodenya sudah cukup jelas,
+jangan tambahkan komentar.
