@@ -10,13 +10,17 @@ const PageRiwayat = {
     date_from: '', date_to: '', limit: 25, cursor: null
   },
   devices: [],
+  view: 'tabel',
 
   async render() {
     PageRiwayat.devices = await loadDevices(true);
 
+    const isChat = PageRiwayat.view === 'chat';
     const filterBox = buildFilterBar();
 
-    const table = el('div', { id: 'riwayatTable' }, loadingState('Memuat riwayat...'));
+    const table = el('div', { id: 'riwayatTable' }, loadingState(
+      isChat ? 'Memuat percakapan...' : 'Memuat riwayat...'
+    ));
 
     const node = el('div', {}, [
       el('div', { class: 'card' }, [
@@ -26,6 +30,7 @@ const PageRiwayat = {
             el('div', { class: 'sub', id: 'riwayatCount', text: '' })
           ]),
           el('div', { class: 'spacer' }),
+          viewToggle(),
           el('div', { class: 'chips' }, [
             el('button', {
               class: 'btn btn-sm', type: 'button',
@@ -49,7 +54,9 @@ const PageRiwayat = {
       node: node,
       ctx: {},
       mount: function () {
-        PageRiwayat.load($id('riwayatTable') || table);
+        const box = $id('riwayatTable') || table;
+        if (PageRiwayat.view === 'chat') PageRiwayat.loadChats(box);
+        else PageRiwayat.load(box);
       }
     };
   },
@@ -196,7 +203,9 @@ function buildFilterBar() {
 
 PageRiwayat.reload = function () {
   const t = $id('riwayatTable');
-  if (t) PageRiwayat.load(t);
+  if (!t) return;
+  if (PageRiwayat.view === 'chat') PageRiwayat.loadChats(t);
+  else PageRiwayat.load(t);
 };
 
 PageRiwayat.resetFilters = function () {
@@ -352,6 +361,155 @@ PageRiwayat.goToPage = function (idx) {
   }
   PageRiwayat.reload();
 };
+
+/* ------------------------------------------------------------ percakapan --- */
+
+/** Tombol pindah antara tampilan tabel dan tampilan chat. */
+function viewToggle() {
+  const mk = function (key, label) {
+    return el('button', {
+      class: 'btn btn-sm' + (PageRiwayat.view === key ? ' btn-primary' : ''),
+      type: 'button',
+      onclick: function () {
+        if (PageRiwayat.view === key) return;
+        PageRiwayat.view = key;
+        PageRiwayat.activeChat = null;
+        Router.resolve();
+      }
+    }, [label]);
+  };
+  return el('div', { class: 'chips' }, [mk('tabel', 'Tabel'), mk('chat', 'Percakapan')]);
+}
+
+/** Label status untuk gelembung pesan keluar. */
+const CHAT_STATUS_LABEL = {
+  queued: 'Antre', sent: 'Terkirim', delivered: 'Diterima',
+  read: 'Dibaca', failed: 'Gagal', received: ''
+};
+
+PageRiwayat.loadChats = function (box) {
+  const f = PageRiwayat.filters;
+  renderInto(box, loadingState('Memuat percakapan...'));
+
+  Api.conversations({ device_id: f.device_id, search: f.search }).then(function (r) {
+    const items = (r && r.items) || [];
+
+    const cnt = $id('riwayatCount');
+    if (cnt) cnt.textContent = fmtNum(items.length) + ' percakapan';
+
+    if (!items.length) {
+      renderInto(box, emptyState(
+        f.search || f.device_id ? 'Tidak ada hasil' : 'Belum ada percakapan',
+        'Percakapan akan muncul setelah ada pesan masuk atau keluar.',
+        'history'
+      ));
+      return;
+    }
+
+    // Grup dan kontak dipisah supaya chat personal tidak tertimbun grup.
+    const groups = items.filter(function (c) { return c.is_group; });
+    const contacts = items.filter(function (c) { return !c.is_group; });
+
+    renderInto(box, el('div', { class: 'chat-layout' }, [
+      el('div', { class: 'chat-list' }, [
+        chatSection('Grup', groups),
+        chatSection('Kontak', contacts)
+      ]),
+      el('div', { class: 'chat-thread', id: 'chatThread' }, [
+        emptyState('Pilih percakapan', 'Klik nomor di sebelah kiri untuk membuka chat.', 'history')
+      ])
+    ]));
+  }).catch(function (err) {
+    renderInto(box, errorState(err, function () { PageRiwayat.loadChats(box); }));
+  });
+};
+
+/** Satu bagian daftar (Grup / Kontak). Bagian kosong tidak ditampilkan. */
+function chatSection(title, list) {
+  if (!list.length) return null;
+  return el('div', { class: 'chat-section' }, [
+    el('div', { class: 'chat-section-title', text: title + ' (' + fmtNum(list.length) + ')' })
+  ].concat(list.map(chatListItem)));
+}
+
+function chatListItem(c) {
+  const active = PageRiwayat.activeChat === c.chat_jid;
+  const name = c.is_group
+    ? 'Grup ' + truncate(c.chat_jid, 18)
+    : (c.sender_name || c.pretty_phone || truncate(c.chat_jid, 22));
+
+  return el('button', {
+    type: 'button',
+    class: 'chat-item' + (active ? ' active' : ''),
+    onclick: function () { PageRiwayat.openChat(c.chat_jid, name, this, !!c.is_group); }
+  }, [
+    el('div', { class: 'chat-item-top' }, [
+      el('span', { class: 'cell-strong', text: name }),
+      el('span', { class: 'cell-sub', text: fmtDateTime(c.last_at) })
+    ]),
+    el('div', { class: 'chat-item-bottom' }, [
+      el('span', { class: 'cell-sub', text: truncate(c.last_text || '(tanpa teks)', 60) }),
+      el('span', { class: 'badge badge-muted', text: fmtNum(c.total) })
+    ])
+  ]);
+}
+
+PageRiwayat.openChat = function (jid, title, btn, isGroup) {
+  PageRiwayat.activeChat = jid;
+  document.querySelectorAll('.chat-item').forEach(function (b) {
+    b.classList.toggle('active', b === btn);
+  });
+
+  const thread = $id('chatThread');
+  if (!thread) return;
+  renderInto(thread, loadingState('Memuat chat...'));
+
+  // API mengembalikan terbaru dulu; chat dibaca dari atas ke bawah.
+  Api.messages({ chat_jid: jid, limit: 200 }).then(function (r) {
+    const items = ((r && r.items) || []).slice().reverse();
+
+    renderInto(thread, el('div', {}, [
+      el('div', { class: 'chat-head' }, [
+        el('span', { class: 'cell-strong', text: title }),
+        el('span', {
+          class: 'badge ' + (isGroup ? 'badge-info' : 'badge-muted'),
+          text: isGroup ? 'Grup' : 'Kontak'
+        })
+      ]),
+      el('div', { class: 'chat-body', id: 'chatBody' },
+        items.length ? items.map(function (m) { return chatBubble(m, isGroup); }) : [
+          emptyState('Belum ada pesan', '', 'history')
+        ])
+    ]));
+
+    const body = $id('chatBody');
+    if (body) body.scrollTop = body.scrollHeight;
+  }).catch(function (err) {
+    renderInto(thread, errorState(err, function () { PageRiwayat.openChat(jid, title, btn, isGroup); }));
+  });
+};
+
+function chatBubble(m, isGroup) {
+  const isOut = m.direction === 'out';
+  const statusText = isOut ? (CHAT_STATUS_LABEL[m.status] || '') : '';
+  // Di grup, pesan masuk bisa dari banyak orang: tampilkan siapa pengirimnya.
+  const sender = !isOut && isGroup
+    ? (m.sender_name || m.pretty_phone || truncate(m.sender_jid, 22) || '')
+    : '';
+
+  return el('div', { class: 'chat-row ' + (isOut ? 'out' : 'in') }, [
+    el('div', { class: 'chat-bubble' }, [
+      sender ? el('div', { class: 'chat-sender', text: sender }) : null,
+      el('div', { class: 'chat-text', text: m.text || '(tanpa teks)' }),
+      el('div', { class: 'chat-meta' }, [
+        el('span', { text: fmtDateTime(m.created_at) + (statusText ? ' · ' + statusText : '') }),
+        m.status === 'failed' && m.error
+          ? el('div', { class: 'chat-error', text: m.error })
+          : null
+      ])
+    ])
+  ]);
+}
 
 /* --------------------------------------------------------------- aksi --- */
 

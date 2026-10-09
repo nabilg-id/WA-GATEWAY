@@ -690,6 +690,12 @@ $R->get('/api/v1/messages/stats', function (array $p): void {
     ApiResponse::ok(Repo::messages()->stats(Validate::query()));
 });
 
+// Daftar percakapan untuk tampilan chat di Riwayat. Isi satu percakapan
+// tetap diambil lewat /messages?chat_jid=... yang sudah ada.
+$R->get('/api/v1/conversations', function (array $p): void {
+    ApiResponse::ok(Repo::messages()->conversations(Validate::query()));
+});
+
 $R->get('/api/v1/messages/export', function (array $p): void {
     $csv = Repo::messages()->exportCsv(Validate::query());
     Audit::log('messages.exported', 'messages', null, []);

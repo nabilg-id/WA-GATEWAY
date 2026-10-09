@@ -229,6 +229,7 @@ const Api = {
 
   messages(params) { return Api.get('/messages' + qs(params)); },
   messageStats(params) { return Api.get('/messages/stats' + qs(params)); },
+  conversations(params) { return Api.get('/conversations' + qs(params)); },
   deleteMessages(params) { return Api.post('/messages/bulk', params); },
 
   // ------------------------------------------------------------ contacts ---

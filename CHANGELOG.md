@@ -999,3 +999,25 @@ memanggil `tick()` — bukan `runBatch()` — supaya tidak bisa lolos lagi.
   wall-clock pada pengiriman Baileys sungguhan
 - Registrasi end-to-end lewat browser (UI form Daftar) — API-nya sudah diuji
   langsung terhadap server Apache lokal
+## Riwayat: tampilan Percakapan (chat)
+
+Halaman Riwayat hanya punya tabel pesan flat, jadi sulit mengikuti satu
+nomor dari awal sampai akhir. Ditambah tombol **Tabel | Percakapan**:
+
+- Tampilan Percakapan: daftar nomor di kiri (urut dari yang paling baru,
+  dengan pesan terakhir dan jumlah pesan), klik satu nomor untuk membuka
+  gelembung chat di kanan (pesan masuk di kiri, keluar di kanan).
+- Backend: `MessageRepo::conversations()` + `GET /api/v1/conversations`.
+  Dikelompokkan per `chat_jid` di SQL, dengan `LIMIT` pada jumlah percakapan.
+  Isi chat memakai `/messages?chat_jid=...` yang sudah ada.
+- Filter yang berlaku di tampilan Percakapan: device dan cari. Arah, sumber,
+  dan rentang tanggal hanya berlaku di tampilan Tabel.
+- Isi satu chat dibatasi 200 pesan terakhir (batas `list()`).
+- Daftar dipisah jadi bagian **Grup** dan **Kontak** (memakai `is_group` dari
+  API). Di grup, pesan masuk menampilkan nama pengirimnya, dan header chat
+  diberi label Grup/Kontak.
+
+**Status test:** test (`tests/unit/riwayatChat.test.js`) ditulis **setelah**
+implementasi, bukan sebelumnya, dan bersifat statis (membaca sumber). Belum
+ada mutation test untuk fitur ini. `npm test` 189/189 dan `php tests\run.php`
+semua suite lulus.

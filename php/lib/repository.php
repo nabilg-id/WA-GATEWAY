@@ -637,6 +637,63 @@ final class MessageRepo
     }
 
     /**
+     * Daftar percakapan: satu baris per chat_jid, berisi pesan terakhirnya.
+     *
+     * Dikelompokkan di SQL (bukan di PHP) supaya LIMIT berlaku pada jumlah
+     * percakapan, bukan jumlah pesan. Chat diurutkan dari yang paling baru.
+     *
+     * @param array<string,mixed> $q
+     */
+    public function conversations(array $q): array
+    {
+        $limit  = max(1, min(200, (int) ($q['limit'] ?? 100)));
+        $where  = ['1=1'];
+        $params = [];
+
+        if (!empty($q['device_id'])) {
+            $where[] = 'device_id = ?';
+            $params[] = (int) $q['device_id'];
+        }
+        if (!empty($q['search'])) {
+            $where[] = '(text LIKE ? OR chat_jid LIKE ? OR sender_name LIKE ?)';
+            $like = '%' . (string) $q['search'] . '%';
+            array_push($params, $like, $like, $like);
+        }
+
+        $w = implode(' AND ', $where);
+
+        $rows = Db::fetchAll(
+            "SELECT lm.chat_jid, c.total, c.last_at,
+                    lm.text AS last_text, lm.direction AS last_direction,
+                    lm.sender_name, lm.sender_phone, lm.sender_jid,
+                    lm.device_id, d.device_code
+             FROM (
+                 SELECT chat_jid, COUNT(*) AS total,
+                        MAX(created_at) AS last_at, MAX(id) AS last_id
+                 FROM messages
+                 WHERE {$w}
+                 GROUP BY chat_jid
+                 ORDER BY last_at DESC
+                 " . Db::limit($limit, 0) . "
+             ) c
+             JOIN messages lm ON lm.id = c.last_id
+             LEFT JOIN devices d ON d.id = lm.device_id
+             ORDER BY c.last_at DESC",
+            $params
+        );
+
+        foreach ($rows as $i => $r) {
+            $rows[$i]['total'] = (int) $r['total'];
+            $rows[$i]['pretty_phone'] = $r['sender_phone'] !== null
+                ? Validate::prettyPhone((string) $r['sender_phone'])
+                : Validate::prettyPhone((string) $r['sender_jid']);
+            $rows[$i]['is_group'] = strpos((string) $r['chat_jid'], '@g.us') !== false;
+        }
+
+        return ['items' => $rows, 'limit' => $limit];
+    }
+
+    /**
      * @param array<string,mixed> $q
      */
     public function stats(array $q): array
