@@ -1123,3 +1123,6 @@ Tampilan memakai palet dari `design-system/wa-gateway/MASTER.md`:
   (ringan di light, gelap di dark).
 - Avatar memakai gradasi hijau ke abu-abu terang (`--purple` di light), dengan
   teks putih. Sekarang gradasi hijau ke hijau gelap.
+- `--surface` dan `--surface-2` di light mode memakai `--tint-rgb` (slate gelap)
+  karena penggantian global. Akibatnya kartu dan sidebar jadi gelap dengan teks
+  gelap. Sekarang pakai putih literal.
