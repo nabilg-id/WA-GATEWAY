@@ -99,7 +99,13 @@ $R->put('/api/v1/devices/{id}', function (array $p): void {
         }
         if ($newCode !== $device['device_code']) {
             if (Repo::devices()->findByCode($newCode) !== null) {
-                ApiResponse::fail('Device ID "' . $newCode . '" sudah dipakai device lain.', 409);
+                // "Device code", bukan "Device ID": kolom devices.id
+                // sekarang juga punya UI sendiri, dan salah menyebutnya
+                // bikin operator mengira yang bentrok itu kolom angka.
+                ApiResponse::fail(
+                    'Device code "' . $newCode . '" sudah dipakai device lain.',
+                    409
+                );
             }
             $patch['device_code'] = $newCode;
             $oldCode = (string) $device['device_code'];

@@ -230,17 +230,48 @@ function wireDeviceModals() {
       notes: val('mEdNotes')
     };
 
+    // Device code hanya dikirim kalau berubah. Kalau selalu dikirim, kode
+    // lama ikut terkirim ulang dan server menganggapnya bentrok dengan
+    // dirinya sendiri.
+    const oldCode = $id('modalEditDevice').getAttribute('data-code') || '';
+    const newCode = val('mEdCode');
+    if (newCode !== oldCode) {
+      if (!newCode) {
+        Toast.warn('Device code tidak boleh kosong.');
+        $id('mEdCode').focus();
+        return;
+      }
+      patch.device_code = newCode;
+    }
+
     btn.disabled = true;
     Api.updateDevice(id, patch)
-      .then(function () {
+      .then(function (res) {
         Modal.close('modalEditDevice');
-        Toast.ok('Device diperbarui.');
-        loadDevices(true);
-        PageDevices.refresh();
+        // code_changed hanya true kalau device_code benar-benar diganti.
+        // Kalau tidak, pesan singkat tetap cukup.
+        if (res && res.code_changed) {
+          Toast.ok('Device code "' + oldCode + '" -> "' + patch.device_code
+            + '". Antrean ikut dipindah.');
+        } else {
+          Toast.ok('Device diperbarui.');
+        }
+        return loadDevices(true).then(function () {
+          PageDevices.refresh();
+          // QR ikut memakai kode baru, jadi harus dimuat ulang supaya
+          // tautan yang dibagikan tidak menunjuk folder yang sudah tidak ada.
+          if (res && res.code_changed) {
+            loadQr(id);
+          }
+        });
       })
       .catch(function (err) {
         btn.disabled = false;
-        Toast.apiError(err);
+        if (err instanceof ApiError && err.fields && err.fields.device_code) {
+          Toast.error('Device code: ' + err.fieldText('device_code'));
+        } else {
+          Toast.apiError(err);
+        }
       });
   });
 
@@ -305,6 +336,10 @@ function changeDeviceId(d) {
 function openEditDevice(d) {
   const m = $id('modalEditDevice');
   m.setAttribute('data-id', d.id);
+  // Disimpan supaya Submit bisa membandingkan kode lama dengan yang diketik
+  // dan hanya mengirim device_code kalau benar-benar berubah.
+  m.setAttribute('data-code', d.device_code || '');
+  $id('mEdCode').value = d.device_code || '';
   $id('mEdName').value = d.name || '';
   $id('mEdPhone').value = d.phone_number || '';
   $id('mEdNotes').value = d.notes || '';

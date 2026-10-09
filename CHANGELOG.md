@@ -1173,6 +1173,67 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Device Code bisa diedit dari dashboard
+
+Modal Edit Device sekarang punya field **Device Code**.
+
+`'PUT /devices/{id}'` sudah menerima `device_code` sejak awal — memindahkan
+`command_queue`, `message_queue`, dan `scheduled_messages` ke kode baru dalam
+satu transaksi, plus mengembalikan penanda `code_changed`. Yang tidak ada
+adalah **form-nya**: modal cuma berisi Nama, Nomor HP, dan Catatan. Jadi
+kemampuan itu ada di server tapi operator tidak pernah bisa menyentuhnya.
+
+Yang ditambahkan:
+
+- Field Device Code di modal Edit Device, diisi kode yang sedang dipakai.
+- Peringatan di dalam modal: device code adalah nama folder session di VPS.
+- Pesan toast yang menyebut kode lama dan kode baru saat diganti, karena
+  antrean ikut berpindah dan itu bukan hal yang terlihat.
+- QR dimuat ulang setelah kode diganti, supaya tautan yang sudah dibagikan
+  tidak menunjuk kode yang sudah tidak ada.
+
+### Dua aturan yang menjaga form ini tidak merusak device
+
+**`device_code` hanya dikirim kalau berubah.** Kalau selalu dikirim, kode lama
+terkirim ulang setiap kali operator hanya ingin mengubah Nama. Server akan
+melihatnya sebagai bentrok dengan device itu sendiri, dan operator akan
+mengira device-nya yang bermasalah. Kode lama disimpan sebagai atribut
+`data-code` di modal supaya bisa dibandingkan.
+
+**Kode kosong ditolak di sisi klien** sebelum request dikirim. Mengirim string
+kosong akan melewati validasi format di server (`""` lolos sebagai kode yang
+sah) lalu menggagalkan update dengan pesan "Tidak ada field yang diubah" —
+pesan yang tidak menjelaskan apa pun.
+
+### Istilah yang diperbaiki
+
+Pesan bentrok `device_code` sebelumnya berbunyi `Device ID "..." sudah dipakai
+device lain.` Sekarang `Device code "..." sudah dipakai device lain.`
+
+Setelah kolom ID (angka) dapat UI sendiri, "Device ID" jadi dua arti. Operator
+yang mendapat pesan ini akan pergi menebak kolom angka.
+
+### Test
+
+`tests/unit/deviceCodeEdit.test.js`, 12 assertion. Semuanya membaca sumber
+(`app.html`, `devices.js`, `routes/devices.php`) karena yang hilang adalah
+form — route-nya sudah benar sejak awal, jadi test route saja akan tetap hijau
+walaupun field-nya dihapus.
+
+Mutasi yang dilakukan: field `mEdCode` dihapus dari `app.html`, lalu suite
+dijalankan. Dua assertion gagal, termasuk assertion utama yang memastikan
+field itu ada. Setelah form dikembalikan, suite hijau.
+
+Ada juga assertion yang mengecek tidak ada `id="m..."` yang dipakai dua kali di
+`app.html`. Kalau modal Tambah dan modal Edit memakai id yang sama,
+`$id('mEdCode')` di halaman Edit bisa mengambil input dari modal yang salah,
+dan `device_code` yang terkirim selalu kosong — gejalanya subtle dan sulit
+dibacakan dari request yang gagal.
+
+Verifikasi HTTP langsung ke Apache: 15 pemeriksaan hijau, termasuk kode yang
+sama tidak dianggap bentrok, kode yang dipakai device lain ditolak 409, dan
+device code tidak valid ditolak 422.
+
 ## `devices.id` bisa dipindah sendiri
 
 Owner yang pindah ke program baru mendapat `devices.id` yang berbeda, padahal
@@ -1194,10 +1255,8 @@ di VPS). Kedua hal itu sering tertukar, jadi keduanya sekarang dipisah jelas.
 - `devices.device_code` — string, nama folder session di VPS.
 
 Yang dipindah di fitur ini hanya `id`. `device_code` punya alur penggantian
-sendiri yang sudah ada (ikut memindahkan `command_queue`, `message_queue`,
-`scheduled_messages` dalam satu transaksi). Konfirmasi di UI menyebut
-device code yang **tidak** ikut berubah, supaya operator tidak mengira
-session WhatsApp-nya ikut pindah.
+sendiri yang sudah ada — dan sekarang juga punya formnya di modal Edit Device
+(lihat bagian Device Code di atas).
 
 ### Foreign key adalah syarat, bukan detail
 

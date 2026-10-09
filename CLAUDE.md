@@ -109,10 +109,14 @@ dan `failed`.
 ### `devices.id` vs `devices.device_code` bukan hal yang sama
 
 `id` = kolom `INT` (primary key). `device_code` = string, nama folder session
-WhatsApp di VPS. Halaman Devices menampilkan keduanya karena operator biasa
-tertukar. Hanya `device_code` yang boleh dipindah lewat `PUT /devices/{id}`;
-memindah `id` harus lewat `PUT /devices/{id}/device-id`, yang menolak id yang
-sudah dipakai device lain.
+WhatsApp di VPS. Keduanya punya UI sendiri karena operator biasa tertukar.
+
+- `device_code` dipindah lewat `PUT /devices/{id}`, formnya di modal Edit
+  Device. `command_queue`, `message_queue`, dan `scheduled_messages` ikut
+  dipindah dalam satu transaksi. Folder `sessions/<kode>` di VPS **tidak**
+  ikut dipindah — kalau tidak, device perlu scan QR ulang.
+- `id` dipindah lewat `PUT /devices/{id}/device-id`, yang menolak id yang sudah
+  dipakai device lain.
 
 Memindah `id` hanya bisa jalan kalau FK `fk_replies_device` dan
 `fk_msg_device` sudah `ON UPDATE CASCADE`. Tanpa itu MySQL menolak dengan

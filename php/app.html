@@ -153,6 +153,18 @@
   <div class="modal">
     <div class="modal-head"><h3>Edit Device</h3></div>
     <div class="modal-body">
+      <div class="alert alert-warn">
+        Device code adalah nama folder session WhatsApp di VPS. Kalau diganti,
+        folder di VPS harus dipindah ke nama baru supaya tidak perlu scan QR
+        ulang. Antrean pesan dan jadwal ikut mengikuti kode baru.
+      </div>
+      <div class="form-row">
+        <label for="mEdCode">Device Code</label>
+        <input type="text" id="mEdCode" maxlength="64" placeholder="nabil">
+        <div class="help">
+          Berbeda dengan kolom ID (angka) di tabel. Huruf, angka, _ dan - saja.
+        </div>
+      </div>
       <div class="form-row">
         <label for="mEdName">Nama Tampilan</label>
         <input type="text" id="mEdName" maxlength="128">
