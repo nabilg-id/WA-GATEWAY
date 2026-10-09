@@ -79,15 +79,44 @@ test('label status gelembung mencakup semua nilai enum messages.status', () => {
   }
 });
 
-test('daftar percakapan dipisah jadi Grup dan Kontak', () => {
+test('daftar percakapan punya tab Grup dan Kontak yang bisa dipilih', () => {
   const src = read('js', 'pages', 'riwayat.js');
-  assert.ok(/chatSection\('Grup', groups\)/.test(src), 'bagian Grup harus ada');
-  assert.ok(/chatSection\('Kontak', contacts\)/.test(src), 'bagian Kontak harus ada');
+  assert.ok(/chatTab\('group', 'Grup'/.test(src), 'tab Grup harus ada');
+  assert.ok(/chatTab\('contact', 'Kontak'/.test(src), 'tab Kontak harus ada');
+  assert.ok(/isGroupTab \? groups : contacts/.test(src), 'isi daftar mengikuti tab yang dipilih');
   assert.ok(/c\.is_group/.test(src), 'pemisahan harus memakai is_group dari API');
+});
+
+test('nama chat memakai nama dari WhatsApp, bukan JID', () => {
+  const src = read('js', 'pages', 'riwayat.js');
+  const m = src.match(/function chatDisplayName\(c\) \{[\s\S]*?\n\}/);
+  assert.ok(m, 'chatDisplayName harus ada');
+  assert.ok(/c\.chat_name/.test(m[0]), 'nama utama harus chat_name dari contacts');
+  assert.ok(!/return c\.chat_jid/.test(m[0]), 'tidak boleh fallback ke JID mentah');
 });
 
 test('pesan masuk di grup menampilkan nama pengirim', () => {
   const src = read('js', 'pages', 'riwayat.js');
   assert.ok(/!isOut && isGroup/.test(src), 'nama pengirim hanya untuk pesan masuk di grup');
   assert.ok(/chatBubble\(m, isGroup\)/.test(src), 'chatBubble harus menerima flag grup');
+});
+
+test('export bisa dibatasi ke satu chat atau satu tipe', () => {
+  const src = read('js', 'pages', 'riwayat.js');
+  assert.ok(/function exportCsv\(scope, label\)/.test(src), 'exportCsv harus menerima cakupan');
+  assert.ok(/chat_jid: jid/.test(src), 'tombol export chat harus mengirim chat_jid');
+  assert.ok(/chat_type: PageRiwayat\.chatType/.test(src), 'tombol export tab harus mengirim chat_type');
+
+  const repo = read('lib', 'repository.php');
+  assert.ok(/\$q\['chat_type'\]/.test(repo), 'list() harus membaca filter chat_type');
+});
+
+test('grup disimpan dengan JID grupnya dan nama dari groupMetadata', () => {
+  const api = read('api.php');
+  assert.ok(/chat_name/.test(api) && /\$chatJid/.test(api) && /@g\.us/.test(api),
+    'event pesan harus menyimpan nama grup dengan kunci chat_jid');
+
+  const handler = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'whatsapp', 'handler.js'), 'utf8');
+  assert.ok(/groupMetadata\(jid\)/.test(handler), 'handler harus mengambil subject grup');
+  assert.ok(/chat_name: chatName/.test(handler), 'handler harus mengirim chat_name');
 });

@@ -1021,3 +1021,30 @@ nomor dari awal sampai akhir. Ditambah tombol **Tabel | Percakapan**:
 implementasi, bukan sebelumnya, dan bersifat statis (membaca sumber). Belum
 ada mutation test untuk fitur ini. `npm test` 189/189 dan `php tests\run.php`
 semua suite lulus.
+
+## Percakapan: grup tidak punya nama, dan tab Grup/Kontak tidak terpisah
+
+Dua masalah di tampilan Percakapan:
+
+- **Nama grup tidak pernah tersimpan.** Event pesan memakai `sender_jid`
+  (pengirim) untuk mengisi `contacts`, jadi grup tidak punya baris sendiri.
+  Daftar menampilkan nama pengirim terakhir atau ID grup.
+- **Nomor chat keluar salah.** Percakapan yang hanya berisi pesan keluar
+  diberi nomor dari `sender_jid`, yaitu akun sendiri.
+
+Perbaikan:
+
+- Node mengambil subject grup lewat `groupMetadata()` (di-cache 1 jam) dan
+  mengirimnya sebagai `chat_name`. PHP menyimpannya ke `contacts` dengan JID
+  grup sebagai kunci.
+- `conversations()` dan `list()` memakai nama dari `contacts`. Nomor chat
+  personal diambil dari `chat_jid`.
+- Tab **Grup** / **Kontak** untuk memilih daftar. Filter `chat_type=group|contact`.
+- Export: "Export semua grup/kontak" untuk tab aktif, dan "Export chat ini"
+  untuk satu percakapan. Kolom CSV baru `chat` dan `jenis_chat`.
+
+**Yang perlu diketahui:**
+
+- Node harus di-restart supaya `handler.js` yang baru dipakai.
+- Nama grup baru terisi saat ada pesan baru di grup itu. Grup lama tampil
+  "Grup tanpa nama" sampai ada pesan masuk berikutnya.

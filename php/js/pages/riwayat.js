@@ -11,6 +11,7 @@ const PageRiwayat = {
   },
   devices: [],
   view: 'tabel',
+  chatType: 'contact',
 
   async render() {
     PageRiwayat.devices = await loadDevices(true);
@@ -391,52 +392,84 @@ PageRiwayat.loadChats = function (box) {
   const f = PageRiwayat.filters;
   renderInto(box, loadingState('Memuat percakapan...'));
 
+  // Semua percakapan diambil sekali, lalu dipisah di klien supaya jumlah
+  // Grup dan Kontak sama-sama terlihat di tab.
   Api.conversations({ device_id: f.device_id, search: f.search }).then(function (r) {
-    const items = (r && r.items) || [];
-
-    const cnt = $id('riwayatCount');
-    if (cnt) cnt.textContent = fmtNum(items.length) + ' percakapan';
-
-    if (!items.length) {
-      renderInto(box, emptyState(
-        f.search || f.device_id ? 'Tidak ada hasil' : 'Belum ada percakapan',
-        'Percakapan akan muncul setelah ada pesan masuk atau keluar.',
-        'history'
-      ));
-      return;
-    }
-
-    // Grup dan kontak dipisah supaya chat personal tidak tertimbun grup.
-    const groups = items.filter(function (c) { return c.is_group; });
-    const contacts = items.filter(function (c) { return !c.is_group; });
-
-    renderInto(box, el('div', { class: 'chat-layout' }, [
-      el('div', { class: 'chat-list' }, [
-        chatSection('Grup', groups),
-        chatSection('Kontak', contacts)
-      ]),
-      el('div', { class: 'chat-thread', id: 'chatThread' }, [
-        emptyState('Pilih percakapan', 'Klik nomor di sebelah kiri untuk membuka chat.', 'history')
-      ])
-    ]));
+    PageRiwayat.chatItems = (r && r.items) || [];
+    PageRiwayat.renderChatList(box);
   }).catch(function (err) {
     renderInto(box, errorState(err, function () { PageRiwayat.loadChats(box); }));
   });
 };
 
-/** Satu bagian daftar (Grup / Kontak). Bagian kosong tidak ditampilkan. */
-function chatSection(title, list) {
-  if (!list.length) return null;
-  return el('div', { class: 'chat-section' }, [
-    el('div', { class: 'chat-section-title', text: title + ' (' + fmtNum(list.length) + ')' })
-  ].concat(list.map(chatListItem)));
+PageRiwayat.renderChatList = function (box) {
+  const f = PageRiwayat.filters;
+  const all = PageRiwayat.chatItems || [];
+  const groups = all.filter(function (c) { return c.is_group; });
+  const contacts = all.filter(function (c) { return !c.is_group; });
+  const isGroupTab = PageRiwayat.chatType === 'group';
+  const list = isGroupTab ? groups : contacts;
+
+  const cnt = $id('riwayatCount');
+  if (cnt) cnt.textContent = fmtNum(groups.length) + ' grup · ' + fmtNum(contacts.length) + ' kontak';
+
+  let emptyNode = null;
+  if (!list.length) {
+    const filtered = f.search || f.device_id;
+    emptyNode = emptyState(
+      filtered ? 'Tidak ada hasil' : (isGroupTab ? 'Belum ada grup' : 'Belum ada kontak'),
+      'Muncul setelah ada pesan masuk atau keluar.',
+      'history'
+    );
+  }
+
+  const side = el('div', { class: 'chat-side' }, [
+    el('div', { class: 'chat-tabs' }, [
+      chatTab('contact', 'Kontak', contacts.length),
+      chatTab('group', 'Grup', groups.length)
+    ]),
+    el('div', { class: 'chat-list' }, emptyNode ? [emptyNode] : list.map(chatListItem)),
+    el('div', { class: 'chat-side-foot' }, [
+      el('button', {
+        class: 'btn btn-sm', type: 'button',
+        title: 'Export pesan dari semua ' + (isGroupTab ? 'grup' : 'kontak') + ' (mengikuti filter Device)',
+        onclick: function () { exportCsv({ chat_type: PageRiwayat.chatType }, isGroupTab ? 'grup' : 'kontak'); }
+      }, [icon('download', 14), 'Export semua ' + (isGroupTab ? 'grup' : 'kontak')])
+    ])
+  ]);
+
+  renderInto(box, el('div', { class: 'chat-layout' }, [
+    side,
+    el('div', { class: 'chat-thread', id: 'chatThread' }, [
+      emptyState('Pilih percakapan', 'Klik salah satu di sebelah kiri untuk membuka chat.', 'history')
+    ])
+  ]));
+};
+
+function chatTab(type, label, count) {
+  const on = PageRiwayat.chatType === type;
+  return el('button', {
+    type: 'button',
+    class: 'chat-tab' + (on ? ' active' : ''),
+    onclick: function () {
+      if (PageRiwayat.chatType === type) return;
+      PageRiwayat.chatType = type;
+      PageRiwayat.activeChat = null;
+      PageRiwayat.renderChatList($id('riwayatTable'));
+    }
+  }, [label + ' ', el('span', { class: 'badge badge-muted', text: fmtNum(count) })]);
+}
+
+/** Nama yang ditampilkan: nama dari WhatsApp (contacts), bukan JID. */
+function chatDisplayName(c) {
+  if (c.chat_name) return c.chat_name;
+  if (c.is_group) return 'Grup tanpa nama';
+  return c.sender_name || c.pretty_phone || truncate(c.chat_jid, 22);
 }
 
 function chatListItem(c) {
   const active = PageRiwayat.activeChat === c.chat_jid;
-  const name = c.is_group
-    ? 'Grup ' + truncate(c.chat_jid, 18)
-    : (c.sender_name || c.pretty_phone || truncate(c.chat_jid, 22));
+  const name = chatDisplayName(c);
 
   return el('button', {
     type: 'button',
@@ -471,10 +504,17 @@ PageRiwayat.openChat = function (jid, title, btn, isGroup) {
     renderInto(thread, el('div', {}, [
       el('div', { class: 'chat-head' }, [
         el('span', { class: 'cell-strong', text: title }),
-        el('span', {
-          class: 'badge ' + (isGroup ? 'badge-info' : 'badge-muted'),
-          text: isGroup ? 'Grup' : 'Kontak'
-        })
+        el('span', { class: 'chat-head-right' }, [
+          el('span', {
+            class: 'badge ' + (isGroup ? 'badge-info' : 'badge-muted'),
+            text: isGroup ? 'Grup' : 'Kontak'
+          }),
+          el('button', {
+            class: 'btn btn-sm', type: 'button',
+            title: 'Export semua pesan di chat ini',
+            onclick: function () { exportCsv({ chat_jid: jid }, 'chat'); }
+          }, [icon('download', 14), 'Export chat ini'])
+        ])
       ]),
       el('div', { class: 'chat-body', id: 'chatBody' },
         items.length ? items.map(function (m) { return chatBubble(m, isGroup); }) : [
@@ -513,24 +553,30 @@ function chatBubble(m, isGroup) {
 
 /* --------------------------------------------------------------- aksi --- */
 
-function exportCsv() {
+function exportCsv(scope, label) {
   const f = PageRiwayat.filters;
   Toast.show('Menyiapkan CSV...', 'ok', 1500);
 
-  Api.text('/messages/export' + qs({
-    device_id: f.device_id,
-    direction: f.direction,
-    source: f.source,
-    search: f.search,
-    date_from: f.date_from,
-    date_to: f.date_to,
-    limit: 10000
-  })).then(function (csv) {
+  // Export per chat/tipe hanya memakai cakupannya. Filter tabel (arah, sumber,
+  // tanggal) tidak ikut, supaya hasilnya tidak terpotong tanpa disadari.
+  const params = scope
+    ? Object.assign({ limit: 10000 }, scope)
+    : {
+      device_id: f.device_id,
+      direction: f.direction,
+      source: f.source,
+      search: f.search,
+      date_from: f.date_from,
+      date_to: f.date_to,
+      limit: 10000
+    };
+
+  Api.text('/messages/export' + qs(params)).then(function (csv) {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = el('a', {
       href: url,
-      download: 'riwayat-' + new Date().toISOString().slice(0, 10) + '.csv'
+      download: 'riwayat-' + (label ? label + '-' : '') + new Date().toISOString().slice(0, 10) + '.csv'
     });
     document.body.appendChild(a);
     a.click();

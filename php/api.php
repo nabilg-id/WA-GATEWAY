@@ -2237,6 +2237,21 @@ $R->post('/api/v1/gateway/events/message', function (array $p): void {
             'chat_jid'       => $chatJid,
             'message_type'   => Validate::str($body, 'message_type', 'text'),
         ]);
+
+        // Grup disimpan dengan JID grupnya sendiri, bukan JID pengirim. Tanpa
+        // ini grup tidak pernah punya nama di daftar Percakapan.
+        if (strpos($chatJid, '@g.us') !== false) {
+            $chatName = Validate::str($body, 'chat_name', '');
+            if ($chatName !== '') {
+                Repo::contacts()->upsertFromMessage([
+                    'jid'            => $chatJid,
+                    'sender_name'    => $chatName,
+                    'sender_phone'   => null,
+                    'chat_jid'       => $chatJid,
+                    'message_type'   => 'system',
+                ]);
+            }
+        }
     }
 
     ApiResponse::ok(['message_id' => $messageId], null, 201);

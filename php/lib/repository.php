@@ -556,6 +556,11 @@ final class MessageRepo
             $where[] = 'm.chat_jid = ?';
             $params[] = (string) $q['chat_jid'];
         }
+        if (!empty($q['chat_type'])) {
+            // Grup = chat_jid berakhiran @g.us, kontak = sisanya (personal)
+            $where[] = $q['chat_type'] === 'group' ? 'm.chat_jid LIKE ?' : 'm.chat_jid NOT LIKE ?';
+            $params[] = '%@g.us';
+        }
         if (!empty($q['sender_jid'])) {
             $where[] = 'm.sender_jid = ?';
             $params[] = (string) $q['sender_jid'];
@@ -593,9 +598,10 @@ final class MessageRepo
 
         if ($sinceId > 0) {
             $rows = Db::fetchAll(
-                "SELECT m.*, d.name AS device_name, d.device_code
+                "SELECT m.*, d.name AS device_name, d.device_code, ct.display_name AS chat_name
                  FROM messages m
                  LEFT JOIN devices d ON d.id = m.device_id
+                 LEFT JOIN contacts ct ON ct.jid = m.chat_jid
                  WHERE m.id > ? AND {$whereSql}
                  ORDER BY m.id ASC
                  {$limitSql}",
@@ -603,9 +609,10 @@ final class MessageRepo
             );
         } else {
             $rows = Db::fetchAll(
-                "SELECT m.*, d.name AS device_name, d.device_code
+                "SELECT m.*, d.name AS device_name, d.device_code, ct.display_name AS chat_name
                  FROM messages m
                  LEFT JOIN devices d ON d.id = m.device_id
+                 LEFT JOIN contacts ct ON ct.jid = m.chat_jid
                  WHERE {$whereSql}
                  ORDER BY m.created_at DESC, m.id DESC
                  {$limitSql}",
@@ -654,6 +661,10 @@ final class MessageRepo
             $where[] = 'device_id = ?';
             $params[] = (int) $q['device_id'];
         }
+        if (!empty($q['chat_type'])) {
+            $where[] = $q['chat_type'] === 'group' ? 'chat_jid LIKE ?' : 'chat_jid NOT LIKE ?';
+            $params[] = '%@g.us';
+        }
         if (!empty($q['search'])) {
             $where[] = '(text LIKE ? OR chat_jid LIKE ? OR sender_name LIKE ?)';
             $like = '%' . (string) $q['search'] . '%';
@@ -666,7 +677,7 @@ final class MessageRepo
             "SELECT lm.chat_jid, c.total, c.last_at,
                     lm.text AS last_text, lm.direction AS last_direction,
                     lm.sender_name, lm.sender_phone, lm.sender_jid,
-                    lm.device_id, d.device_code
+                    lm.device_id, d.device_code, ct.display_name AS chat_name
              FROM (
                  SELECT chat_jid, COUNT(*) AS total,
                         MAX(created_at) AS last_at, MAX(id) AS last_id
@@ -678,16 +689,20 @@ final class MessageRepo
              ) c
              JOIN messages lm ON lm.id = c.last_id
              LEFT JOIN devices d ON d.id = lm.device_id
+             LEFT JOIN contacts ct ON ct.jid = lm.chat_jid
              ORDER BY c.last_at DESC",
             $params
         );
 
         foreach ($rows as $i => $r) {
+            $isGroup = strpos((string) $r['chat_jid'], '@g.us') !== false;
             $rows[$i]['total'] = (int) $r['total'];
-            $rows[$i]['pretty_phone'] = $r['sender_phone'] !== null
-                ? Validate::prettyPhone((string) $r['sender_phone'])
-                : Validate::prettyPhone((string) $r['sender_jid']);
-            $rows[$i]['is_group'] = strpos((string) $r['chat_jid'], '@g.us') !== false;
+            $rows[$i]['is_group'] = $isGroup;
+            // Nomor untuk chat personal diambil dari chat_jid. sender_jid pesan
+            // keluar adalah akun sendiri, jadi tidak boleh dipakai di sini.
+            $rows[$i]['pretty_phone'] = !$isGroup && strpos((string) $r['chat_jid'], '@s.whatsapp.net') !== false
+                ? Validate::prettyPhone((string) $r['chat_jid'])
+                : null;
         }
 
         return ['items' => $rows, 'limit' => $limit];
@@ -819,6 +834,7 @@ final class MessageRepo
         fputcsv($fh, [
             'id', 'waktu', 'device', 'arah', 'sumber', 'status',
             'pengirim_jid', 'nomor', 'nama', 'tipe', 'is_reply', 'teks',
+            'chat', 'jenis_chat',
         ]);
 
         foreach ($rows as $r) {
@@ -835,6 +851,8 @@ final class MessageRepo
                 $r['message_type'],
                 ((int) $r['is_reply']) === 1 ? 'ya' : 'tidak',
                 str_replace(["\r\n", "\n"], ' ', (string) $r['text']),
+                $r['chat_name'] ?? '',
+                strpos((string) $r['chat_jid'], '@g.us') !== false ? 'grup' : 'kontak',
             ]);
         }
 

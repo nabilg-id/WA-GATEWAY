@@ -65,10 +65,13 @@ async function handleMessage(deviceCode, sock, msg) {
   const waMessageId = msg.key && msg.key.id ? msg.key.id : null;
 
   // 1. Laporkan pesan masuk ke api.php
+  const chatName = jid.endsWith('@g.us') ? await getGroupName(sock, jid) : null;
+
   await Gateway.reportMessage(deviceCode, {
     direction: 'in',
     sender_jid: senderJid,
     chat_jid: jid,
+    chat_name: chatName,
     sender_phone: senderPhone,
     sender_name: pushName,
     text: text,
@@ -131,6 +134,27 @@ async function handleMessage(deviceCode, sock, msg) {
  * @param {string} text
  * @returns {object|null} rule yang match, atau null
  */
+/**
+ * Nama grup (subject) dari WhatsApp, di-cache supaya tidak memanggil
+ * groupMetadata() untuk setiap pesan. Kalau gagal, pakai nilai lama bila ada.
+ */
+const groupNameCache = new Map();
+const GROUP_NAME_TTL_MS = 60 * 60 * 1000;
+
+async function getGroupName(sock, jid) {
+  const hit = groupNameCache.get(jid);
+  if (hit && Date.now() - hit.at < GROUP_NAME_TTL_MS) return hit.name;
+
+  try {
+    const meta = await sock.groupMetadata(jid);
+    const name = meta && meta.subject ? meta.subject : null;
+    if (name) groupNameCache.set(jid, { name, at: Date.now() });
+    return name || (hit ? hit.name : null);
+  } catch (e) {
+    return hit ? hit.name : null;
+  }
+}
+
 function matchRule(rules, text) {
   if (!rules || !rules.length) return null;
 

@@ -1112,3 +1112,40 @@ td.actions .btn { margin-left: 5px; }
   font-weight: 600;
   color: var(--info);
 }
+
+.chat-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.chat-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--text-2);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.chat-tab.active { background: var(--accent-dim); color: var(--text); }
+
+.chat-side-foot { display: flex; justify-content: flex-end; }
+
+.chat-head-right { display: flex; align-items: center; gap: 8px; }
