@@ -44,6 +44,7 @@ require_once $BASE . '/lib/audit.php';
 require_once $BASE . '/lib/router.php';
 require_once $BASE . '/lib/repository.php';
 require_once $BASE . '/lib/schedule.php';
+require_once $BASE . '/lib/template.php';
 
 // Error handling: jangan pernah tampilkan stack trace ke user
 ini_set('display_errors', '0');
@@ -1250,6 +1251,198 @@ $R->delete('/api/v1/schedules/{id}', function (array $p): void {
     Audit::log('schedule.deleted', 'scheduled_messages', (string) $row['id'], []);
 
     ApiResponse::ok(['message' => 'Jadwal dihapus.']);
+});
+
+// ---------------------------------------------------------------------------
+// TEMPLATE PESAN
+// ---------------------------------------------------------------------------
+// Potongan teks yang disimpan lalu dipakai ulang di WA Sender dan WA Schedule.
+//
+// Semua endpoint zona SESSION: template adalah milik operator, bukan data
+// yang dibaca Node.js. Kalau Node boleh DELETE template, satu token bridge
+// yang bocor bisa menghapus semua template user.
+
+$R->get('/api/v1/templates', function (array $p): void {
+    Auth::require();
+
+    $q = Validate::query();
+    $data = Repo::templates()->list([
+        'q'         => Validate::str($q, 'q', ''),
+        'is_active' => Validate::str($q, 'is_active', ''),
+    ]);
+
+    ApiResponse::ok([
+        'items' => $data['items'],
+        'total' => $data['total'],
+    ]);
+});
+
+// Daftar ringkas untuk dropdown di halaman kirim. Tanpa `body` supaya tidak
+// mengirim seluruh isi template ke browser hanya untuk menampilkan namanya.
+$R->get('/api/v1/templates/picker', function (array $p): void {
+    Auth::require();
+
+    $rows = Db::query(
+        'SELECT id, name FROM message_templates
+         WHERE is_active = 1 ORDER BY usage_count DESC, name ASC'
+    )->fetchAll(PDO::FETCH_ASSOC);
+
+    ApiResponse::ok(['items' => array_map(static function (array $r): array {
+        return ['id' => (int) $r['id'], 'name' => (string) $r['name']];
+    }, $rows)]);
+});
+
+$R->get('/api/v1/templates/{id}', function (array $p): void {
+    Auth::require();
+
+    $row = Repo::templates()->findById((int) $p['id']);
+    if ($row === null) {
+        ApiResponse::notFound('Template tidak ditemukan.');
+    }
+
+    ApiResponse::ok($row);
+});
+
+// Pratinjau: apa yang akan terkirim kalau placeholder diisi.
+// Endpoint terpisah supaya halaman bisa menampilkan hasil render tanpa
+// menyimpan apa pun - Pratinjau harus tidak mengubah state.
+$R->post('/api/v1/templates/preview', function (array $p): void {
+    Auth::require();
+
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['body', 'values'], ['body']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $text = Validate::str($body, 'body', '');
+    $check = Template::validateText($text);
+    if ($check['error'] !== '') {
+        ApiResponse::validation(['fields' => ['body' => $check['error']]]);
+    }
+
+    $values = isset($body['values']) && is_array($body['values']) ? $body['values'] : [];
+
+    ApiResponse::ok(Template::preview($check['text'], $values));
+});
+
+$R->post('/api/v1/templates', function (array $p): void {
+    $user = Auth::require();
+    $body = Validate::body();
+
+    $errors = Validate::rejectUnknown($body, ['name', 'body', 'is_active'], ['name', 'body']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $name = Template::validateName($body['name'] ?? '');
+    if ($name['error'] !== '') {
+        ApiResponse::validation(['fields' => ['name' => $name['error']]]);
+    }
+
+    $text = Template::validateText($body['body'] ?? '');
+    if ($text['error'] !== '') {
+        ApiResponse::validation(['fields' => ['body' => $text['error']]]);
+    }
+
+    // Nama ganda ditolak di sini, bukan dengan error database. Pesan
+    // "Duplicate entry" tidak berguna bagi operator.
+    if (Repo::templates()->findByName($name['name']) !== null) {
+        ApiResponse::validation([
+            'fields' => ['name' => 'Sudah ada template dengan nama "' . $name['name'] . '".'],
+        ]);
+    }
+
+    $row = Repo::templates()->create([
+        'name'       => $name['name'],
+        'body'       => $text['text'],
+        'is_active'  => !isset($body['is_active']) || Validate::bool($body, 'is_active', true),
+        'created_by' => (int) $user['id'],
+    ]);
+
+    Audit::log('template.created', 'message_templates', (string) $row['id'], [
+        'name'         => $row['name'],
+        'placeholders' => $row['placeholders'],
+    ]);
+
+    // Placeholder tak dikenal dikembalikan di header supaya frontend bisa
+    // memberi tahu tanpa gagalkan penyimpanan - template masih berguna,
+    // hanya ada satu placeholder yang salah ketik.
+    if ($row['unknown'] !== []) {
+        header('X-Wagw-Template-Warning: unknown-placeholder: '
+            . implode(',', $row['unknown']));
+    }
+
+    ApiResponse::ok($row, null, 201);
+});
+
+$R->put('/api/v1/templates/{id}', function (array $p): void {
+    Auth::require();
+    $body = Validate::body();
+
+    $errors = Validate::rejectUnknown($body, ['name', 'body', 'is_active']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $id  = (int) $p['id'];
+    $row = Repo::templates()->findById($id);
+    if ($row === null) {
+        ApiResponse::notFound('Template tidak ditemukan.');
+    }
+
+    $patch = [];
+
+    if (array_key_exists('name', $body)) {
+        $name = Template::validateName($body['name']);
+        if ($name['error'] !== '') {
+            ApiResponse::validation(['fields' => ['name' => $name['error']]]);
+        }
+        if (Repo::templates()->findByName($name['name'], $id) !== null) {
+            ApiResponse::validation([
+                'fields' => ['name' => 'Sudah ada template dengan nama "' . $name['name'] . '".'],
+            ]);
+        }
+        $patch['name'] = $name['name'];
+    }
+
+    if (array_key_exists('body', $body)) {
+        $text = Template::validateText($body['body']);
+        if ($text['error'] !== '') {
+            ApiResponse::validation(['fields' => ['body' => $text['error']]]);
+        }
+        $patch['body'] = $text['text'];
+    }
+
+    if (array_key_exists('is_active', $body)) {
+        $patch['is_active'] = Validate::bool($body, 'is_active', true);
+    }
+
+    if ($patch === []) {
+        ApiResponse::validation(['fields' => ['body' => 'Tidak ada field yang diubah.']]);
+    }
+
+    $updated = Repo::templates()->update($id, $patch);
+    Audit::log('template.updated', 'message_templates', (string) $id, $patch);
+
+    ApiResponse::ok($updated);
+});
+
+$R->delete('/api/v1/templates/{id}', function (array $p): void {
+    Auth::require();
+
+    $id  = (int) $p['id'];
+    $row = Repo::templates()->findById($id);
+    if ($row === null) {
+        ApiResponse::notFound('Template tidak ditemukan.');
+    }
+
+    Repo::templates()->delete($id);
+    Audit::log('template.deleted', 'message_templates', (string) $id, [
+        'name' => $row['name'],
+    ]);
+
+    ApiResponse::ok(['message' => 'Template "' . $row['name'] . '" dihapus.']);
 });
 
 // ---------------------------------------------------------------------------

@@ -126,6 +126,18 @@ final class Repo
         return self::$cache['schedules'];
     }
 
+    /** TEMPLATE PESAN: potongan teks yang disimpan lalu dipakai ulang. */
+    public static function templates(): TemplateRepo
+    {
+        if (self::$cache === null) {
+            self::$cache = [];
+        }
+        if (!isset(self::$cache['templates'])) {
+            self::$cache['templates'] = new TemplateRepo();
+        }
+        return self::$cache['templates'];
+    }
+
     /**
      * Ringkasan untuk halaman dashboard.
      */
@@ -1321,9 +1333,18 @@ final class QueueRepo
             return;
         }
 
-        // Backoff: 10s, 40s, 90s (maks 3 percobaan)
-        $delaySeconds = min(10 * Math.pow(4, $attempts - 1), 600);
-        Db::query(
+        // Backoff antar percobaan: 10s, 40s, 90s, lalu tetap 90s.
+//
+// Catatan: ini SEBELUMNYA menulis `Math.pow(...)` yang itu JavaScript, bukan
+// PHP. PHP tidak punya fungsi Math, jadi baris itu menambah warning dan
+// $delaySeconds jadi non-numeric - artinya pesan yang gagal kirim TIDAK PERNAH
+// dijadwalkan ulang dengan jeda yang benar. Dipakai (4 ** ($attempts - 1)),
+// fungsi pangkat PHP. Dibatasi dulu supaya attempts yang sangat besar tidak
+// jadi INF.
+$step  = min((int) $attempts, 5);
+$delaySeconds = min(10 * (4 ** max(0, $step - 1)), 90);
+
+Db::query(
             "UPDATE message_queue
              SET status = 'pending', error = ?, claimed_at = NULL,
                  next_attempt_at = ?
@@ -1698,5 +1719,170 @@ final class ScheduleRepo
         }
 
         return [implode(' AND ', $where), $params];
+    }
+}
+
+/**
+ * Template pesan: potongan teks yang disimpan lalu dipakai ulang.
+ *
+ * Sengaja dipisah dari ScheduleRepo - template tidak punya jadwal, device,
+ * atau status pengiriman. Kalau digabung, setiap method di sini akan
+ * bergeser ke kolom yang tidak relevan.
+ */
+final class TemplateRepo
+{
+    /**
+     * @param array<string,mixed> $q filter: q (cari nama/isi), is_active
+     * @return array{items:array<int,array<string,mixed>>,total:int}
+     */
+    public function list(array $q = []): array
+    {
+        $where  = ['1=1'];
+        $params = [];
+
+        $term = trim((string) ($q['q'] ?? ''));
+        if ($term !== '') {
+            $where[]  = '(name LIKE ? OR body LIKE ?)';
+            $like     = '%' . $term . '%';
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        if (isset($q['is_active']) && $q['is_active'] !== '' && $q['is_active'] !== null) {
+            $where[]  = 'is_active = ?';
+            $params[] = ((int) $q['is_active']) === 1 ? 1 : 0;
+        }
+
+        $sql = 'SELECT * FROM message_templates WHERE '
+             . implode(' AND ', $where)
+             // Template yang tidak aktif tetap bisa dicari, tapi yang paling
+             // sering dipakai naik lebih dulu supaya daftar terasa hidup.
+             . ' ORDER BY is_active DESC, usage_count DESC, name ASC';
+
+        $rows = Db::query($sql, $params)->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as &$row) {
+            $row['id']         = (int) $row['id'];
+            $row['is_active']  = (int) $row['is_active'];
+            $row['usage_count'] = (int) $row['usage_count'];
+            $ph               = Template::placeholders((string) $row['body']);
+            $row['placeholders'] = $ph['found'];
+            $row['unknown']      = $ph['unknown'];
+            $row['preview']      = Template::preview((string) $row['body'], []);
+        }
+        unset($row);
+
+        return ['items' => $rows, 'total' => count($rows)];
+    }
+
+    public function findById(int $id): ?array
+    {
+        $row = Db::fetchOne('SELECT * FROM message_templates WHERE id = ? LIMIT 1', [$id]);
+        return $row === null ? null : $this->shape($row);
+    }
+
+    /**
+     * Cari template dengan nama persis sama.
+     *
+     * Dipakai sebelum create/update supaya nama ganda ditolak dengan pesan
+     * yang jelas, bukan error database yang tidak bisa dibaca user.
+     */
+    public function findByName(string $name, int $exceptId = 0): ?array
+    {
+        $row = Db::fetchOne(
+            'SELECT * FROM message_templates WHERE name = ? AND id <> ? LIMIT 1',
+            [$name, $exceptId]
+        );
+        return $row === null ? null : $this->shape($row);
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function create(array $data): array
+    {
+        $id = Db::insert('message_templates', [
+            'name'       => (string) $data['name'],
+            'body'       => (string) $data['body'],
+            'is_active'  => !empty($data['is_active']) ? 1 : 0,
+            'created_by' => $data['created_by'] ?? null,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        return $this->findById($id) ?: [];
+    }
+
+    /**
+     * @param array<string,mixed> $patch
+     * @return array<string,mixed>
+     */
+    public function update(int $id, array $patch): array
+    {
+        $sets = [];
+        $params = [];
+
+        foreach (['name', 'body'] as $f) {
+            if (array_key_exists($f, $patch)) {
+                $sets[]   = '`' . $f . '` = ?';
+                $params[] = (string) $patch[$f];
+            }
+        }
+        if (array_key_exists('is_active', $patch)) {
+            $sets[]   = 'is_active = ?';
+            $params[] = !empty($patch['is_active']) ? 1 : 0;
+        }
+
+        if ($sets === []) {
+            return $this->findById($id) ?: [];
+        }
+
+        $params[] = $id;
+        Db::query(
+            'UPDATE message_templates SET ' . implode(', ', $sets) . ' WHERE id = ?',
+            $params
+        );
+
+        return $this->findById($id) ?: [];
+    }
+
+    public function delete(int $id): int
+    {
+        return Db::query('DELETE FROM message_templates WHERE id = ?', [$id])->rowCount();
+    }
+
+    /**
+     * Catat dipakai berapa kali.
+     *
+     * Dipakai untuk mengurutkan daftar: template yang sering dipakai naik.
+     * Angkanya dibatasi supaya tidak bisa jadi berarti / meledak kalau ada
+     * skrip yang memanggil endpoint ini berulang-ulang.
+     */
+    public function markUsed(int $id): void
+    {
+        Db::query(
+            'UPDATE message_templates
+             SET usage_count = usage_count + 1
+             WHERE id = ? AND usage_count < 1000000',
+            [$id]
+        );
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private function shape(array $row): array
+    {
+        $row['id']          = (int) $row['id'];
+        $row['is_active']   = (int) $row['is_active'];
+        $row['usage_count'] = (int) $row['usage_count'];
+
+        $ph                 = Template::placeholders((string) $row['body']);
+        $row['placeholders'] = $ph['found'];
+        $row['unknown']      = $ph['unknown'];
+        $row['preview']      = Template::preview((string) $row['body'], []);
+
+        return $row;
     }
 }

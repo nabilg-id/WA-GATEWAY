@@ -22,6 +22,8 @@ $suites = [
     ['file' => __DIR__ . '/test_http.php',     'label' => 'Integrasi HTTP'],
     ['file' => __DIR__ . '/test_schedule.php',     'label' => 'WA SCHEDULE (unit + repo)'],
     ['file' => __DIR__ . '/test_schedule_http.php', 'label' => 'WA SCHEDULE (HTTP)'],
+    ['file' => __DIR__ . '/test_template.php',     'label' => 'Template Pesan (unit)'],
+    ['file' => __DIR__ . '/test_template_http.php', 'label' => 'Template Pesan (HTTP)'],
     ['file' => __DIR__ . '/test_watchdog.php', 'label' => 'Watchdog heartbeat'],
     ['file' => __DIR__ . '/test_safety.php',   'label' => 'Keamanan + endpoint destruktif'],
 ];

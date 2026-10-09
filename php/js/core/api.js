@@ -265,6 +265,20 @@ const Api = {
   },
   deleteSchedule(id) { return Api.del('/schedules/' + encodeURIComponent(id)); },
 
+  // ------------------------------------------------------------ template ---
+
+  templates(params) { return Api.get('/templates' + qs(params)); },
+  /** Daftar ringkas untuk dropdown di halaman kirim - tanpa body. */
+  templatePicker() { return Api.get('/templates/picker'); },
+  template(id) { return Api.get('/templates/' + encodeURIComponent(id)); },
+  createTemplate(data) { return Api.post('/templates', data); },
+  updateTemplate(id, patch) {
+    return Api.put('/templates/' + encodeURIComponent(id), patch);
+  },
+  deleteTemplate(id) { return Api.del('/templates/' + encodeURIComponent(id)); },
+  /** Pratinjau hasil render. Tidak menulis apa pun. */
+  previewTemplate(data) { return Api.post('/templates/preview', data); },
+
   // ------------------------------------------------------------ settings ---
 
   settings() { return Api.get('/settings'); },

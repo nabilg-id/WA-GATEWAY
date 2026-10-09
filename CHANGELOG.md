@@ -706,6 +706,63 @@ Parser label di test sempat salah: regex `>([^<]+)<` mengambil isi `<svg>`
 karena nama menu ada SESUDAH icon. Diperbaiki dengan membuang `<svg>` dan
 badge dulu sebelum sisa tag dibersihkan.
 
+## Template Pesan — potongan teks yang dipakai ulang
+
+Menu **Template Pesan** di sidebar: simpan sekali, pakai berulang di WA Sender
+dan WA Schedule. Placeholder `{nama}`, `{produk}`, `{kode}`, `{tanggal}`, `{jam}`,
+`{link}`, dll.
+
+Bentuknya sengaja datar — satu template = satu nama + satu teks. Tidak ada
+jadwal, tidak ada device, tidak ada aturan pengiriman.
+
+### Pratinjau = hasil kirim, bukan "// perkiraan"
+
+Pratinjau memanggil endpoint yang sama (`Template::render`) dengan penyimpanan,
+bukan logika terpisah. Kalau pratinjau dibuat terpisah, keduanya pasti
+simpang dan user akan kaget saat pesan aslinya terkirim.
+
+### Placeholder kosong dibuang, bukan terkirim apa adanya
+
+`Halo {nama}` yang tidak diisi `nama`-nya menghasilkan `Halo`, bukan
+`Halo {nama}` yang sampai ke pelanggan. Bot yang mengirim `{nama}` mentah
+terlihat rusak; yang mengirim spasi doang masih terbaca "lorem". Placeholder
+tak dikenal juga **dilaporkan** (header peringatan + daftar di UI), bukan
+diam-diam lolos.
+
+### Schema & migrasi
+
+`message_templates` — `name` UNIQUE (mencegah "Promo" disimpan lima kali),
+`body` LONGTEXT, `is_active`, `usage_count`. Migrasi
+`php/install/migration-2026-10-templates.sql` aman diulang, plus 3 template
+contoh bawaan.
+
+### Bug yang ditemukan (bukan dari kode baru, tapi ketahuan saat menulisnya)
+
+**`Math.pow` di PHP** (`repository.php`, `QueueRepo::markResult`). Itu
+JavaScript. PHP tidak punya `Math`, jadi baris backoff retry jadi non-numeric —
+pesan yang gagal kirim **tidak pernah dijadwalkan ulang dengan jeda yang benar**.
+Ternyata sudah lama ada di produksi. Diperbaiki ke operator pangkat PHP dan
+dibatasi (10s → 40s → 90s, lalu tetap 90s).
+
+Test suite punya dua bug dari test HTTP baru:
+- `$JAR` diisi `Http::jar('nama')` (path) lalu `Http::req()` memanggil
+  `jar()` lagi dengan path itu sebagai nama → cookie jadi path ganda → semua
+  endpoint 401. Sekarang dipakai NAMA, bukan path.
+- Pemeriksaan "server hidup" membandingkan dengan 200; `/auth/login` cuma
+  POST jadi GET balas 405 — server-nya hidup. Sekarang hanya bail kalau kode 0
+  (tidak ada respons).
+
+### Test
+
+`test_template.php` (28 assertion) + `test_template_http.php` (42 assertion),
+keduanya sudah masuk `run.php`.
+
+Yang dijaga di HTTP: guard auth semua endpoint, nama ganda ditolak dengan pesan
+yang menyebut template yang bentrok, placeholder tak dikenal dilaporkan tapi
+template tetap tersimpan, pratinjau persis sama dengan hasil kirim, preview
+tidak menulis apa pun, nonaktif tidak muncul di picker, ubah-ke-nama-terpakai
+ditolak, hapus dua kali → 404.
+
 ---
 
 # Test suite
@@ -716,7 +773,7 @@ tidak pernah disimpan di repo — angka itu tidak ada dasarnya.
 
 Sekarang ada dua suite, keduanya persisten:
 
-**PHP** — `php tests/run.php`, 6 suite, 533 assertion:
+**PHP** — `php tests/run.php`, 8 suite, 603 assertion:
 
 | Suite | Assertion | Fokus |
 |---|---|---|
@@ -724,6 +781,8 @@ Sekarang ada dua suite, keduanya persisten:
 | `test_http.php` | 41 | Guard auth, CSRF, zona QR, loop resurrect, konsistensi token bridge |
 | `test_schedule.php` | 235 | Parse header/CSV/TSV, normalisasi nomor, jadwal berjarak |
 | `test_schedule_http.php` | 139 | Import, satu tanggal → N pesan, dispatch, propagasi hasil, duplikat |
+| `test_template.php` | 28 | Placeholder, render, batas panjang, validasi nama |
+| `test_template_http.php` | 42 | CRUD template, nama ganda, picker, pratinjau |
 | `test_watchdog.php` | 11 | Heartbeat basi vs segar vs status jujur |
 | `test_safety.php` | 21 | Token cron, guard hapus riwayat, filter |
 
