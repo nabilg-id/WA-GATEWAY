@@ -116,7 +116,6 @@ function deviceRow(d) {
     el('td', { class: 'nowrap', text: fmtNum(d.message_count || 0) }),
     el('td', { class: 'actions' }, [
       deviceActionBtn('QR', 'qr', d, showQr),
-      deviceActionBtn('Rule', 'bot', d, openReplyList),
       deviceActionBtn('Edit', 'edit', d, openEditDevice),
       deviceActionBtn('Restart', 'refresh', d, restartDevice),
       deviceActionBtn('Hapus', 'trash', d, deleteDevice)
@@ -151,7 +150,7 @@ function openAddDevice() {
  * di luar app (mis. smoke test), element tidak ada dan kita lewati saja.
  */
 function wireDeviceModals() {
-  const need = ['mAdSubmit', 'mEdSubmit', 'qrRefresh', 'mRySubmit']
+  const need = ['mAdSubmit', 'mEdSubmit', 'qrRefresh']
     .map(function (id) { return $id(id); });
   if (need.some(function (n) { return !n; })) {
     console.warn('[devices] markup modal tidak ditemukan, handler dilewati');
@@ -232,57 +231,6 @@ function wireDeviceModals() {
     loadQr(id);
   });
 
-  /* ---- rule reply ---- */
-  $id('mRySubmit').addEventListener('click', function () {
-    const btn = this;
-    const deviceId = $id('mRyDeviceId').value;
-    const ruleId = $id('mRyId').value;
-    const payload = {
-      keyword: val('mRyKeyword'),
-      reply_text: $id('mRyText').value,
-      match_type: val('mRyMatch'),
-      time_start: val('mRyStart'),
-      time_end: val('mRyEnd'),
-      priority: parseInt(val('mRyPriority') || '100', 10),
-      is_active: $id('mRyActive').checked
-    };
-
-    if (!payload.keyword) {
-      Toast.warn('Keyword wajib diisi.');
-      $id('mRyKeyword').focus();
-      return;
-    }
-    if (!payload.reply_text.trim()) {
-      Toast.warn('Isi balasan wajib diisi.');
-      $id('mRyText').focus();
-      return;
-    }
-
-    btn.disabled = true;
-    const p = ruleId
-      ? Api.updateReply(ruleId, payload)
-      : Api.createReply(deviceId, payload);
-
-    p.then(function () {
-      Modal.close('modalReply');
-      Toast.ok('Rule disimpan.');
-      PageDevices.refresh();
-    }).catch(function (err) {
-      btn.disabled = false;
-      if (err instanceof ApiError && err.fields) {
-        const f = err.fields;
-        if (f.time_start || f.time_end) {
-          Toast.error('Format jam harus HH:MM, contoh 08:00 atau 22:30.');
-        } else if (f.match_type) {
-          Toast.error('Tipe pencocokan tidak valid.');
-        } else {
-          Toast.error(err.message);
-        }
-      } else {
-        Toast.apiError(err);
-      }
-    });
-  });
 }
 
 /* --------------------------------------------------------------- aksi --- */
@@ -412,129 +360,4 @@ function deleteDevice(d) {
       PageDevices.refresh();
     }).catch(Toast.apiError);
   });
-}
-
-/* -------------------------------------------------------- daftar rule --- */
-
-function openReplyList(d) {
-  const box = el('div', { id: 'replyListModal' });
-
-  const addBtn = el('button', {
-    class: 'btn btn-primary btn-sm', type: 'button',
-    onclick: function () { openReplyForm(d, null); }
-  }, [icon('plus', 13), 'Tambah Rule']);
-
-  buildModal({
-    id: 'replyListModal',
-    title: 'Balasan Otomatis - ' + d.name,
-    body: box,
-    footer: [addBtn, el('button', {
-      class: 'btn', type: 'button',
-      onclick: function () { Modal.close('replyListModal'); }
-    }, 'Tutup')]
-  });
-
-  Modal.open('replyListModal');
-  renderReplyList(d, box);
-}
-
-function renderReplyList(d, box) {
-  renderInto(box, loadingState('Memuat rule...'));
-
-  Api.replies(d.id).then(function (rules) {
-    if (!rules.length) {
-      renderInto(box, emptyState('Belum ada rule',
-        'Tambahkan rule agar bot membalas otomatis saat pesan cocok.', 'bot'));
-      return;
-    }
-
-    const rows = rules.map(function (r) {
-      const hit = r.hit_count > 0
-        ? el('span', { class: 'badge badge-muted', text: fmtNum(r.hit_count) + 'x kena' })
-        : null;
-
-      return el('tr', {}, [
-        el('td', {}, [
-          el('div', { class: 'cell-strong', text: r.keyword }),
-          el('div', { class: 'cell-sub', text: truncate(r.reply_text, 60) })
-        ]),
-        el('td', { class: 'nowrap' }, [
-          el('span', {
-            class: 'badge ' + (r.match_type === 'exact' ? 'badge-info' : 'badge-ok'),
-            text: r.match_type === 'exact' ? 'sama persis' : 'mengandung'
-          })
-        ]),
-        el('td', { class: 'nowrap mono', text: fmtTime(r.time_start) + ' - ' + fmtTime(r.time_end) }),
-        el('td', { class: 'nowrap', text: fmtNum(r.priority) }),
-        el('td', { class: 'nowrap' }, [
-          el('span', { class: 'badge ' + (r.is_active ? 'badge-ok' : 'badge-muted'),
-            text: r.is_active ? 'aktif' : 'nonaktif' }),
-          hit ? el('div', { style: 'margin-top:4px' }, [hit]) : null
-        ]),
-        el('td', { class: 'actions' }, [
-          el('button', {
-            class: 'btn btn-sm', type: 'button', title: 'Aktif/nonaktif',
-            onclick: function () {
-              Api.toggleReply(r.id).then(function () { renderReplyList(d, box); })
-                .catch(Toast.apiError);
-            }
-          }, [icon(r.is_active ? 'x' : 'check', 13)]),
-          el('button', {
-            class: 'btn btn-sm', type: 'button', title: 'Edit',
-            onclick: function () { openReplyForm(d, r); }
-          }, [icon('edit', 13)]),
-          el('button', {
-            class: 'btn btn-sm btn-danger', type: 'button', title: 'Hapus',
-            onclick: function () {
-              confirmDialog({
-                title: 'Hapus rule "' + r.keyword + '"?',
-                body: 'Bot tidak akan lagi membalas pesan yang cocok dengan keyword ini.',
-                okText: 'Hapus'
-              }).then(function (yes) {
-                if (!yes) return;
-                Api.deleteReply(r.id).then(function () {
-                  Toast.ok('Rule dihapus.');
-                  renderReplyList(d, box);
-                }).catch(Toast.apiError);
-              });
-            }
-          }, [icon('trash', 13)])
-        ])
-      ]);
-    });
-
-    renderInto(box, el('div', { class: 'table-wrap' }, [
-      el('table', {}, [
-        el('thead', {}, [
-          el('tr', {}, [
-            el('th', { text: 'Keyword / Balasan' }),
-            el('th', { text: 'Tipe' }),
-            el('th', { text: 'Jam' }),
-            el('th', { text: 'Prioritas' }),
-            el('th', { text: 'Status' }),
-            el('th', { class: 'actions', text: 'Aksi' })
-          ])
-        ]),
-        el('tbody', {}, rows)
-      ])
-    ]));
-  }).catch(function (err) {
-    renderInto(box, errorState(err, function () { renderReplyList(d, box); }));
-  });
-}
-
-function openReplyForm(d, rule) {
-  $id('mRyId').value = rule ? rule.id : '';
-  $id('mRyDeviceId').value = d.id;
-  $id('mRyKeyword').value = rule ? rule.keyword : '';
-  $id('mRyText').value = rule ? rule.reply_text : '';
-  $id('mRyMatch').value = rule ? rule.match_type : 'exact';
-  $id('mRyStart').value = rule ? fmtTime(rule.time_start) : '00:00';
-  $id('mRyEnd').value = rule ? fmtTime(rule.time_end) : '23:59';
-  $id('mRyPriority').value = rule ? rule.priority : 100;
-  $id('mRyActive').checked = rule ? !!Number(rule.is_active) : true;
-  $id('mRySubmit').disabled = false;
-  $id('mRyTitle').textContent = (rule ? 'Edit Rule' : 'Tambah Rule') + ' - ' + d.name;
-
-  Modal.open('modalReply');
 }

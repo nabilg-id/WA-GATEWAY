@@ -1126,3 +1126,19 @@ Tampilan memakai palet dari `design-system/wa-gateway/MASTER.md`:
 - `--surface` dan `--surface-2` di light mode memakai `--tint-rgb` (slate gelap)
   karena penggantian global. Akibatnya kartu dan sidebar jadi gelap dengan teks
   gelap. Sekarang pakai putih literal.
+
+## Balas otomatis pindah ke sidebar
+
+Rule balasan otomatis dulu hanya bisa diatur lewat tombol "Rule" di baris
+Device, lewat modal. Sekarang ada halaman sendiri, **Balas Otomatis**, di sidebar.
+
+- Halaman memilih device lewat dropdown, lalu menampilkan daftar rule dengan
+  keyword, tipe, jam, prioritas, status, dan jumlah kali kena.
+- Tambah, ubah, aktif/nonaktif, dan hapus rule memakai endpoint `/replies`
+  yang sudah ada. Tidak ada perubahan di backend.
+- Tombol Rule dan modal `modalReply` dihapus dari Device.
+
+**Bug yang sempat terjadi saat pemindahan:** `wireDeviceModals()` menunggu
+elemen `mRySubmit`. Setelah modal Rule dihapus, pengecekan itu gagal dan
+handler tambah device, edit device, dan refresh QR ikut tidak dipasang. ID itu
+sudah dibuang dari daftar, dan `tests/unit/botPage.test.js` mengunci hal ini.

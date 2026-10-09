@@ -103,6 +103,7 @@
       Router.register('/kontak', PageKontak);
       Router.register('/jadwal', PageJadwal);
       Router.register('/template', PageTemplate);
+      Router.register('/bot', PageBot);
       Router.register('/antrean', PageAntrean);
       Router.register('/pengaturan', PagePengaturan);
 
