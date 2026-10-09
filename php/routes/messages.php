@@ -1,0 +1,73 @@
+<?php
+// Rute messages. Riwayat pesan: daftar, statistik, export, hapus.
+// Dipanggil dari api.php lewat require; memakai $R dari sana.
+
+// ===================== RIWAYAT / MESSAGES =================================
+
+$R->get('/api/v1/messages', function (array $p): void {
+    ApiResponse::ok(Repo::messages()->list(Validate::query()));
+});
+
+$R->get('/api/v1/messages/stats', function (array $p): void {
+    ApiResponse::ok(Repo::messages()->stats(Validate::query()));
+});
+
+// Daftar percakapan untuk tampilan chat di Riwayat. Isi satu percakapan
+// tetap diambil lewat /messages?chat_jid=... yang sudah ada.
+$R->get('/api/v1/conversations', function (array $p): void {
+    ApiResponse::ok(Repo::messages()->conversations(Validate::query()));
+});
+
+$R->get('/api/v1/messages/export', function (array $p): void {
+    $csv = Repo::messages()->exportCsv(Validate::query());
+    Audit::log('messages.exported', 'messages', null, []);
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="riwayat-' . date('Ymd-His') . '.csv"');
+    echo $csv;
+    exit;
+});
+
+// Method-nya POST, bukan DELETE, karena frontend memanggilnya lewat
+// Api.post('/messages/bulk') di js/core/api.js. Selama backend daftar
+// DELETE, tombol "Hapus" di halaman Riwayat selalu dibalas 405.
+$R->post('/api/v1/messages/bulk', function (array $p): void {
+    Auth::requireAdmin();
+    $body = Validate::body();
+
+    $errors = Validate::rejectUnknown($body, ['device_id', 'date_to', 'before'], []);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $q = [];
+    if (isset($body['device_id']) && $body['device_id'] !== '') {
+        $q['device_id'] = (int) $body['device_id'];
+    }
+    foreach (['date_to', 'before'] as $f) {
+        if (isset($body[$f]) && $body[$f] !== '') {
+            $val = (string) $body[$f];
+            if (!Validate::isDate($val)) {
+                ApiResponse::validation(['fields' => [$f => 'Format tanggal harus YYYY-MM-DD.']]);
+            }
+            $q[$f] = $val;
+        }
+    }
+
+    // Tanpa filter, bulkDelete() akan menolak sendiri - tapi lebih baik
+    // ditolak di sini dengan pesan yang jelas, sebelum menyentuh DB.
+    if (empty($q)) {
+        ApiResponse::validation([
+            'fields' => ['filter' => 'Pilih device atau rentang tanggal lebih dulu. '
+                . 'Menghapus seluruh riwayat tanpa filter ditolak.'],
+        ]);
+    }
+
+    $deleted = Repo::messages()->bulkDelete($q);
+    Audit::log('messages.bulk_deleted', 'messages', null, [
+        'filters' => $q,
+        'deleted' => $deleted,
+    ]);
+
+    ApiResponse::ok(['deleted' => $deleted]);
+});

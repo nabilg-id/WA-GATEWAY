@@ -23,6 +23,9 @@ const path = require('node:path');
 const PHP = path.join(__dirname, '..', '..', 'php');
 
 const read = (...parts) => fs.readFileSync(path.join(PHP, ...parts), 'utf8');
+/** api.php + semua rute di php/routes/ (rute dipisah sejak refactor api.php). */
+const readApi = () => read('api.php') + '\n' + fs.readdirSync(path.join(PHP, 'routes'))
+  .map((f) => read('routes', f)).join('\n');
 
 // ---------------------------------------------------------------------------
 // Halaman terdaftar & bisa dimuat
@@ -75,7 +78,7 @@ test('app.html punya menu WA Schedule', () => {
 
 test('endpoint yang dipakai jadwal.js terdaftar di api.php', () => {
   const js = read('js', 'pages', 'jadwal.js');
-  const php = read('api.php');
+  const php = readApi();
 
   const used = [
     ['Api.scheduleStats()', '/api/v1/schedules/stats'],
@@ -184,7 +187,7 @@ test('laporan preview menampilkan NOMOR BARIS untuk setiap baris yang ditolak', 
 
 test('payload import memakai nama field yang api.php Terima', () => {
   const js = read('js', 'pages', 'jadwal.js');
-  const php = read('api.php');
+  const php = readApi();
 
   // Field yang dikirim form import.
   assert.ok(/device_code: device/.test(js), 'payload harus mengirim device_code');

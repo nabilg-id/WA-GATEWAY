@@ -18,9 +18,12 @@ const path = require('node:path');
 
 const PHP = path.join(__dirname, '..', '..', 'php');
 const read = (...parts) => fs.readFileSync(path.join(PHP, ...parts), 'utf8');
+/** api.php + semua rute di php/routes/ (rute dipisah sejak refactor api.php). */
+const readApi = () => read('api.php') + '\n' + fs.readdirSync(path.join(PHP, 'routes'))
+  .map((f) => read('routes', f)).join('\n');
 
 test('api.php mendaftarkan route /api/v1/conversations', () => {
-  const api = read('api.php');
+  const api = readApi();
   assert.ok(/\$R->get\('\/api\/v1\/conversations'/.test(api),
     'api.php harus punya route GET /api/v1/conversations');
   assert.ok(/Repo::messages\(\)->conversations\(/.test(api),
@@ -112,7 +115,7 @@ test('export bisa dibatasi ke satu chat atau satu tipe', () => {
 });
 
 test('grup disimpan dengan JID grupnya dan nama dari groupMetadata', () => {
-  const api = read('api.php');
+  const api = readApi();
   assert.ok(/chat_name/.test(api) && /\$chatJid/.test(api) && /@g\.us/.test(api),
     'event pesan harus menyimpan nama grup dengan kunci chat_jid');
 
@@ -129,7 +132,7 @@ test('nama grup dikirim sekali saat sambungan terbuka dan diterima api.php', () 
   const client = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'gateway', 'client.js'), 'utf8');
   assert.ok(/\/gateway\/events\/chats/.test(client), 'client harus POST ke /gateway/events/chats');
 
-  const api = read('api.php');
+  const api = readApi();
   assert.ok(/\$R->post\('\/api\/v1\/gateway\/events\/chats'/.test(api), 'route penerima nama grup harus ada');
   assert.ok(/upsertGroupNames\(\$chats\)/.test(api), 'route harus memanggil upsertGroupNames');
 });

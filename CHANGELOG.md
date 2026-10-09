@@ -1157,3 +1157,18 @@ Migrasi tetap ada untuk database yang sudah berjalan, dan aman diulang.
 **Yang belum:** tabel `scheduled_messages` masih didefinisikan di dua file
 (`schema.sql` dan `migration-2026-10-schedule.sql`). Kolomnya sama, tapi rawan
 berbeda kalau salah satu diubah. Belum diverifikasi ke database yang sedang berjalan.
+
+## Refactor api.php: rute dipisah per area
+
+`api.php` berisi 2.400 baris dan 66 route dalam satu file. Sekarang rutenya
+dipindah ke `php/routes/` per area: `auth`, `devices`, `replies`, `messages`,
+`contacts`, `send`, `schedule`, `gateway`, `settings`, `cron`. `api.php` tinggal
+berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 66.
+
+- Guard dan dispatch tetap di `api.php`, jadi keamanan route tidak berubah.
+- Regresi yang sempat terjadi: `cron.php` memakai `__DIR__` dan tidak menemukan
+  `config.php`. Sekarang `dirname(__DIR__)`. Test cron kembali hijau.
+- Test statis membaca `api.php` + semua file di `routes/` lewat `readApi()`.
+
+**Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
+bersama `api.php`. Tanpa folder itu, semua route error 500.
