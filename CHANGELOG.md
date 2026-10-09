@@ -1144,3 +1144,16 @@ handler tambah device, edit device, dan refresh QR ikut tidak dipasang. ID itu
 sudah dibuang dari daftar, dan `tests/unit/botPage.test.js` mengunci hal ini.
 
 Menu **Balas Otomatis** dipindah ke grup sidebar **WhatsApp**, di bawah WA Contact Saver.
+
+## Skema: instalasi baru tidak punya tabel template
+
+`README` menyuruh instalasi baru hanya memakai `php/install/schema.sql`. Tapi
+tabel `message_templates` hanya ada di `migration-2026-10-templates.sql`, jadi
+instalasi baru tidak punya tabelnya dan halaman Template Pesan error.
+
+Perbaikan: `message_templates` beserta contoh datanya dimasukkan ke `schema.sql`.
+Migrasi tetap ada untuk database yang sudah berjalan, dan aman diulang.
+
+**Yang belum:** tabel `scheduled_messages` masih didefinisikan di dua file
+(`schema.sql` dan `migration-2026-10-schedule.sql`). Kolomnya sama, tapi rawan
+berbeda kalau salah satu diubah. Belum diverifikasi ke database yang sedang berjalan.
