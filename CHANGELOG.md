@@ -1173,6 +1173,78 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Modul `Xlsx`: tulis dan baca .xlsx tanpa library
+
+Fondasi untuk mengganti CSV dengan Excel. `php/lib/xlsx.php`, 52 assertion,
+sudah masuk `tests/run.php`.
+
+`.xlsx` itu ZIP berisi XML. Batas "tanpa Composer" ternyata tidak menghalangi:
+`ZipArchive` dan `SimpleXMLElement` sudah ada di XAMPP, dan spike tulis-baca
+sebelum modul ini ditulis menghasilkan file 1.709 byte yang isinya kembali
+utuh. Yang tetap butuh library hanya membaca `.xlsx` di browser — dan itu
+memang tidak dilakukan, file-nya dikirim mentah ke server.
+
+Modul ini sengaja tidak tahu apa itu jadwal, pesan, atau device. Yang
+dipanggilnya hanya ZIP dan XML; pemetaan header dan validasi tetap milik
+`Schedule`.
+
+### Posisi kolom dibaca dari atribut sel, bukan urutan
+
+Ini keputusan yang menentukan benar-tidaknya seluruh modul. Sel kosong di
+tengah **tidak boleh** menggeser kolom setelahnya — kalau iya, nomor HP masuk
+ke kolom pesan dan import gagal dengan pesan yang sama sekali tidak menunjuk
+masalahnya.
+
+Bentuk XML-nya menentukan: `Xlsx::read` mengambil nomor kolom dari `r="B3"`, bukan
+dari urutan `<c>` muncul. Sel kosong tidak punya elemen `<c>` sama sekali,
+sehingga urutan tidak pernah bisa menghitung posisi yang benar.
+
+### Bug yang ketahuan karena test, bukan karena review
+
+**`registerXPathNamespace()` tidak diwarisi elemen anak.** Versi pertama
+`parseSheet()` mendaftarkan namespace di dokumen root lalu memanggil
+`$rowNode->xpath('x:c')` pada tiap baris. Hasilnya array kosong tanpa error, dan
+**semua baris hilang** tanpa exception.
+
+Perbaikannya pindah ke `DOMXPath`, yang cukup mendaftarkan namespace sekali di
+objeknya sendiri.
+
+### Test yang ternyata tidak bisa membedakan
+
+Assertion round-trip pertama semuanya memakai file dari `Xlsx::write()` — dan
+file itu selalu menulis `<c r="A1">` untuk tiap sel termasuk yang kosong,
+sehingga urutan kemunculan identik dengan posisi kolom. Membalik `read()` supaya
+mengabaikan referensi kolom **tidak** membuat test gagal. Itu bukti test-nya
+belum menangkap apa pun.
+
+Excel yang sesungguhnya menghapus sel kosong dari XML. Sekarang test merakit
+`.xlsx` sendiri dengan `ZipArchive`, dengan `<c r="C2">` sementara `A2` dan `B2`
+tidak ada sama sekali. Setelah itu mutasi yang sama gagal dengan 4 assertion.
+
+### Test yang menyebut "kosong" tapi menguji hal lain
+
+`ZipArchive::addFromString()` menolak ZIP tanpa entry sama sekali, dan
+`Xlsx::read()` menolak hasilnya sebelum sempat melempar. Jadi test "sheet kosong
+tidak melempar" gagal bukan karena penulisnya salah, tapi karena file yang
+dihasilkan bukan ZIP. Perbaikannya: sheet kosong tetap ditulis satu sel kosong.
+
+### Bug terpisah: bom waktu di `test_schedule_http.php`
+
+Suite itu gagal **sebelum** modul ini ada — dibuktikan dengan `git stash`.
+Penyebabnya bukan state database: `test_schedule_http.php` menjadwalkan beberapa
+baris dengan tanggal hardcode seperti `09/10/2026 14:30`, lalu memanggil
+dispatch yang mengambil semua jadwal yang sudah due. Begitu jam 14:30 lewat,
+jadwal-jadwal uji ikut ter-claim, statusnya jadi `queued`, dan assertion yang
+bergantung pada "masih pending" ikut gagal.
+
+Jadi suite itu punya bom waktu: hijau sepanjang pagi, gagal setelah jamnya
+lewat, dan pesannya (`antrean bertambah 1`, `PUT jadwal pending -> 200`) sama
+sekali tidak menyebut tanggal.
+
+Semua waktu di suite itu sekarang dihitung dari `time() + N`. Detik juga
+dinolkan karena server menyimpan jadwal pada presisi menit — kalau tidak,
+`16:58:07` vs `16:58:00` jadi assertion yang selalu gagal tanpa alasan.
+
 ## Device Code bisa diedit dari dashboard
 
 Modal Edit Device sekarang punya field **Device Code**.

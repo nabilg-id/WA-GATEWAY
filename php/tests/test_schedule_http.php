@@ -70,6 +70,19 @@ reset_rate_limit('gateway');
 $DEV  = 'zz_test_sched';
 $DEVG = 'zz_test_sched_gone';   // device yang akan "dihapus" (soft delete)
 
+// Waktu yang dipakai test dihitung dari jam SEKARANG, bukan tanggal hardcode.
+//
+// Suite ini menyisipkan jadwal lalu memanggil dispatch yang mengambil semua
+// jadwal yang sudah due. Kalau jadwal uji dijadwalkan dengan tanggal tetap
+// seperti '09/10/2026 14:30', suite ini punya bom waktu: selama tanggal itu
+// belum lewat, test hijau; begitu lewat, dispatch ikut claiming jadwal uji,
+// statusnya jadi 'queued', dan semua assertion yang bergantung pada jadwal
+// itu masih pending ikut gagal dengan pesan yang tidak menyebut bomnya.
+// Detik dinolkan karena server menyimpan jadwal pada presisi menit - kalau
+// tidak, jam-menit sama tapi detik berbeda dan assertion selalu gagal.
+$masaDepan = date('Y-m-d H:i:00', time() + 3600);
+$masaDepanFormatPendek = date('d/m/Y H:i', time() + 3600);
+
 $pdo->prepare('DELETE FROM scheduled_messages WHERE device_code IN (?, ?)')
     ->execute([$DEV, $DEVG]);
 $pdo->prepare('DELETE FROM message_queue WHERE device_code IN (?, ?)')
@@ -184,11 +197,13 @@ T::group('Jadwal - buat satu pesan');
 
 $before = schedCount($pdo, $DEV);
 
+// Jadwal uji dijadwalkan satu jam dari sekarang, bukan tanggal tetap: lihat
+// catatan $masaDepan di atas.
 $r = Http::req('POST', '/api.php/api/v1/schedules', $jar, [
     'device_code'  => $DEV,
     'to'           => '081234567890',
     'text'         => 'Jadwal uji coba',
-    'scheduled_at' => '09/10/2026 14:30',
+    'scheduled_at' => $masaDepanFormatPendek,
 ], $csrf);
 T::eq('POST /schedules -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 160));
 T::eq('satu baris tersimpan', $before + 1, schedCount($pdo, $DEV));
@@ -202,7 +217,7 @@ $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
 T::eq('status awal pending', 'pending', $row['status'] ?? '');
 T::eq('nomor dinormalisasi', '6281234567890', $row['target_phone'] ?? '');
 T::eq('jid terbentuk', '6281234567890@s.whatsapp.net', $row['target_jid'] ?? '');
-T::eq('waktu ternormalisasi', '2026-10-09 14:30:00', $row['scheduled_at'] ?? '');
+T::eq('waktu ternormalisasi', $masaDepan, $row['scheduled_at'] ?? '');
 T::eq('device_code tersimpan', $DEV, $row['device_code'] ?? '');
 
 // Gap default harus diambil dari settings, bukan 0. Gap 0 = semua pesan
@@ -266,10 +281,15 @@ T::ok('pesan kosong ditolak', $r['code'] >= 400, 'code=' . $r['code']);
 // ===========================================================================
 T::group('Jadwal - import XLS/CSV');
 
+// Tanggal dan jam dihitung dari sekarang. Kalau ditulis tetap seperti
+// '09/10/2026 14:30', begitu jam 14:30 lewat hari ini Import sudah menjadi
+// due dan ikut ter-claim dispatch di bawah - suite ini jadi punya bom waktu
+// yang tidak ada hubungannya dengan apa yang sedang diuji.
+$bulan = date('d/m/Y');
 $rows = [
-    ['nomor' => '081234567891', 'pesan' => 'Baris 1', 'tanggal' => '09/10/2026', 'jam' => '14:30'],
-    ['nomor' => '081234567892', 'pesan' => 'Baris 2', 'tanggal' => '09/10/2026', 'jam' => '14:32'],
-    ['nomor' => 'bukan-nomor',   'pesan' => 'Baris 3', 'tanggal' => '09/10/2026', 'jam' => '14:34'],
+    ['nomor' => '081234567891', 'pesan' => 'Baris 1', 'tanggal' => $bulan, 'jam' => '23:10'],
+    ['nomor' => '081234567892', 'pesan' => 'Baris 2', 'tanggal' => $bulan, 'jam' => '23:12'],
+    ['nomor' => 'bukan-nomor',   'pesan' => 'Baris 3', 'tanggal' => $bulan, 'jam' => '23:14'],
 ];
 
 $before = schedCount($pdo, $DEV);
@@ -297,9 +317,15 @@ T::eq('gap min dari form tersimpan', 45, (int) ($gap['delay_min_sec'] ?? 0));
 T::eq('gap max dari form tersimpan', 90, (int) ($gap['delay_max_sec'] ?? 0));
 
 // Gap terbalik harus DITUKAR, bukan ditolak: user tetap mau menjadwalkan.
+// Jamnya dihitung relatif seperti baris import di atas - kalau tanggalnya
+// tetap, baris ini ikut jadi due dan merusak assertion "antrean bertambah 1"
+// yang tidak ada hubungannya dengan Tukar gap.
 $r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
     'device_code' => $DEV,
-    'rows'        => [['nomor' => '081234567893', 'pesan' => 'x', 'tanggal' => '09/10/2026', 'jam' => '15:00']],
+    'rows'        => [[
+        'nomor' => '081234567893', 'pesan' => 'x',
+        'tanggal' => date('d/m/Y', strtotime($masaDepan)), 'jam' => '23:45',
+    ]],
     'delay_min_sec' => '120',
     'delay_max_sec' => '30',
 ], $csrf);
@@ -710,15 +736,20 @@ T::group('Jadwal - ubah, batalkan, hapus');
 // endpoint-nya benar.
 $st = $pdo->prepare('SELECT * FROM scheduled_messages WHERE id = ?');
 
+// Waktu target juga dihitung relatif, supaya assertion di bawahnya tidak
+// ikut kedaluwarsa besok.
+$targetUbah = date('d/m/Y H:i', time() + 7200);
+$targetUbahDb = date('Y-m-d H:i:00', time() + 7200);
+
 // Ubah jadwal yang masih pending.
 $r = Http::req('PUT', '/api.php/api/v1/schedules/' . $newId, $jar, [
-    'scheduled_at' => '10/10/2026 08:00',
+    'scheduled_at' => $targetUbah,
     'text'         => 'Jadwal diubah',
 ], $csrf);
 T::eq('PUT jadwal pending -> 200', 200, $r['code'], 'body=' . substr($r['body'], 0, 160));
 $st->execute([$newId]);
 $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
-T::eq('waktu baru tersimpan', '2026-10-10 08:00:00', $row['scheduled_at'] ?? '');
+T::eq('waktu baru tersimpan', $targetUbahDb, $row['scheduled_at'] ?? '');
 T::eq('teks baru tersimpan', 'Jadwal diubah', $row['text'] ?? '');
 
 // Nomor invalid saat ubah harus ditolak dan TIDAK mengubah apa pun.

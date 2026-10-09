@@ -46,6 +46,7 @@ require_once $BASE . '/lib/router.php';
 require_once $BASE . '/lib/repository.php';
 require_once $BASE . '/lib/schedule.php';
 require_once $BASE . '/lib/template.php';
+require_once $BASE . '/lib/xlsx.php';
 
 // Error handling: jangan pernah tampilkan stack trace ke user
 ini_set('display_errors', '0');
