@@ -1077,3 +1077,12 @@ atau nama untuk kontak itu.
 **Hasil setelah restart Node:** 159 nama grup terkirim, dan 14 grup di daftar
 semuanya bernama. Saluran (`@newsletter`) dan `status@broadcast` disembunyikan
 dari daftar percakapan supaya tidak masuk tab Kontak.
+
+## Aksesibilitas: kontras teks sekunder, fokus keyboard, reduced motion
+
+- `--text-3` diganti dari `#6b6480` ke `#8a829f`. Nilai lama hanya 3.0–3.5:1
+  di atas latar gelap, di bawah 4.5:1 WCAG. Dipakai untuk waktu dan keterangan.
+- `:focus-visible` memberi cincin fokus `var(--accent)` ke semua elemen
+  interaktif, supaya navigasi keyboard terlihat.
+- `prefers-reduced-motion` mematikan animasi dan transisi untuk pengguna yang
+  memintanya.
