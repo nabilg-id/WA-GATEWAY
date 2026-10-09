@@ -120,10 +120,10 @@ test('WA Schedule hanya ada di satu group', () => {
 // urutan di dalam group
 // ---------------------------------------------------------------------------
 
-test('urutan di group WhatsApp: Sender -> Schedule -> Contact Saver', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Contact Saver'],
+test('urutan di group WhatsApp: Sender -> Schedule -> Contact Saver -> Balas Otomatis', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Contact Saver', 'Balas Otomatis'],
     'urutan mengikuti urutan pemakaian: kirim manual, lalu broadcast terjadwal, '
-    + 'lalu Contacts');
+    + 'lalu Contacts, lalu bot balasan otomatis');
 });
 
 test('badge jadwal menempel pada item WA Schedule', () => {
