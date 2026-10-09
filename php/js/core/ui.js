@@ -234,10 +234,21 @@ function errorState(err, onRetry) {
   ]);
 }
 
-/** Tampilkan salah satu dari loading/error/data ke container. */
+/**
+ * Tampilkan salah satu dari loading/error/data ke container.
+ *
+ * `node` boleh null/undefined untuk sekadar mengosongkan container - itu
+ * muncul di alur "batal edit" dan "reset". appendChild(null) melempar
+ * TypeError, dan handler yang sedang jalan berhenti di baris itu, jadi
+ * form tidak pernah terisi.
+ *
+ * Container yang null juga ditoleransi: setelah render ulang, elemen lama
+ * bisa sudah tidak ada di DOM.
+ */
 function renderInto(container, node) {
+  if (!container) { return; }
   clear(container);
-  container.appendChild(node);
+  if (node) { container.appendChild(node); }
 }
 
 /* ---------------------------------------------------------------- modal: builder */

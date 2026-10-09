@@ -763,6 +763,43 @@ template tetap tersimpan, pratinjau persis sama dengan hasil kirim, preview
 tidak menulis apa pun, nonaktif tidak muncul di picker, ubah-ke-nama-terpakai
 ditolak, hapus dua kali → 404.
 
+## Tombol Edit di Template Pesan error
+
+```
+Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'
+```
+
+Penyebabnya satu baris: `renderInto($id('tplPreview'), null)` → `appendChild(null)`.
+
+Efeknya bukan cuma pesan di console — **handler berhenti di baris itu**, jadi
+setelah `$id('tplName').value` ke-set, sisa `editTemplate()` tidak jalan:
+form tidak terisi lengkap dan halaman tidak ke-scroll ke atas.
+
+Perbaikan dua lapis:
+
+- `renderInto()` sekarang memeriksa `container` dan `node` sebelum
+  `appendChild`. Dipakai semua halaman, jadi helper-nya yang menahan —
+  bukan tiap halaman yang harus ingat tidak boleh mengirim `null`.
+- Pemanggilnya diubah ke `clear($id('tplPreview'))`. Maksudnya jelas dan
+  tidak bisa disalahartikan sebagai "gambar dengan node kosong".
+
+### Test yang sempat tidak bisa gagal
+
+Guard pertama memakai `renderInto\(\s*[^,)]+\s*,\s*null\s*\)`. Pola itu **tidak
+pernah bisa cocok** karena `[^,)]+` tidak bisa melewati `)` di
+`$id('tplPreview')` — jadi testnya hijau terus tanpa memeriksa apa pun.
+
+Pola diperbaiki (mengizinkan satu tingkat kurung bersarang) dan diberi
+**self-test** yang membuktikan polanya bisa menangkap contoh yang benar-benar
+rusak, dan tidak terlalu longgar (`renderInto(a, b, null)` ikut tertangkap di
+percobaan pertama).
+
+Test yang tidak bisa gagal lebih berbahaya dari tidak ada test: ia memberi
+rasa aman yang palsu, dansomeone akan mengandalkannya.
+
+Mutation test: `renderInto(..., null)` dikembalikan di `editTemplate()` →
+2 test gagal. Dipasang lagi → hijau.
+
 ---
 
 # Test suite
@@ -794,7 +831,7 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\test_register.php
 ```
 
-- **Node** — `npm test`, 171 test, `node --test` bawaan (nol dependency baru):
+- **Node** — `npm test`, 177 test, `node --test` bawaan (nol dependency baru):
 
 | File | Fokus |
 |---|---|
@@ -803,6 +840,7 @@ php tests\test_register.php
 | `tests/unit/worker.test.js` | Worker memakai jeda **di jalur produksi (`tick()`)** |
 | `tests/unit/frontend.test.js` | `fmtSec()`/`miniStat()` tidak menghasilkan `NaN` |
 | `tests/unit/bridgeHealth.test.js` | Tidak mati saat 401, backoff, pemulihan otomatis |
+| `tests/unit/renderInto.test.js` | `renderInto()` tahan null + guard tidak bisa gagal |
 | `tests/unit/sidebarNav.test.js` | Posisi menu sidebar + badge ikut pindah |
 | `tests/unit/scheduleDispatcher.test.js` | Dispatcher tidak bisa kirim dua kali |
 | `tests/unit/sheet.test.js` | Parser CSV/TSV + normalisasi nomor |

@@ -355,7 +355,7 @@ function resetEditor() {
   const b = $id('tplBody'); if (b) { b.value = ''; }
   const t = $id('tplEditorTitle'); if (t) { t.textContent = 'Template Baru'; }
   const r = $id('tplResetBtn'); if (r) { r.style.display = 'none'; }
-  renderInto($id('tplPreview'), null);
+  clear($id('tplPreview'));   // kosongkan pratinjau
   buildValueInputs();
 }
 
@@ -367,7 +367,7 @@ function editTemplate(id) {
     $id('tplEditorTitle').textContent = 'Ubah: ' + t.name;
     $id('tplResetBtn').style.display = '';
     buildValueInputs();
-    renderInto($id('tplPreview'), null);
+    clear($id('tplPreview'));   // kosongkan pratinjau lama
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }).catch(Toast.apiError);
 }
