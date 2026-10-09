@@ -1073,3 +1073,7 @@ pesan masuk dengan nama tetap tampil sebagai ID. WhatsApp tidak memberi nomor
 atau nama untuk kontak itu.
 
 **Perlu:** restart Node supaya sinkron nama grup berjalan.
+
+**Hasil setelah restart Node:** 159 nama grup terkirim, dan 14 grup di daftar
+semuanya bernama. Saluran (`@newsletter`) dan `status@broadcast` disembunyikan
+dari daftar percakapan supaya tidak masuk tab Kontak.

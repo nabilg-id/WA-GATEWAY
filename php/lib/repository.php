@@ -661,6 +661,9 @@ final class MessageRepo
             $where[] = 'device_id = ?';
             $params[] = (int) $q['device_id'];
         }
+        // Saluran (@newsletter) dan status (@broadcast) bukan grup maupun
+        // kontak personal. Disembunyikan dari daftar percakapan.
+        $where[] = "chat_jid NOT LIKE '%@newsletter' AND chat_jid NOT LIKE '%@broadcast'";
         if (!empty($q['chat_type'])) {
             $where[] = $q['chat_type'] === 'group' ? 'chat_jid LIKE ?' : 'chat_jid NOT LIKE ?';
             $params[] = '%@g.us';

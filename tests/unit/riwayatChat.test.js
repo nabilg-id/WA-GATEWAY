@@ -142,3 +142,11 @@ test('nama percakapan personal jatuh ke pesan masuk, dan grup tidak memakai nama
     'grup hanya boleh pakai nama dari contacts');
   assert.ok(/x\.direction = 'in'/.test(body), 'fallback nama personal harus dari pesan masuk');
 });
+
+test('saluran dan status broadcast disembunyikan dari daftar percakapan', () => {
+  const repo = read('lib', 'repository.php');
+  const start = repo.indexOf('public function conversations(');
+  const body = repo.slice(start, repo.indexOf('public function stats(', start));
+  assert.ok(/@newsletter/.test(body) && /@broadcast/.test(body),
+    'conversations() harus mengecualikan @newsletter dan @broadcast');
+});
