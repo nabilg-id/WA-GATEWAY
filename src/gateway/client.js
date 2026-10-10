@@ -276,6 +276,41 @@ const Gateway = {
     return request('GET', '/settings', null, { retries: 2 })
       .catch(function () { return null; });
   },
+
+  // ---- WA BOT AI -----------------------------------------------------------
+
+  /**
+   * Konfigurasi AI + kunci Gemini untuk satu device.
+   *
+   * Responsnya {enabled, instruction, model, api_key, reason}. Field reason
+   * hanya diisi kalau AI tidak bisa jalan (no_owner, no_api_key, dan
+   * seterusnya) supaya Node tidak perlu menebak.
+   *
+   * Timeout sengaja pendek (5 detik, bukan 8 seperti ke Gemini): endpoint
+   * ini hanya baca database, dan selama dia lambat pemesan sudah menunggu
+   * sebelum AI sempat menjawab. Retry 1 supaya satu kegagalan sesaat tidak
+   * langsung mematikan AI untuk satu pesan.
+   *
+   * Kembalikan null kalau gagal. null berarti "AI tidak bisa dipakai",
+   * dan pemanggil harus fell back ke rule manual - bukan melempar error.
+   */
+  getAiBot(deviceCode) {
+    return request('GET', '/gateway/ai-bot/' + encodeURIComponent(deviceCode), null, {
+      retries: 1, timeoutMs: 5000,
+    }).catch(function () { return null; });
+  },
+
+  /**
+   * Catat satu balasan AI yang benar-benar terkirim.
+   *
+   * Sengaja tidak melempar error: gagalnya penghitungan tidak boleh
+   * mengubah apa yang terjadi pada pengirim pesan.
+   */
+  noteAiHit(deviceCode) {
+    return request('POST', '/gateway/ai-bot/' + encodeURIComponent(deviceCode) + '/hit', null, {
+      retries: 0, timeoutMs: 5000,
+    }).catch(function () { return null; });
+  },
 };
 
 module.exports = { Gateway, ApiError };

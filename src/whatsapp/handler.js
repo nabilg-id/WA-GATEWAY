@@ -5,23 +5,34 @@
  *   1. Pesan masuk -> normalisasi jadi { sender_jid, chat_jid, text, ... }
  *   2. Laporkan ke api.php (/gateway/events/message) -> tersimpan di messages
  *   3. Kontak auto-upsert dari pesan masuk (di sisi api.php)
- *   4. Ambil rule balasan dari api.php (/gateway/replies/<code>)
- *   5. Kalau ada match (keyword + jam aktif) -> balas + lapor sebagai 'is_reply'
+ *   4. Chat pribadi: coba AI dulu (WA BOT). Kalau AI tidak bisa
+ *      menjawab, alur turun ke rule manual seperti biasa
+ *   5. Ambil rule balasan dari api.php (/gateway/replies/<code>)
+ *   6. Kalau ada match (keyword + jam aktif) -> balas + lapor sebagai 'is_reply'
  *
  * Logika pencocokan rule tetap di Node (JS string compare), bukan SQL,
  * supaya match_type 'contains' tetap fleksibel dan tidak membebani DB.
+ *
+ * Gateway bisa di-inject lewat parameter keempat supaya handleMessage
+ * bisa diuji tanpa HTTP sungguhan. Repo ini sudah punya pola yang sama di
+ * scheduleDispatcher. Semua pemanggil lama tidak berubah karena
+ * parameternya opsional.
  */
 
 const { Gateway } = require('../gateway/client');
+const aiBot = require('./aiBot');
 
 /**
  * @param {string} deviceCode
  * @param {object} sock   socket Baileys
  * @param {object} msg    objek pesan Baileys
+ * @param {object} [gw]   client gateway, default ke instance asli
  */
-async function handleMessage(deviceCode, sock, msg) {
+async function handleMessage(deviceCode, sock, msg, gw) {
   if (!msg || !msg.message) return;
   if (msg.key && msg.key.fromMe) return; // pesan keluar, abaikan di sini
+
+  const api = gw || Gateway;
 
   const jid = msg.key && msg.key.remoteJid ? msg.key.remoteJid : null;
   if (!jid) return;
@@ -67,7 +78,7 @@ async function handleMessage(deviceCode, sock, msg) {
   // 1. Laporkan pesan masuk ke api.php
   const chatName = jid.endsWith('@g.us') ? await getGroupName(sock, jid) : null;
 
-  await Gateway.reportMessage(deviceCode, {
+  await api.reportMessage(deviceCode, {
     direction: 'in',
     sender_jid: senderJid,
     chat_jid: jid,
@@ -85,10 +96,21 @@ async function handleMessage(deviceCode, sock, msg) {
   // 2. Hanya cari rule kalau ada teks. Sticker/audio tanpa caption tidak match.
   if (!text) return;
 
-  // 3. Ambil rule aktif dari api.php (cache di sisi PHP, tidak hit DB tiap kali)
+  // 3. WA BOT - AI dicoba lebih dulu, HANYA untuk chat pribadi.
+  //
+  // Urutan ini disengaja. AI menang dulu supaya rule manual tidak perlu
+  // ditulis untuk setiap variasi kalimat, tapi rule manual tetap utuh dan
+  // langsung berlaku lagi begitu AI dimatikan.
+  //
+  // Di grup AI dilewati sepenuhnya: bot yang menembak balasan ke semua
+  // orang di grup adalah cara tercepat untuk kena ban. Endpoint config AI
+  // juga tidak dipanggil untuk grup, jadi tidak ada request sia-sia.
+  if (await replyWithAi(deviceCode, sock, jid, text, api)) return;
+
+  // 4. Ambil rule aktif dari api.php (cache di sisi PHP, tidak hit DB tiap kali)
   let rules = [];
   try {
-    rules = await Gateway.getReplies(deviceCode);
+    rules = await api.getReplies(deviceCode);
   } catch (e) {
     console.warn(`[${deviceCode}] gagal ambil rule:`, e.message);
     return;
@@ -96,16 +118,16 @@ async function handleMessage(deviceCode, sock, msg) {
 
   if (!rules || !rules.length) return;
 
-  // 4. Cocokkan rule
+  // 5. Cocokkan rule
   const matched = matchRule(rules, text);
   if (!matched) return;
 
-  // 5. Balas
+  // 6. Balas
   try {
     await sock.sendMessage(jid, { text: matched.reply_text });
 
     // Lapor sebagai pesan keluar + is_reply (relasi ke matched rule)
-    await Gateway.reportMessage(deviceCode, {
+    await api.reportMessage(deviceCode, {
       direction: 'out',
       sender_jid: sock.user ? sock.user.id : deviceCode,
       chat_jid: jid,
@@ -123,6 +145,78 @@ async function handleMessage(deviceCode, sock, msg) {
     console.log(`[${deviceCode}] balas ke ${jid}: "${truncate(matched.reply_text, 40)}"`);
   } catch (e) {
     console.error(`[${deviceCode}] gagal kirim balasan:`, e.message);
+  }
+}
+
+/**
+ * Coba menjawab satu pesan dengan AI.
+ *
+ * @returns {Promise<boolean>} true kalau AI yang menjawab dan pemanggil
+ *   harus berhenti. false kalau AI tidak bisa dipakai, dan pemanggil
+ *   harus lanjut ke rule manual.
+ */
+async function replyWithAi(deviceCode, sock, jid, text, api) {
+  const isGroup = jid.endsWith('@g.us');
+  if (isGroup) return false;
+
+  let config = null;
+  try {
+    config = await api.getAiBot(deviceCode);
+  } catch (e) {
+    // api.php tidak bisa dihubungi. Ini harus turun ke rule manual,
+    // bukan mematikan pemrosesan pesan.
+    config = null;
+  }
+
+  // Penting: isEligible mengembalikan OBJEK {ok, reason}, bukan boolean.
+  // Menulis `if (!aiBot.isEligible(...))` akan selalu salah karena objeknya
+  // selalu truthy, dan AI akan tetap dipanggil untuk device yang AI-nya mati.
+  const eligible = aiBot.isEligible({ isGroup, config, chatJid: jid, now: Date.now() });
+  if (!eligible.ok) return false;
+
+  const r = await aiBot.askGemini(config, text);
+
+  if (!r.ok) {
+    aiBot.noteFailure();
+    // Log hanya kode kesalahannya. Body respons Gemini tidak boleh ikut:
+    // isinya bisa memantulkan sebagian rule operator atau pesan pengguna.
+    console.warn(`[${deviceCode}] AI gagal (${r.error}), turun ke rule manual`);
+    return false;
+  }
+
+  try {
+    // Kirim dulu, lapor kemudian. Urutan yang sama dengan rule manual di
+    // bawah: kalau dibalik, Riwayat mencatat pesan keluar yang
+    // sebenarnya gagal terkirim.
+    await sock.sendMessage(jid, { text: r.text });
+
+    await api.reportMessage(deviceCode, {
+      direction: 'out',
+      sender_jid: sock.user ? sock.user.id : deviceCode,
+      chat_jid: jid,
+      sender_phone: null,
+      sender_name: null,
+      text: r.text,
+      message_type: 'text',
+      is_reply: 1,
+      // Tidak ada rule keyword yang dicocokkan, jadi relasinya kosong.
+      // Inilah pembeda kedua dari balasan rule manual setelah source.
+      matched_reply_id: null,
+      source: 'ai',
+      status: 'sent',
+      wa_message_id: null,
+    });
+
+    // Pencatatan jumlah balasan tidak boleh menggagalkan yang sudah
+    // terkirim, jadi kegagalan diam-diam diabaikan oleh client.
+    await api.noteAiHit(deviceCode);
+
+    aiBot.noteSuccess();
+    console.log(`[${deviceCode}] balas AI ke ${jid}: "${truncate(r.text, 40)}"`);
+    return true;
+  } catch (e) {
+    console.error(`[${deviceCode}] gagal kirim balasan AI:`, e.message);
+    return false;
   }
 }
 
@@ -220,4 +314,4 @@ function truncate(s, n) {
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 }
 
-module.exports = { handleMessage, matchRule, inTimeWindow };
+module.exports = { handleMessage, replyWithAi, matchRule, inTimeWindow };

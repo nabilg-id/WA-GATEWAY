@@ -1,0 +1,248 @@
+/**
+ * Test alur AI di handler pesan masuk.
+ *
+ * Test ini butuh seam: handleMessage mengimpor Gateway di baris paling atas,
+ * jadi tanpa parameter opsional dia tidak bisa diuji tanpa memalsukan
+ * require.cache. Repo ini sudah punya polanya di scheduleDispatcher, jadi
+ * handleMessage menerima Gateway sebagai parameter keempat yang defaulted ke
+ * instance asli.
+ *
+ * Yang paling penting diuji di sini bukan "AI jalan", tapi TIDAKNYA jalur lama
+ * ikut rusak. Rule manual yang sudah rapi HARUS tetap jalan kalau AI mati,
+ * dan tidak boleh jalan dua kali kalau AI menyala. Dua kutu yang paling
+ * mahal di fitur ini bukan "AI tidak menjawab", tapi "rule manual ikut hilang".
+ */
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { handleMessage } = require('../../src/whatsapp/handler');
+const aiBot = require('../../src/whatsapp/aiBot');
+
+/** Gateway palsu yang mencatat semua panggilan dan mengembalikan hasil tetap. */
+function fakeGateway(opts) {
+  const o = opts || {};
+  const calls = { getAiBot: 0, getReplies: 0, reportMessage: [], noteAiHit: 0 };
+  return {
+    calls,
+    async getAiBot() {
+      calls.getAiBot += 1;
+      if (o.aiThrows) return null;
+      return o.ai === undefined ? null : o.ai;
+    },
+    async getReplies() {
+      calls.getReplies += 1;
+      return o.replies || [];
+    },
+    async reportMessage(code, payload) {
+      calls.reportMessage.push(payload);
+    },
+    async noteAiHit() {
+      calls.noteAiHit += 1;
+    },
+  };
+}
+
+/** Socket palsu yang mencatat pesan yang benar-benar dikirim. */
+function fakeSock() {
+  const sent = [];
+  return {
+    sent,
+    user: { id: '628119999999:1@s.whatsapp.net' },
+    async sendMessage(jid, content) {
+      sent.push({ jid, text: content.text });
+    },
+  };
+}
+
+/** Pesan masuk pribadi. */
+function personalMsg(text) {
+  return {
+    key: { remoteJid: '628123456789@s.whatsapp.net', id: 'WA1', fromMe: false },
+    pushName: 'Budi',
+    message: { conversation: text },
+  };
+}
+
+/** Pesan masuk grup. */
+function groupMsg(text) {
+  return {
+    key: { remoteJid: '120363001234567890@g.us', id: 'WA2', fromMe: false, participant: '628123456789@s.whatsapp.net' },
+    pushName: 'Budi',
+    message: { conversation: text },
+  };
+}
+
+const AI_OK = {
+  enabled: true,
+  instruction: 'Kamu admin toko.',
+  model: 'gemini-2.5-flash',
+  api_key: 'AIzaFAKE0000000000000000',
+};
+
+const RULE_MANUAL = [{ id: 7, keyword: 'ping', reply_text: 'pong', match_type: 'exact', is_active: 1 }];
+
+// Cooldown dan breaker aiBot menyimpan state antar pesan. Kalau tidak
+// dibersihkan di antara test, satu test bisa membuat test berikutnya gagal
+// karena pesan kedua ke chat yang sama masih terkunci.
+test.beforeEach(() => { aiBot.resetForTest(); });
+
+// ===========================================================================
+test('grup tidak pernah mencoba AI', async () => {
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const sock = fakeSock();
+
+  await handleMessage('dev1', sock, groupMsg('ping'), gw);
+
+  assert.equal(gw.calls.getAiBot, 0, 'grup tidak boleh memanggil endpoint config AI');
+  assert.equal(sock.sent.length, 1);
+  assert.equal(sock.sent[0].text, 'pong', 'rule manual harus tetap jalan di grup');
+});
+
+// ===========================================================================
+test('AI berhasil: rule manual TIDAK dipanggil, pesan dikirim sekali', async () => {
+  const asli = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: 'Buka jam 9.' }] } }] }),
+  });
+
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const sock = fakeSock();
+
+  try {
+    await handleMessage('dev1', sock, personalMsg('ping'), gw);
+  } finally {
+    globalThis.fetch = asli;
+  }
+
+  assert.equal(gw.calls.getReplies, 0, 'kalau AI berhasil, rule manual tidak perlu dibaca');
+  assert.equal(sock.sent.length, 1, 'tepat satu pesan terkirim');
+  assert.equal(sock.sent[0].text, 'Buka jam 9.');
+
+  const keluar = gw.calls.reportMessage.filter((m) => m.direction === 'out');
+  assert.equal(keluar.length, 1);
+  assert.equal(keluar[0].source, 'ai');
+  assert.equal(keluar[0].is_reply, 1);
+  assert.equal(keluar[0].matched_reply_id, null, 'tidak ada rule yang dicocokkan');
+  assert.equal(gw.calls.noteAiHit, 1, 'balasan AI harus tercatat');
+});
+
+// ===========================================================================
+test('AI gagal: jatuh ke rule manual', async () => {
+  const asli = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 429, text: async () => 'kuota habis' });
+
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const sock = fakeSock();
+
+  try {
+    await handleMessage('dev1', sock, personalMsg('ping'), gw);
+  } finally {
+    globalThis.fetch = asli;
+  }
+
+  assert.equal(gw.calls.getReplies, 1, 'AI gagal harus jatuh ke rule manual');
+  assert.equal(sock.sent.length, 1);
+  assert.equal(sock.sent[0].text, 'pong');
+
+  const keluar = gw.calls.reportMessage.filter((m) => m.direction === 'out');
+  assert.equal(keluar[0].source, 'bot', 'balasan cadangan tetap bot, bukan ai');
+  assert.equal(keluar[0].matched_reply_id, 7, 'harus tetap menunjuk rule yang cocok');
+  assert.equal(gw.calls.noteAiHit, 0, 'balasan cadangan tidak dihitung sebagai balasan AI');
+});
+
+// ===========================================================================
+test('AI tidak aktif: langsung rule manual, tanpa panggilan jaringan', async () => {
+  const asli = globalThis.fetch;
+
+  const cases = [
+    ['no_owner', { enabled: false, reason: 'no_owner', instruction: 'x', api_key: 'k', model: 'm' }],
+    ['no_api_key', { enabled: false, reason: 'no_api_key', instruction: 'x', api_key: '', model: 'm' }],
+    ['no_instruction', { enabled: false, reason: 'no_instruction', instruction: '   ', api_key: 'k', model: 'm' }],
+    ['disabled tanpa alasan', { enabled: false, instruction: 'x', api_key: 'k', model: 'm' }],
+  ];
+
+  const offenders = [];
+
+  for (const [label, ai] of cases) {
+    aiBot.resetForTest();
+    let dipanggil = false;
+    globalThis.fetch = async () => { dipanggil = true; return { ok: true, json: async () => ({}) }; };
+
+    const gw = fakeGateway({ ai, replies: RULE_MANUAL });
+    const sock = fakeSock();
+    await handleMessage('dev1', sock, personalMsg('ping'), gw);
+
+    assert.equal(sock.sent.length, 1, label + ' harus tetap membalas');
+    assert.equal(sock.sent[0].text, 'pong', label + ' harus jatuh ke rule manual');
+    if (dipanggil) offenders.push(label);
+  }
+
+  globalThis.fetch = asli;
+  assert.deepEqual(offenders, [],
+    'AI tidak boleh memanggil Gemini: ' + offenders.join(', '));
+});
+
+// ===========================================================================
+test('pesan tanpa teks tidak pernah menyentuh AI', async () => {
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const sock = fakeSock();
+
+  const stiker = {
+    key: { remoteJid: '628123456789@s.whatsapp.net', id: 'WA3', fromMe: false },
+    pushName: 'Budi',
+    message: { stickerMessage: {} },
+  };
+
+  await handleMessage('dev1', sock, stiker, gw);
+
+  assert.equal(gw.calls.getAiBot, 0);
+  assert.equal(sock.sent.length, 0);
+});
+
+// ===========================================================================
+test('pesan dari akun sendiri diabaikan total', async () => {
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const sock = fakeSock();
+
+  const own = personalMsg('ping');
+  own.key.fromMe = true;
+
+  await handleMessage('dev1', sock, own, gw);
+
+  assert.equal(gw.calls.getAiBot, 0);
+  assert.equal(gw.calls.getReplies, 0);
+  assert.equal(sock.sent.length, 0, 'bot tidak boleh membalas pesannya sendiri');
+});
+
+// ===========================================================================
+test('endpoint config AI yang error tidak mematikan alur', async () => {
+  const gw = fakeGateway({ aiThrows: true, replies: RULE_MANUAL });
+  const sock = fakeSock();
+
+  await handleMessage('dev1', sock, personalMsg('ping'), gw);
+
+  assert.equal(sock.sent.length, 1);
+  assert.equal(sock.sent[0].text, 'pong', 'api.php tidak bisa dihubungi harus jatuh ke rule manual');
+});
+
+// ===========================================================================
+test('pesan masuk tetap tercatat walau AI tidak dipakai', async () => {
+  const gw = fakeGateway({ ai: AI_OK, replies: [] });
+  const sock = fakeSock();
+
+  const asli = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ candidates: [] }) });
+  try {
+    await handleMessage('dev1', sock, personalMsg('halo'), gw);
+  } finally {
+    globalThis.fetch = asli;
+  }
+
+  const masuk = gw.calls.reportMessage.filter((m) => m.direction === 'in');
+  assert.equal(masuk.length, 1, 'penyimpanan riwayat tidak boleh bergantung pada AI');
+  assert.equal(sock.sent.length, 0, 'respons kosong harus dianggap gagal, bukan terkirim');
+});
