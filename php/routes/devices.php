@@ -77,7 +77,7 @@ $R->get('/api/v1/devices/{id}', function (array $p): void {
 
 $R->put('/api/v1/devices/{id}', function (array $p): void {
     $body   = Validate::body();
-    $errors = Validate::rejectUnknown($body, ['name', 'phone_number', 'notes', 'device_code']);
+    $errors = Validate::rejectUnknown($body, ['name', 'phone_number', 'notes', 'device_code', 'created_by']);
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
     }
@@ -125,6 +125,35 @@ $R->put('/api/v1/devices/{id}', function (array $p): void {
     }
     if (isset($body['notes'])) {
         $patch['notes'] = mb_substr((string) $body['notes'], 0, 2000);
+    }
+
+    // Pemilik device menentukan kunci Gemini yang dipakai bot-nya, jadi
+    // device yang dibuat sebelum fitur ini tetap bisa dapat AI: cukup diisi
+    // pemiliknya. Kolom ini bukan kolom baru - ini created_by yang sudah ada,
+    // sekarang jadi sumber relasi device -> pemilik -> kunci.
+    //
+    // sengaja dikembalikan ke null. Device tanpa pemilik berarti AI-nya mati,
+// dan itu kondisi yang harus bisa sengaja dibuat.
+    if (array_key_exists('created_by', $body)) {
+        $ownerId = $body['created_by'];
+
+        if ($ownerId === null || $ownerId === '') {
+            $patch['created_by'] = null;
+        } else {
+            $ownerId = (int) $ownerId;
+            $ada = Db::fetchValue(
+                "SELECT COUNT(*) FROM users WHERE id = ? AND status = 'active'",
+                [$ownerId]
+            );
+            // Disimpan apa adanya berarti device diam-diam tidak bisa punya
+            // AI, dan tidak ada yang akan menyadarinya.
+            if ((int) $ada !== 1) {
+                ApiResponse::validation(['fields' => [
+                    'created_by' => 'Pemilik tidak dikenal atau sudah nonaktif.',
+                ]]);
+            }
+            $patch['created_by'] = $ownerId;
+        }
     }
 
     if (empty($patch)) {

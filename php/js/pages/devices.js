@@ -230,6 +230,12 @@ function wireDeviceModals() {
       notes: val('mEdNotes')
     };
 
+    // Pemilik menentukan kunci Gemini yang dipakai bot device ini, jadi
+    // selalu dikirim - termasuk saat dikosongkan. Kalau hanya dikirim saat
+    // berubah, operator tidak pernah bisa sengaja mematikan AI dengan
+    // melepas pemilik.
+    patch.created_by = $id('mEdOwner').value || null;
+
     // Device code hanya dikirim kalau berubah. Kalau selalu dikirim, kode
     // lama ikut terkirim ulang dan server menganggapnya bentrok dengan
     // dirinya sendiri.
@@ -343,8 +349,39 @@ function openEditDevice(d) {
   $id('mEdName').value = d.name || '';
   $id('mEdPhone').value = d.phone_number || '';
   $id('mEdNotes').value = d.notes || '';
+  fillOwnerSelect(d.created_by || null);
   $id('mEdSubmit').disabled = false;
   Modal.open('modalEditDevice');
+}
+
+/**
+ * Isi dropdown pemilik device.
+ *
+ * Device boleh tanpa pemilik: itu berarti WA Bot-nya hanya pakai rule
+ * manual. Jadi ada opsi kosong yang eksplisit, bukan sekadar dropdown
+ * yang kebetulan tidak berisi device ini.
+ */
+function fillOwnerSelect(current) {
+  const sel = $id('mEdOwner');
+  if (!sel) return;
+
+  const opts = [el('option', { value: '', text: 'Tanpa pemilik (AI nonaktif)' })];
+  for (const u of activeUsers()) {
+    opts.push(el('option', {
+      value: String(u.id),
+      text: u.full_name || u.username + ' (' + u.username + ')',
+      selected: String(u.id) === String(current || '')
+    }));
+  }
+  sel.replaceChildren(...opts);
+}
+
+/** Daftar user aktif, diambil sekali lalu dipakai ulang. */
+let _usersCache = null;
+function activeUsers() {
+  if (_usersCache) return _usersCache;
+  _usersCache = Api.users().catch(function () { return []; });
+  return _usersCache;
 }
 
 function showQr(d) {

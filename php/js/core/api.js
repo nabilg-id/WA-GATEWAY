@@ -255,6 +255,10 @@ const Api = {
   saveGeminiKey(apiKey) { return Api.put('/auth/gemini-key', { api_key: apiKey }); },
   clearGeminiKey() { return Api.put('/auth/gemini-key', { clear: true }); },
 
+  // Daftar user aktif, untuk dropdown pemilik device. Admin saja, dan
+  // tidak pernah memuat api_token maupun kunci Gemini milik siapa pun.
+  users() { return Api.get('/users'); },
+
   // ------------------------------------------------------------ messages ---
 
   messages(params) { return Api.get('/messages' + qs(params)); },

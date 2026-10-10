@@ -2,6 +2,101 @@
    Halaman: Pengaturan
    ========================================================================== */
 
+/* --- kunci Gemini milik user yang sedang login ---------------------------
+   Ditaruh di halaman akun, bukan di halaman WA Bot, karena kuncinya milik
+   orang - bukan milik device. Kalau ada di halaman WA Bot, yang terkunci
+   adalah "device ini memakai kunci siapa", dan itu yang membuat operator
+   tergoda memakai kunci orang lain.
+
+   Yang tampil ke browser HANYA boolean sudah-terisi atau belum. Nilai
+   kuncinya tidak pernah dikirim ke dashboard, jadi form ini juga tidak
+   pernah bisa menampilkannya - termasuk untuk operator yang baru
+   mengisinya. Itu disengaja: kalau kunci bisa dibaca balik dengan satu
+   request, siapa pun yang punya sesi dashboard punya akses ke kuota itu.
+   ------------------------------------------------------------------------ */
+
+function geminiKeyBlock(me) {
+  const sudah = !!(me && me.gemini_key_set);
+
+  const input = el('input', {
+    type: 'password', id: 'gemKey', autocomplete: 'off',
+    placeholder: sudah ? 'Sudah diisi - ketik untuk mengganti' : 'AIza...'
+  });
+
+  return el('div', { style: 'margin-top:14px;padding-top:14px;border-top:1px solid var(--border)' }, [
+    el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: 'Kunci Gemini' }),
+      el('span', { class: 'v', id: 'gemKeyStatus' }, [geminiKeyBadge(sudah)])
+    ]),
+    el('div', { class: 'form-row', style: 'margin-top:10px' }, [
+      el('div', { class: 'grow' }, [input]),
+      el('button', {
+        class: 'btn btn-primary btn-sm', type: 'button', id: 'gemKeySave',
+        onclick: function () { saveGeminiKey(this); }
+      }, 'Simpan'),
+      el('button', {
+        class: 'btn btn-sm btn-danger', type: 'button', id: 'gemKeyClear',
+        onclick: function () { clearGeminiKey(); }
+      }, 'Hapus')
+    ]),
+    el('div', { class: 'help', style: 'margin-top:6px' },
+      ['Device yang kamu memiliki memakai kunci ini untuk WA Bot, jadi kuota AI '
+        + 'dibayar dari kunci ini. Device milik orang lain memakai kunci miliknya.'])
+  ]);
+}
+
+function geminiKeyBadge(ada) {
+  return el('span', { class: 'badge ' + (ada ? 'badge-ok' : 'badge-muted') },
+    [ada ? 'sudah diisi' : 'belum diisi']);
+}
+
+function setGeminiKeyStatus(ada) {
+  const status = $id('gemKeyStatus');
+  if (status) status.replaceChildren(geminiKeyBadge(ada));
+  if (WagwStore.user) WagwStore.user.gemini_key_set = !!ada;
+}
+
+function saveGeminiKey(btn) {
+  const input = $id('gemKey');
+  const key = input.value.trim();
+
+  if (!key) {
+    Toast.warn('API key tidak boleh kosong.');
+    input.focus();
+    return;
+  }
+
+  btn.disabled = true;
+  Api.saveGeminiKey(key).then(function () {
+    input.value = '';
+    Toast.ok('Kunci Gemini disimpan.');
+    setGeminiKeyStatus(true);
+    btn.disabled = false;
+  }).catch(function (err) {
+    btn.disabled = false;
+    if (err instanceof ApiError && err.fields && err.fields.api_key) {
+      Toast.error(String(err.fields.api_key));
+    } else {
+      Toast.apiError(err);
+    }
+  });
+}
+
+function clearGeminiKey() {
+  confirmDialog({
+    title: 'Hapus kunci Gemini?',
+    body: 'Semua device milikmu akan berhenti memakai AI dan hanya memakai rule manual.',
+    okText: 'Hapus'
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.clearGeminiKey().then(function () {
+      $id('gemKey').value = '';
+      Toast.ok('Kunci Gemini dihapus.');
+      setGeminiKeyStatus(false);
+    }).catch(Toast.apiError);
+  });
+}
+
 const PagePengaturan = {
   title: 'Pengaturan',
   sub: 'Anti-ban, token bridge, keamanan, dan audit',
@@ -45,7 +140,8 @@ const PagePengaturan = {
       el('div', { class: 'kv' }, [
         el('span', { class: 'k', text: 'Login terakhir' }),
         el('span', { class: 'v', text: me.last_login ? fmtDateTime(me.last_login) : '-' })
-      ])
+      ]),
+      geminiKeyBlock(me)
     ]);
 
     /* ---------- token bridge ---------- */

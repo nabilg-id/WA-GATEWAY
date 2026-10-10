@@ -124,6 +124,39 @@ $R->get('/api/v1/auth/me', function (array $p): void {
 });
 
 /**
+ * Daftar user aktif, untuk dropdown pemilik device.
+ *
+ * Admin saja. Kolom api_token dan gemini_api_key TIDAK ikut - endpoint ini
+ * hanya perlu nama untuk ditampilkan, dan sekali kirimkan kunci lewat
+ * daftar user, satu request cukup untuk mengambil kunci semua orang.
+ *
+ * Kunci Gemini milik user yang sedang login tidak diambil dari sini.
+ * /auth/me sudah melaporkan gemini_key_set, dan itu milik dia sendiri.
+ */
+$R->get('/api/v1/users', function (array $p): void {
+    Auth::requireAdmin();
+
+    $rows = Db::fetchAll(
+        "SELECT id, username, full_name, role
+           FROM users
+          WHERE status = 'active'
+          ORDER BY username ASC"
+    );
+
+    $out = [];
+    foreach ($rows as $r) {
+        $out[] = [
+            'id'        => (int) $r['id'],
+            'username'  => $r['username'],
+            'full_name' => $r['full_name'],
+            'role'      => $r['role'],
+        ];
+    }
+
+    ApiResponse::ok($out);
+});
+
+/**
  * Simpan atau hapus API key Gemini milik user yang sedang login.
  *
  * Tidak ada endpoint untuk membaca kunci milik orang lain: kuncinya

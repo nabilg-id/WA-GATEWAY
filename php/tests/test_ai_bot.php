@@ -438,4 +438,89 @@ if ($tempUserB) {
     $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userB]);
 }
 
+// ===========================================================================
+// 6. Pemilik device
+// ===========================================================================
+
+T::group('WA BOT AI - pemilik device');
+
+$own = Repo::devices()->create([
+    'device_code'  => 'test_aibot_own_' . bin2hex(random_bytes(4)),
+    'name'         => 'Uji Pemilik',
+    'phone_number' => null,
+    'created_by'   => null,
+]);
+$ownId = (int) $own['id'];
+
+// Ganti pemilik harus berhasil: inilah cara device yang dibuat sebelum
+// fitur ini punya AI bisa dapat kunci.
+$res = Http::req('PUT', '/api.php/api/v1/devices/' . $ownId, $JAR, [
+    'created_by' => $userA,
+], $csrf);
+T::eq('ganti pemilik -> 200', 200, $res['code']);
+T::eq('pemilik tersimpan', $userA, (int) (Repo::devices()->findById($ownId)['created_by'] ?? 0));
+
+// Setelah pemilik diganti, device itu harus memakai kunci pemilik BARU.
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_A, $userA]);
+$d = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Rule test.'], null);
+Http::req('PUT', '/api.php/api/v1/devices/' . $d['id'], $JAR, ['created_by' => $userA], $csrf);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('device tanpa pemilik jadi punya AI setelah pemilik diisi',
+    true, $r['json']['data']['enabled'] ?? null);
+T::eq('dan memakai kunci pemilik barunya', $KEY_A, $r['json']['data']['api_key'] ?? null);
+Repo::devices()->delete((int) $d['id']);
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userA]);
+
+// created_by null harus diterima.
+$res = Http::req('PUT', '/api.php/api/v1/devices/' . $ownId, $JAR, ['created_by' => null], $csrf);
+T::eq('created_by null diterima', 200, $res['code']);
+// pakai array_key_exists: created_by yang bernilai NULL harus dibedakan dari
+// kolom yang tidak ada sama sekali. Penulisan dengan ?? akan salah di sini.
+$ownRow = Repo::devices()->findById($ownId);
+T::ok('kolom created_by ada di baris device',
+    is_array($ownRow) && array_key_exists('created_by', $ownRow));
+T::ok('created_by benar-benar null', is_array($ownRow) && $ownRow['created_by'] === null);
+
+// ID user yang tidak ada harus ditolak, bukan disimpan apa adanya.
+$res = Http::req('PUT', '/api.php/api/v1/devices/' . $ownId, $JAR, ['created_by' => 999999], $csrf);
+T::eq('pemilik yang tidak ada ditolak', 422, $res['code']);
+
+// Device yang dikembalikan ke dashboard tidak boleh membawa kunci siapa pun.
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_A, $userA]);
+$devList = Http::req('GET', '/api.php/api/v1/devices', $JAR);
+T::ok('daftar device tidak memuat nilai kunci Gemini',
+    strpos((string) $devList['body'], $KEY_A) === false);
+$devOne = Http::req('GET', '/api.php/api/v1/devices/' . $ownId, $JAR);
+T::ok('detail device tidak memuat nilai kunci Gemini',
+    strpos((string) $devOne['body'], $KEY_A) === false);
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userA]);
+
+Repo::devices()->delete($ownId);
+
+// ===========================================================================
+// 7. Daftar user untuk dropdown pemilik
+// ===========================================================================
+
+T::group('WA BOT AI - daftar user tidak membocorkan kunci');
+
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_A, $userA]);
+
+$users = Http::req('GET', '/api.php/api/v1/users', $JAR);
+T::eq('GET /users -> 200', 200, $users['code']);
+T::ok('daftar user tidak memuat nilai kunci Gemini',
+    strpos((string) $users['body'], $KEY_A) === false);
+T::ok('daftar user tidak memuat api_token',
+    strpos((string) $users['body'], 'api_token') === false);
+T::ok('daftar user tidak menyebut kolom gemini_api_key',
+    strpos((string) $users['body'], 'gemini_api_key') === false);
+
+$items = $users['json']['data'] ?? [];
+$adaSendiri = false;
+foreach ((array) $items as $u) {
+    if (isset($u['username']) && $u['username'] === $ADMIN_USER) $adaSendiri = true;
+}
+T::ok('user yang sedang login ada di daftar', $adaSendiri);
+
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userA]);
+
 exit(T::summary());
