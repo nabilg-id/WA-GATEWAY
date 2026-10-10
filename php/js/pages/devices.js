@@ -349,6 +349,12 @@ function openEditDevice(d) {
   $id('mEdName').value = d.name || '';
   $id('mEdPhone').value = d.phone_number || '';
   $id('mEdNotes').value = d.notes || '';
+
+  // Dropdown pemilik dipanggil SEBELUM Modal.open, tapi isinya sendiri
+  // tidak Serialize: fillOwnerSelect() meng-return sebelum daftar user
+  // datang. Kalau isi dropdown ikut di-await di sini, satu kegagalan
+  // network akan membuat baris Modal.open() tidak pernah dieksekusi -
+  // tombol Edit mati total tanpa pesan apa pun.
   fillOwnerSelect(d.created_by || null);
   $id('mEdSubmit').disabled = false;
   Modal.open('modalEditDevice');
@@ -357,30 +363,80 @@ function openEditDevice(d) {
 /**
  * Isi dropdown pemilik device.
  *
+ * Fungsi ini SENGAJA sinkron: daftar user datang dari server dan tidak
+ * boleh menahan modal terbuka. Yang asinkron hanya perakitannya, lewat
+ * .then di bawah.
+ *
  * Device boleh tanpa pemilik: itu berarti WA Bot-nya hanya pakai rule
  * manual. Jadi ada opsi kosong yang eksplisit, bukan sekadar dropdown
  * yang kebetulan tidak berisi device ini.
+ *
+ * @param {number|string|null} current pemilik device ini sekarang
  */
 function fillOwnerSelect(current) {
   const sel = $id('mEdOwner');
   if (!sel) return;
 
+  // Versi minimal langsung dipasang: pemilik saat ini harus bisa
+  // dipilih ulang walau daftar user belum datang.
+  renderOwnerOptions(sel, [], current);
+
+  activeUsers().then(function (users) {
+    renderOwnerOptions(sel, users, current);
+  });
+}
+
+/**
+ * Susun <option> untuk dropdown pemilik.
+ *
+ * Pemilik yang sedang dipakai SELALU diberi opsi, walau tidak ada di
+ * daftar user. Tanpa itu, operator yang menekan Simpan saat daftar user
+ * gagal dimuat akan diam-diam melepas pemiliknya - dan AI device itu
+ * langsung mati tanpa ada yang mengubah apa pun.
+ */
+function renderOwnerOptions(sel, users, current) {
+  const list = Array.isArray(users) ? users : [];
   const opts = [el('option', { value: '', text: 'Tanpa pemilik (AI nonaktif)' })];
-  for (const u of activeUsers()) {
+
+  const sudahAda = {};
+  for (const u of list) {
+    sudahAda[String(u.id)] = true;
     opts.push(el('option', {
       value: String(u.id),
-      text: u.full_name || u.username + ' (' + u.username + ')',
+      text: u.full_name || (u.username + ' (' + u.username + ')'),
       selected: String(u.id) === String(current || '')
     }));
   }
+
+  if (current && !sudahAda[String(current)]) {
+    opts.push(el('option', {
+      value: String(current),
+      text: 'Pemilik saat ini (#' + current + ')',
+      selected: true
+    }));
+  }
+
   sel.replaceChildren(...opts);
 }
 
-/** Daftar user aktif, diambil sekali lalu dipakai ulang. */
+/**
+ * Daftar user aktif, diambil sekali lalu dipakai ulang.
+ *
+ * Cache dibuang kalau pemanggilannya gagal, supaya Transient error tidak
+ * membuat dropdown kosong sampai halaman di-reload.
+ *
+ * Mengembalikan Promise - pemanggil WAJIB .then atau await, tidak boleh
+ * meng-iterate langsung.
+ */
 let _usersCache = null;
 function activeUsers() {
   if (_usersCache) return _usersCache;
-  _usersCache = Api.users().catch(function () { return []; });
+
+  _usersCache = Api.users().catch(function () {
+    _usersCache = null;
+    return [];
+  });
+
   return _usersCache;
 }
 

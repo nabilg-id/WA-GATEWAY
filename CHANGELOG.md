@@ -131,6 +131,52 @@ Test yang mengunci `ai_bots` di `schema.sql` sudah ditambahkan ke
 diperiksa bukan hanya tabelnya ada, tapi juga persis sama dengan yang dibuat
 migrasi: kolom, kunci unik, dan aturan foreign key.
 
+### Tombol Edit Device mati total
+
+`fillOwnerSelect()` meng-iterate `activeUsers()` dengan `for...of`, dan
+`activeUsers()` mengembalikan **Promise**. Promise tidak iterable, jadi browser
+melempar:
+
+```
+TypeError: activeUsers is not a function or its return value is not iterable
+```
+
+Pelemparannya terjadi di `openEditDevice()` **sebelum** baris `Modal.open()`,
+jadi baris itu tidak pernah dieksekusi. Akibatnya tombol Edit tidak membuka
+modal sama sekali: tidak ada error di layar, tidak ada toast, tidak ada apa
+pun. Tombolnya kelihatan biasa saja.
+
+Yang diperbaiki: `fillOwnerSelect()` jadi sinkron dan hanya memasang versi
+minimal dropdown, lalu perakitannya dipindah ke `.then()`. Modal terbuka
+segera tanpa menunggu daftar user.
+
+**Kenapa test yang ada tidak menangkapnya.** Semua test `devices.js` yang
+terdiri hanya membaca teks file. Grep sumber tidak bisa membedakan "memanggil
+fungsi yang synchronous" dari "memanggil fungsi yang mengembalikan Promise" -
+keduanya terlihat sama di diff. Bug ini lolos bukan karena sulit dilihat,
+tapi karena tidak ada test yang menjalankan kodenya sama sekali.
+
+Sekarang ada `tests/unit/deviceEditModal.test.js` yang memuat `devices.js`
+sungguhan ke `new Function` dengan `document`/`Api`/`Modal` palsu, lalu
+memanggil `openEditDevice()` sungguhan. Enam test: modal harus terbuka,
+dropdown terisi setelah data datang, modal tetap terbuka saat `/users` gagal,
+pemilik lama tidak hilang, dan dua guard statis untuk pola yang salah.
+
+**Dua masalah lain yang ikut tertangkap saat memperbaiki ini:**
+
+**Pemilik bisa terlepas diam-diam.** Kalau dropdown hanya berisi "Tanpa
+pemilik" selama daftar user gagal dimuat, operator yang menekan Simpan akan
+melepas pemilik device itu — dan AI device tersebut langsung mati tanpa ada
+yang berubah. Sekarang pemilik yang sedang dipakai selalu mendapat opsi,
+walufilist belum datang.
+
+**Cache users yang gagal tidak pernah expired.** `Api.users()` yang menolak
+daftar kosong ke cache, jadi dropdown tetap kosong sampai
+halaman di-reload. Sekarang cache dibuang saat gagal supaya percobaan
+berikutnya mengulang.
+
+Node 281/281, PHP 13 suite.
+
 ### Jebakan yang ditemukan di luar fitur ini
 
 - **Guard `ENUM` di migrasi Device ID pola `IF(COUNT(*)=0,1,0)` benar,
