@@ -441,4 +441,44 @@ final class Auth
 
         return ['ok' => true, 'error' => ''];
     }
+
+    // -----------------------------------------------------------------
+    // Kunci Gemini
+    //
+    // Disimpan per pengguna, bukan global di tabel settings. Bot memakai
+    // kunci pemilik device, jadi kuota Gemini dibayar oleh orang yang
+    // device-nya - bukan oleh siapa saja yang menyalakan AI.
+    //
+    // Nilai kuncinya TIDAK PERNAH ikut di respons /auth/me. Yang dikirim
+    // cuma boolean "sudah terisi atau belum"; kalau nilai ikut, satu
+    // request ke dashboard sudah cukup untuk mencuri seluruh kuota.
+    // -----------------------------------------------------------------
+
+    public static function geminiKeyFor(int $userId): ?string
+    {
+        $key = Db::fetchValue(
+            'SELECT gemini_api_key FROM users WHERE id = ? LIMIT 1',
+            [$userId]
+        );
+
+        $key = $key === null ? '' : trim((string) $key);
+
+        return $key === '' ? null : $key;
+    }
+
+    public static function hasGeminiKey(int $userId): bool
+    {
+        return self::geminiKeyFor($userId) !== null;
+    }
+
+    /**
+     * @param string|null $key null berarti hapus kunci
+     */
+    public static function setGeminiKey(int $userId, ?string $key): void
+    {
+        Db::query(
+            'UPDATE users SET gemini_api_key = ?, updated_at = ? WHERE id = ?',
+            [$key, date('Y-m-d H:i:s'), $userId]
+        );
+    }
 }

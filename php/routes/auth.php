@@ -118,7 +118,56 @@ $R->get('/api/v1/auth/me', function (array $p): void {
         'role'       => $user['role'],
         'last_login' => $user['last_login_at'],
         'csrf'       => Auth::csrfToken(),
+        // Boolean saja. Nilai kuncinya tidak boleh ikut ke browser.
+        'gemini_key_set' => Auth::hasGeminiKey((int) $user['id']),
     ]);
+});
+
+/**
+ * Simpan atau hapus API key Gemini milik user yang sedang login.
+ *
+ * Tidak ada endpoint untuk membaca kunci milik orang lain: kuncinya
+ * mengikuti session, bukan parameter. Itu yang membuat "kunci device A
+ * memakai kuota orang B" tidak mungkin terjadi lewat dashboard.
+ */
+$R->put('/api/v1/auth/gemini-key', function (array $p): void {
+    $user  = Auth::require();
+    Auth::requireCsrf();
+    $body  = Validate::body();
+    // Tidak ada field yang wajib: operator boleh mengirim api_key saja
+    // (simpan) ATAU clear saja (hapus). Meminta keduanya sebagai wajib
+    // akan menolak kedua bentuk di atas, jadi daftar required-nya kosong.
+    $errors = Validate::rejectUnknown($body, ['api_key', 'clear']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $userId = (int) $user['id'];
+
+    if (!empty($body['clear'])) {
+        Auth::setGeminiKey($userId, null);
+        // Detail audit sengaja kosong: nilai kuncinya tidak boleh masuk log.
+        Audit::log('users.gemini_key_updated', 'users', (string) $userId, []);
+        ApiResponse::ok(['gemini_key_set' => false]);
+    }
+
+    $key = trim((string) ($body['api_key'] ?? ''));
+
+    // String kosong ditolak, bukan disimpan. Kunci kosong akan lolos ke
+    // Gemini dan setiap jawabannya jadi 400 - bot hidup tapi tidak pernah
+    // bisa menjawab, dan itu jauh lebih sulit dideteksi daripada
+    // "tidak ada kunci".
+    if ($key === '') {
+        ApiResponse::validation(['fields' => ['api_key' => 'API key wajib diisi.']]);
+    }
+    if (mb_strlen($key) < 20 || mb_strlen($key) > 255) {
+        ApiResponse::validation(['fields' => ['api_key' => 'Panjang API key tidak wajar.']]);
+    }
+
+    Auth::setGeminiKey($userId, $key);
+    Audit::log('users.gemini_key_updated', 'users', (string) $userId, []);
+
+    ApiResponse::ok(['gemini_key_set' => true]);
 });
 
 $R->get('/api/v1/auth/csrf', function (array $p): void {

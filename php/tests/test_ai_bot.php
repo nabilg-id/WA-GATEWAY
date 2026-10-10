@@ -120,4 +120,91 @@ T::ok('findByDevice null untuk device yang tidak ada', $repo->findByDevice(99999
 // ON DELETE CASCADE, jadi tidak meninggalkan sampah untuk test berikutnya.
 Repo::devices()->delete($deviceId);
 
+// ===========================================================================
+// 3. Kunci Gemini milik pengguna
+// ===========================================================================
+
+T::group('WA BOT AI - kunci Gemini tidak bocor');
+
+$creds = test_credentials_or_null();
+if ($creds === null) {
+    T::skip('test kunci Gemini', 'kredensial admin tidak tersedia');
+    exit(T::summary());
+}
+
+[$ADMIN_USER, $ADMIN_PASS] = $creds;
+$JAR = 'aibot_key';
+
+Http::req('POST', '/api.php/api/v1/auth/login', $JAR, [
+    'username' => $ADMIN_USER,
+    'password' => $ADMIN_PASS,
+]);
+$login = Http::req('POST', '/api.php/api/v1/auth/login', $JAR, [
+    'username' => $ADMIN_USER,
+    'password' => $ADMIN_PASS,
+]);
+$csrf = (string) ($login['json']['data']['csrf'] ?? '');
+
+T::ok('login berhasil', $csrf !== '');
+
+$me = Http::req('GET', '/api.php/api/v1/auth/me', $JAR);
+T::eq('auth/me -> 200', 200, $me['code']);
+T::ok(
+    'auth/me melaporkan gemini_key_set sebagai boolean',
+    array_key_exists('gemini_key_set', $me['json']['data'] ?? [])
+        && is_bool($me['json']['data']['gemini_key_set'])
+);
+
+$SECRET = 'AIzaSyUJIJGY9uzQ7sd0testKEYdontUse000000';
+$userId = (int) ($me['json']['data']['id'] ?? 0);
+
+// Bersihkan sisa test sebelumnya supaya assertion di bawah deterministik.
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userId]);
+
+$save = Http::req('PUT', '/api.php/api/v1/auth/gemini-key', $JAR, [
+    'api_key' => $SECRET,
+], $csrf);
+T::eq('simpan kunci -> 200', 200, $save['code']);
+
+// Ini assertion yang paling penting di seluruh file: nilai kuncinya sendiri
+// tidak boleh muncul di respons mana pun yang sampai ke browser.
+T::ok('respons simpan tidak memuat nilai kunci',
+    strpos((string) $save['body'], $SECRET) === false,
+    'body=' . substr((string) $save['body'], 0, 200));
+T::eq('respons simpan hanya boolean', true, $save['json']['data']['gemini_key_set'] ?? null);
+
+$me2 = Http::req('GET', '/api.php/api/v1/auth/me', $JAR);
+T::eq('auth/me menyatakan kunci sudah terisi', true, $me2['json']['data']['gemini_key_set'] ?? null);
+T::ok('auth/me tidak memuat nilai kunci',
+    strpos((string) $me2['body'], $SECRET) === false);
+
+// Kunci harus benar-benar tersimpan, dibaca lewat jalur produksi Db.
+$stored = Db::fetchValue('SELECT gemini_api_key FROM users WHERE id = ?', [$userId]);
+T::eq('kunci tersimpan persis seperti yang dikirim', $SECRET, (string) $stored);
+
+// Audit log: event boleh ada, tapi nilainya tidak boleh ikut.
+$auditRows = Db::fetchAll(
+    "SELECT meta FROM audit_logs WHERE action = 'users.gemini_key_updated' ORDER BY id DESC LIMIT 5"
+);
+T::ok('audit users.gemini_key_updated tercatat', count($auditRows) > 0);
+$auditBlob = json_encode($auditRows);
+T::ok('audit tidak memuat nilai kunci', strpos((string) $auditBlob, $SECRET) === false);
+
+// Endpoint lain yang bisa bocor: /settings dan daftar user.
+$settingsBody = Http::req('GET', '/api.php/api/v1/settings', $JAR);
+T::ok('settings tidak memuat nilai kunci', strpos((string) $settingsBody['body'], $SECRET) === false);
+
+// Hapus kunci lagi supaya database uji tidak menyimpan string palsu.
+$clear = Http::req('PUT', '/api.php/api/v1/auth/gemini-key', $JAR, ['clear' => true], $csrf);
+T::eq('hapus kunci -> 200', 200, $clear['code']);
+T::eq('auth/me menyatakan kunci kosong', false,
+    Http::req('GET', '/api.php/api/v1/auth/me', $JAR)['json']['data']['gemini_key_set'] ?? null);
+
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userId]);
+
+// Kunci kosong harus ditolak, bukan disimpan sebagai string kosong: string
+// kosong akan lolos ke Gemini dan jawabannya jadi 400 setiap kali.
+$badKey = Http::req('PUT', '/api.php/api/v1/auth/gemini-key', $JAR, ['api_key' => ''], $csrf);
+T::ok('kunci kosong ditolak', $badKey['code'] >= 400);
+
 exit(T::summary());
