@@ -199,6 +199,7 @@ function sourceBadge(source) {
     broadcast: { label: 'Broadcast', cls: 'badge-info' },
     schedule:  { label: 'Jadwal',    cls: 'badge-ok' },
     bot:       { label: 'Bot',       cls: 'badge-warn' },
+    ai:        { label: 'AI',        cls: 'badge-warn' },
     system:    { label: 'Sistem',    cls: 'badge-muted' }
   };
   const m = map[source] || { label: source || '-', cls: 'badge-muted' };

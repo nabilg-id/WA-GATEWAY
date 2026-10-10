@@ -150,6 +150,7 @@ function buildFilterBar() {
     el('option', { value: 'manual', text: 'Manual' }),
     el('option', { value: 'api', text: 'API' }),
     el('option', { value: 'bot', text: 'Bot' }),
+    el('option', { value: 'ai', text: 'AI' }),
     el('option', { value: 'broadcast', text: 'Broadcast' }),
     el('option', { value: 'schedule', text: 'Jadwal' }),
     el('option', { value: 'system', text: 'Sistem' })

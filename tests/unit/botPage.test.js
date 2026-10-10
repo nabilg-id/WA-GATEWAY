@@ -68,6 +68,20 @@ test('halaman punya kartu AI dan kartu rule manual, AI di atas', () => {
     + 'dan operator sering lupa AI sedang mati karena tidak aktif melihatnya.');
 });
 
+test('Riwayat bisa membedakan dan menyaring balasan AI', () => {
+  // Tanpa ini, balasan AI tampil sebagai teks mentah "ai" di kolom sumber
+  // dan tidak bisa disaring - padahal itu satu-satunya cara operator
+  // membuktikan AI sedang jalan, bukan diam-diam jatuh ke rule manual.
+  const ui = read('js', 'core', 'ui.js');
+  assert.ok(/ai:\s*\{ label: 'AI'/.test(ui),
+    'sourceBadge harus punya label untuk source=ai');
+
+  const riwayat = read('js', 'pages', 'riwayat.js');
+  assert.ok(/value: 'ai', text: 'AI'/.test(riwayat),
+    'filter sumber di Riwayat harus punya pilihan AI');
+});
+
+// ===========================================================================
 test('kartu AI memanggil endpoint konfigurasi AI', () => {
   const api = read('js', 'core', 'api.js');
   assert.ok(/aiBot\s*\(/.test(api), 'Api harus punya aiBot()');
