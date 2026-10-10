@@ -16,12 +16,14 @@ gagal, rule manual langsung berlaku lagi tanpa perubahan apa pun.
 
 **Yang perlu disiapkan operator sebelum AI mau jalan:**
 
-1. Migrasi `php/install/migration-2026-10-ai-bot.sql` (phpMyAdmin > Import).
-   Jalankan di jam sepi: mengubah `messages.source` membuat MySQL membangun
-   ulang tabel itu. Migrasi ini aman diulang.
-2. API key Gemini dari Google AI Studio, diisi di **Pengaturan > Akun**.
-3. Device harus punya **pemilik** (Edit Device > Pemilik). AI memakai kunci
+1. API key Gemini dari Google AI Studio, diisi di **Pengaturan > Akun**.
+2. Device harus punya **Pemilik** (Edit Device > Pemilik). AI memakai kunci
    pemilik device itu, jadi kuota dibayar oleh orang yang device-nya.
+
+Database yang sudah jadi dari versi lama perlu dua ALTER: menambah
+`ai_bots` dan kolom `users.gemini_api_key`, serta menambah nilai `ai` pada
+`messages.source`. Perubahan `ENUM` itu membangun ulang tabel `messages`,
+sehingga jalankan saat sepi. Lihat bagian "Satu file lagi" di bawah.
 
 Kalau salah satu belum selesai, halaman WA Bot akan memberi tahu di mana
 kekurangannya, dan bot tetap berjalan dengan rule manual.
@@ -89,6 +91,45 @@ breaker tidak punya test sama sekali di sisi handler. Test baru ditambahkan
 setelah itu. Versi pertama test-nya sendiri juga hijau untuk alasan yang salah
 - pesan pemeriksaan memakai nomor yang kebetulan sedang cooldown, bukan yang
 terkena breaker - lalu diperbaiki ke nomor baru.
+
+### Satu file lagi di folder install
+
+Folder `php/install/` sekarang tinggal dua file: `schema.sql` dan
+`migration-2026-10-device-id.sql`.
+
+Tiga migration lain dihapus: `-schedule`, `-templates`, dan `-ai-bot`. Semuanya
+isinya `CREATE TABLE` atau `ALTER TABLE ADD COLUMN` yang hasilnya **sudah ada
+di `schema.sql`**. Yang tetap ada di sana berarti file itu tidak menambah
+apa pun selain pekerjaan untuk dijaga.
+
+Yang tersisa `migration-2026-10-device-id.sql` berbeda sifatnya. Isinya mengubah
+foreign key jadi `ON UPDATE CASCADE` - dan mengubah definisi FK di `schema.sql`
+tidak akan mengubah FK di database yang **sudah jadi**. Jadi migrasi itu bukan
+duplikat, satu-satunya cara menaikkan versi instalasi lama.
+
+### `ai_bots` sempat hilang dari `schema.sql`
+
+Ini yang baru ketahuan waktu diminta menggabungkan file, dan cukup
+serius: saat pertama kali menambah fitur WA BOT, `gemini_api_key` dan nilai enum
+`ai` ikut masuk ke `schema.sql`, tapi tabel `ai_bots` **tidak**.
+
+Test tetap hijau karena migrasi sudah dijalankan di database yang hidup. Test
+tidak pernah membangun database dari nol, jadi tidak akan menangkap ini — dan
+inilah yang akan terjadi pada setiap orang yang memasang WA-Gateway di server
+baru: dashboard bisa dibuka, form AI bisa diisi, lalu `POST /ai-bot` gagal
+dengan tabel tidak ditemukan.
+
+Sekarang `schema.sql` sudah dibuktikan dengan cara menjalankan file itu di
+database kosong (`wagw_fresh`) lalu memeriksa 13 tabel, kolom `gemini_api_key`,
+nilai enum `ai`, dan `fk_ai_bots_device` dengan `UPDATE_RULE = CASCADE`.
+Jalankan ulang di database yang sudah berisi data juga aman: `schema.sql`
+tidak punya satu pun `DROP`, `TRUNCATE`, `DELETE`, `ALTER`, atau `INSERT` -
+hanya 13 `CREATE TABLE IF NOT EXISTS`.
+
+Test yang mengunci `ai_bots` di `schema.sql` sudah ditambahkan ke
+`test_ai_bot.php` supaya tabel ini tidak bisa hilang diam-diam lagi. Yang
+diperiksa bukan hanya tabelnya ada, tapi juga persis sama dengan yang dibuat
+migrasi: kolom, kunci unik, dan aturan foreign key.
 
 ### Jebakan yang ditemukan di luar fitur ini
 

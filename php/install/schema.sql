@@ -146,6 +146,37 @@ CONSTRAINT `fk_msg_device` FOREIGN KEY (`device_id`)
 -- ---------------------------------------------------------------------------
 -- 5. contacts - kontak hasil interaksi (auto-upsert dari messages)
 -- ---------------------------------------------------------------------------
+-- ---------------------------------------------------------------------------
+-- 5. ai_bots - konfigurasi WA BOT AI per device
+--
+--    Sengaja tabel terpisah dari auto_replies: rule manual dicocokkan
+--    dengan keyword, sedangkan ai_instruction dipakai utuh sebagai system
+--    prompt. Dua jalur jawaban yang berbeda, dan matchRule() yang sekarang
+--    tidak boleh jadi bercabang gara-gara AI.
+--
+--    UNIQUE KEY pada device_id yang membuat Repository bisa memakai
+--    INSERT ... ON DUPLICATE KEY UPDATE, bukan baca-lalu-tulis yang balapan.
+--
+--    Tidak ada baris = AI mati untuk device itu. Operator mengisi baris
+--    ini dari halaman WA Bot.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `ai_bots` (
+  `id`             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `device_id`      INT UNSIGNED NOT NULL,
+  `ai_enabled`     TINYINT(1)   NOT NULL DEFAULT 0,
+  `ai_instruction` TEXT         NULL,
+  `ai_model`       VARCHAR(64)  NOT NULL DEFAULT 'gemini-2.5-flash',
+  `hit_count`      INT UNSIGNED NOT NULL DEFAULT 0,
+  `last_used_at`   DATETIME     NULL,
+  `created_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_ai_bots_device` (`device_id`),
+  CONSTRAINT `fk_ai_bots_device` FOREIGN KEY (`device_id`)
+    REFERENCES `devices` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `contacts` (
   `id`              INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `jid`             VARCHAR(128) NOT NULL,
@@ -389,7 +420,8 @@ INSERT IGNORE INTO `settings` (`skey`, `svalue`) VALUES
 
 -- ---------------------------------------------------------------------------
 -- 12. message_templates - template pesan yang dipakai ulang (WA Sender, WA Schedule).
---     Ada juga di migration-2026-10-templates.sql untuk database yang sudah jalan.
+--     Tabel ini sudah ada di schema.sql, jadi instalasi baru tidak perlu
+--     file migrasi terpisah untuknya.
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `message_templates` (
   `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

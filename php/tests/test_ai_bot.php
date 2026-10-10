@@ -58,6 +58,61 @@ T::ok(
 );
 
 // ===========================================================================
+// 1b. schema.sql harus bisa membangun database dari nol sendiri
+//
+// Guard di atas memeriksa database yang sudah ada, dan itu bisa terlihat
+// hijau karena migrasi pernah dijalankan. Yang belum pernah diperiksa:
+// apakah schema.sql benar-benar menghasilkan database utuh untuk orang
+// yang memasang WA-Gateway di server BARU.
+//
+// `ai_bots` pernah hilang dari schema.sql sementara test tetap hijau, karena
+// tabelnya sudah ada di database tempat test berjalan. Assertion di bawah
+// membaca file, bukan database, jadi tidak bisa lolos begitu saja.
+// ===========================================================================
+
+T::group('WA BOT AI - schema.sql');
+
+$schemaPath = dirname(__DIR__) . '/install/schema.sql';
+$schema = is_readable($schemaPath) ? (string) file_get_contents($schemaPath) : '';
+
+T::ok('schema.sql terbaca', $schema !== '');
+
+T::ok('schema.sql membuat tabel ai_bots',
+    strpos($schema, 'CREATE TABLE IF NOT EXISTS `ai_bots`') !== false);
+
+foreach ([
+    'ai_enabled', 'ai_instruction', 'ai_model', 'hit_count', 'last_used_at',
+] as $kolom) {
+    T::ok('ai_bots punya kolom ' . $kolom,
+        (bool) preg_match('/`ai_bots`.*?`'.$kolom.'`/s', $schema));
+}
+
+T::ok('ai_bots punya UNIQUE KEY per device',
+    strpos($schema, 'uq_ai_bots_device') !== false);
+
+// Tanpa ON UPDATE CASCADE, device yang id-nya dipindah tidak ikut
+// menunjuk baris ai_bots yang salah. Aturan yang sama sudah dijaga
+// test_device_id.php untuk auto_replies dan messages.
+preg_match('/CONSTRAINT `fk_ai_bots_device`[\s\S]{0,220}?;/', $schema, $fk);
+T::ok('fk_ai_bots_device memakai ON DELETE CASCADE',
+    !empty($fk) && strpos($fk[0], 'ON DELETE CASCADE') !== false);
+T::ok('fk_ai_bots_device memakai ON UPDATE CASCADE',
+    !empty($fk) && strpos($fk[0], 'ON UPDATE CASCADE') !== false);
+
+T::ok('schema.sql punya kolom users.gemini_api_key',
+    strpos($schema, '`gemini_api_key`') !== false);
+T::ok('schema.sql memberi messages.source nilai ai',
+    (bool) preg_match("/`source`\s+ENUM\([^)]*'ai'[^)]*\)/", $schema));
+
+// schema.sql dijalankan berkali-kali oleh orang yang lupa sudah pernah
+// menjalankannya. Kalau ada DROP atau TRUNCATE di dalamnya, database yang
+// sudah berisi data akan ikut hilang.
+foreach (['DROP ', 'TRUNCATE', 'DELETE FROM', 'ALTER TABLE', 'INSERT INTO'] as $berbahaya) {
+    T::ok('schema.sql bebas dari "' . trim($berbahaya) . '"',
+        stripos($schema, $berbahaya) === false);
+}
+
+// ===========================================================================
 // 2. AiBotRepo
 // ===========================================================================
 
