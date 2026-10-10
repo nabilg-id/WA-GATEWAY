@@ -19,9 +19,9 @@ Semua request dari Node memakai header `Authorization: Bearer <GATEWAY_TOKEN>`.
 | Path | Runs on | Isi |
 |---|---|---|
 | `index.js`, `src/` | VPS | Bridge Baileys: QR pairing, kirim pesan, terima pesan, auto-reply |
-| `php/` | Hosting | Dashboard 8 halaman + `api.php` + 10 library + schema MySQL |
+| `php/` | Hosting | Dashboard 8 halaman + `api.php` + 11 library + schema MySQL |
 | `tests/` | VPS | Test Node (`node --test`) |
-| `php/tests/` | Hosting | Test PHP (4 suite) |
+| `php/tests/` | Hosting | Test PHP (12 suite) |
 
 Keduanya harus punya versi yang cocok: Node menarik `command_queue` dari PHP,
 PHP menulis antrean itu dan menerima laporan balik.
@@ -115,7 +115,7 @@ Keduanya tidak ada → runner berhenti dengan pesan langkah yang jelas, bukan
 ## Yang perlu diubah sebelum produksi
 
 - `php/config.php`: `base_url` masih `localhost` (dipakai untuk link QR dan
-  nama file ekspor CSV) dan `force_https` masih `false`.
+  nama file ekspor Excel) dan `force_https` masih `false`.
 - `.env` Node: `GATEWAY_BASE_URL` masih `localhost`.
 - `cron_token` di produksi: set lewat `WA_CRON_TOKEN`, jangan tulis di file.
   Handler menolak nilai contoh secara eksplisit, jadi kalau lupa diganti
@@ -136,6 +136,24 @@ memperpanjang penundaan. Worker sudah punya cooldown otomatis.
 
 **Nomor HP dan isi chat muncul di log.** `sessions/` berisi kunci kripto
 yang cukup untuk masuk ke akun WhatsApp kamu. Jangan pernah masuk git.
+
+**Format file jadwal dan riwayat: Excel.** Import WA Schedule, ekspor
+Riwayat, dan tombol Unduh Template semuanya memakai `.xlsx` asli, yang ditulis
+dan dibaca `php/lib/xlsx.php` memakai `ZipArchive` — tanpa library tambahan,
+tanpa Composer. Jalur CSV/TSV dan paste teks **tetap ada** sebagai cadangan,
+dan preview-nya masih dihitung di browser supaya tidak terasa lambat.
+
+Dua hal yang harus diketahui saat mengisi `.xlsx`:
+
+- **Format kolom nomor sebagai Teks** (Format Cells > Text). Kalau tidak,
+  Excel menyimpannya sebagai angka dan `0812...` bisa berubah jadi
+  `812...` atau `8.12E+10`.
+- **Format kolom tanggal sebagai Teks** juga sebaiknya. Kalau tidak, Excel
+  menyimpannya sebagai angka serial (`2026-10-10` = `46306`), dan kode
+  harus mengonversinya kembali sebelum menjadwalkan.
+
+Keduanya sudah ditangani di kode, jadi tidak wajib — tapi jauh lebih murah
+dicegah dari sisi user.
 
 ## Status
 

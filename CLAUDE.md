@@ -54,8 +54,20 @@ set WA_TEST_DB_NAME=wa_gateway_test
 php tests\run.php
 ```
 
-`php tests\run.php` menjalankan 8 suite sebagai subprocess. Kalau sebuah suite
+`php tests\run.php` menjalankan 12 suite sebagai subprocess. Kalau sebuah suite
 butuh HTTP, XAMPP harus hidup di `http://localhost/wa-gateway`.
+
+Suite `.xlsx` (`test_xlsx`, `test_xlsx_http`, `test_xlsx_browser`) memakai
+`ZipArchive` dan menjavascript `XAMPP`, jadi harus hidup di server yang sama
+dengan yang menjalankan test.
+
+**`test_schedule_http.php` punya penjaga bom waktu.** Suite itu memanggil
+dispatch yang mengambil semua jadwal yang due — kalau ada jadwal uji yang
+sudah lewat waktunya, jadwal itu ikut ter-claim dan assertion lain ikut gagal
+dengan pesan yang tidak menyebut tanggal. Assertion
+"tidak ada jadwal uji yang sudah due sebelum dispatch" dibuat untuk menangkap
+itu lebih dulu. Kalau suite itu gagal, baca pesan assertion itu sebelum
+mencari masalah lain.
 
 **`php tests\test_register.php` TIDAK ikut `run.php` dan tidak boleh dijalankan
 sembarangan.** Suite itu me-`TRUNCATE` tabel `users` untuk menguji bootstrap
@@ -81,6 +93,34 @@ ada, suite **skip dengan alasan jelas** — bukan lulus diam-diam.
   menimpa warna per kelas.
 
 ## Yang sering jadi jebakan
+
+### Format file jadwal dan riwayat: Excel, bukan CSV
+
+Import WA Schedule, ekspor Riwayat, dan Unduh Template semuanya `.xlsx`
+asli. Tulis dan bacanya di `php/lib/xlsx.php` (`Xlsx::write` /
+`Xlsx::read`) memakai `ZipArchive` + `DOMXPath` — **tanpa library tambahan**.
+
+`Xlsx` sengaja tidak tahu apa itu jadwal atau pesan. Yang dipanggilnya hanya
+ZIP dan XML, supaya `HEADER_ALIASES` di `Schedule` tetap satu-satunya sumber
+benar. Jangan dipindahkan pemetaan kolom ke dalam `Xlsx`.
+
+Tiga hal yang harus dijaga kalau nanti modul ini diubah:
+
+**Posisi kolom dibaca dari atribut sel `r="B3"`, bukan dari urutan `<c>`.**
+Excel menghapus sel kosong dari XML. Kalau reader memakai urutan kemunculan,
+satu sel kosong menggeser semua kolom setelahnya — nomor HP masuk ke kolom
+pesan. `tests/unit/xlsxUpload.test.js` dan `test_xlsx.php` menjaga ini.
+
+**Tanggal dari Excel itu angka, bukan teks.** Kolom berformat Tanggal
+menyimpan `2026-10-10` sebagai `46306` dari basis `1899-12-30`. Tanpa
+konversi di `Schedule::excelSerialToDate()`, jadwal ditolak — atau lebih
+buruk, mendarat di tahun 1902. Rentangnya dibatasi `1..2958465`; tanpa batas
+atas, `1400` di kolom jam ikut dikira tanggal dan jadi tahun 2153.
+
+**Jalur CSV/TSV/paste jangan dihapus.** Preview-nya dihitung di browser
+supaya cepat; jalur `.xlsx` dihitung di server karena browser tidak punya
+library ZIP/XML. Dua jalur itu tidak bisa disatukan tanpa kehilangan salah
+satunya.
 
 ### `syncFullHistory` WA
 

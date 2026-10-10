@@ -1173,6 +1173,47 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Penutup CSV → Excel: dokumentasi
+
+Tidak ada perubahan kode. Task ini menutup enam task sebelumnya.
+
+### Yang masih menyebut CSV, dan itu memang benar
+
+Sisa kata "CSV" di `php/js/pages/jadwal.js`, `php/lib/schedule.php`, dan
+`php/tests/test_schedule_http.php` semuanya tentang **jalur cadangan yang
+masih dipakai** — `accept: '.xlsx,.xls,.csv,.tsv,.txt'` menyatakan file apa
+saja yang diterima, dan test suite menguji jalur CSV karena operator masih
+memakainya.
+
+Yang hilang semua: `Export CSV`, `Save As > CSV`, dan `File (CSV)`.
+
+### README
+
+Ditambah bagian "Format file jadwal dan riwayat: Excel" di Catatan
+operasional — bukan hanya di CHANGELOG. Dua jebakan Excel (nomor jadi
+scientific notation, tanggal jadi angka serial) adalah hal yang operator
+temukan paling dulu, dan README dibaca orang yang belum pernah membuka
+CHANGELOG.
+
+Jumlah library di `php/` dan jumlah suite di `php/tests/` juga dikoreksi —
+keduanya masih angka dari beberapa task yang lalu.
+
+### CLAUDE.md
+
+Tiga hal yang ditambahkan di "Yang sering jadi jebakan":
+
+- **Posisi kolom dari atribut sel, bukan urutan.** Ini yang menentukan
+  benar-tidaknya seluruh modul `Xlsx`, dan mudah dilanggar saat refactor.
+- **Tanggal dari Excel itu angka.** 46306 dari basis 1899-12-30, dengan
+  batas atas 2958465 — tanpa batas itu, `1400` di kolom jam jadi tanggal
+  di tahun 2153.
+- **Jalur CSV/TSV/paste jangan dihapus.** Yang menjaga dua jalur itu ada
+  justru karena keduanya hidup berdampingan.
+
+Ditambahkan juga catatan penjaga bom waktu di `test_schedule_http.php`,
+supaya whoever menjalankan suite itu tahu baca assertion itu dulu sebelum
+mengira ada masalah kode.
+
 ## Dashboard menerima dan mengunduh `.xlsx`
 
 Bagian yang dilihat operator. Server sudah bisa baca dan tulis `.xlsx` sejak
