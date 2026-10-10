@@ -57,4 +57,67 @@ T::ok(
     $srcCol !== false && strpos((string) $srcCol['Type'], "'ai'") !== false
 );
 
+// ===========================================================================
+// 2. AiBotRepo
+// ===========================================================================
+
+T::group('WA BOT AI - AiBotRepo');
+
+Db::connect($CFG['db']);
+
+// Device sementara, supaya test ini tidak pernah menyentuh device asli
+// yang sedang dipakai dashboard.
+$device = Repo::devices()->create([
+    'device_code' => 'test_aibot_' . bin2hex(random_bytes(4)),
+    'name'        => 'Uji WA BOT AI',
+    'phone_number' => null,
+    'created_by'  => null,
+]);
+$deviceId = (int) $device['id'];
+
+$repo = Repo::aiBots();
+
+T::ok('findByDevice null untuk device yang belum punya baris',
+    $repo->findByDevice($deviceId) === null);
+
+$first = $repo->upsert($deviceId, [
+    'ai_enabled'     => false,
+    'ai_instruction' => 'Kamu adalah admin toko.',
+]);
+T::ok('upsert membuat baris pertama', is_array($first) && (int) $first['id'] > 0);
+T::eq('baris pertama nonaktif', 0, (int) $first['ai_enabled']);
+T::eq('model default gemini-2.5-flash', 'gemini-2.5-flash', (string) $first['ai_model']);
+
+// Dipanggil dua kali: harus memperbarui baris yang sama, bukan menambah.
+$second = $repo->upsert($deviceId, [
+    'ai_enabled'     => true,
+    'ai_instruction' => 'Kamu adalah admin toko yang ramah.',
+]);
+T::eq('upsert kedua memakai id yang sama', (int) $first['id'], (int) $second['id']);
+T::eq('upsert kedua aktif', 1, (int) $second['ai_enabled']);
+T::eq('rule tersimpan utuh', 'Kamu adalah admin toko yang ramah.', (string) $second['ai_instruction']);
+
+$count = (int) $pdo->query(
+    'SELECT COUNT(*) FROM ai_bots WHERE device_id = ' . $deviceId
+)->fetchColumn();
+T::eq('hanya ada satu baris per device', 1, $count);
+
+// Rule kosong harus jadi string kosong, bukan NULL: gateway membandingkan
+// dengan trim(), dan NULL yang lolos ke sana akan terkirim ke Gemini
+// sebagai "belum diisi".
+$empty = $repo->upsert($deviceId, ['ai_enabled' => true, 'ai_instruction' => '   ']);
+T::eq('rule kosong disimpan sebagai string kosong', '', (string) $empty['ai_instruction']);
+
+$repo->markUsed((int) $empty['id']);
+$repo->markUsed((int) $empty['id']);
+$after = $repo->findByDevice($deviceId);
+T::eq('markUsed menambah hit_count dua kali', 2, (int) $after['hit_count']);
+T::ok('markUsed mengisi last_used_at', !empty($after['last_used_at']));
+
+T::ok('findByDevice null untuk device yang tidak ada', $repo->findByDevice(999999) === null);
+
+// Pembersihan: device sementara dan baris ai_bots-nya ikut terhapus lewat
+// ON DELETE CASCADE, jadi tidak meninggalkan sampah untuk test berikutnya.
+Repo::devices()->delete($deviceId);
+
 exit(T::summary());
