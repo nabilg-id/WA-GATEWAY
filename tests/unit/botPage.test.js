@@ -1,5 +1,5 @@
 /**
- * Test halaman Balas Otomatis (sidebar) dan pemindahan dari halaman Device.
+ * Test halaman WA Bot (sidebar) dan pemindahan dari halaman Device.
  *
  * Test STATIS (membaca sumber), sama seperti riwayatChat.test.js. Yang dijaga:
  *   - route /bot dan menu sidebar ada, dan bot.js dimuat di app.html
@@ -24,8 +24,58 @@ test('route /bot terdaftar dan menu sidebar mengarah ke sana', () => {
   assert.ok(/Router\.register\('\/bot',\s*PageBot\)/.test(app), 'app.js harus mendaftarkan /bot');
 
   const html = read('app.html');
-  assert.ok(/href="#\/bot"/.test(html), 'app.html harus punya menu Balas Otomatis');
+  assert.ok(/href="#\/bot"/.test(html), 'app.html harus punya menu WA Bot');
   assert.ok(/js\/pages\/bot\.js/.test(html), 'app.html harus memuat bot.js');
+});
+
+// ===========================================================================
+// Rename "Balas Otomatis" -> "WA Bot"
+//
+// Nama lama menyesatkan: sejak AI masuk, halaman ini bukan lagi soal
+// keyword, tapi soal "bot ini menjawab sendiri". Kalau operator masih
+// mencari "Balas Otomatis" di sidebar dan tidak menemukannya, dia akan
+// menyimpulkan fiturnya hilang.
+// ===========================================================================
+
+test('nama halaman sudah WA Bot, bukan Balas Otomatis', () => {
+  const bot = read('js', 'pages', 'bot.js');
+  assert.ok(/title:\s*'WA Bot'/.test(bot), 'PageBot.title harus WA Bot');
+
+  // Tidak ada lagi sebutan "Balas Otomatis" yang menyesatkan operator.
+  assert.ok(!/Balas Otomatis/.test(bot), 'bot.js tidak boleh lagi menyebut Balas Otomatis');
+
+  const html = read('app.html');
+  assert.ok(/>\s*WA Bot\s*</.test(html), 'label sidebar harus WA Bot');
+  assert.ok(!/Balas Otomatis/.test(html), 'app.html tidak boleh lagi menyebut Balas Otomatis');
+
+  const dash = read('js', 'pages', 'dashboard.js');
+  assert.ok(!/Balas Otomatis/.test(dash), 'dashboard tidak boleh lagi menyebut Balas Otomatis');
+});
+
+// ===========================================================================
+// Dua jalur jawaban: AI dan rule manual
+// ===========================================================================
+test('halaman punya kartu AI dan kartu rule manual, AI di atas', () => {
+  const bot = read('js', 'pages', 'bot.js');
+
+  const idxAi = bot.indexOf('AI Bot');
+  const idxRule = bot.indexOf('Rule Manual');
+
+  assert.ok(idxAi > -1, 'harus ada kartu AI Bot');
+  assert.ok(idxRule > -1, 'kartu rule harus ada dan tidak lagi bernama Rule Balasan Otomatis');
+  assert.ok(idxAi < idxRule,
+    'kartu AI harus di atas kartu rule. Tab menyembunyikan isi sampai diklik, '
+    + 'dan operator sering lupa AI sedang mati karena tidak aktif melihatnya.');
+});
+
+test('kartu AI memanggil endpoint konfigurasi AI', () => {
+  const api = read('js', 'core', 'api.js');
+  assert.ok(/aiBot\s*\(/.test(api), 'Api harus punya aiBot()');
+  assert.ok(/saveAiBot\s*\(/.test(api), 'Api harus punya saveAiBot()');
+
+  const bot = read('js', 'pages', 'bot.js');
+  assert.ok(/Api\.aiBot\(/.test(bot), 'bot.js harus memanggil Api.aiBot()');
+  assert.ok(/Api\.saveAiBot\(/.test(bot), 'bot.js harus menyimpan lewat Api.saveAiBot()');
 });
 
 test('bot.js memakai endpoint /replies yang sudah ada', () => {

@@ -243,6 +243,18 @@ const Api = {
   toggleReply(id) { return Api.put('/replies/' + encodeURIComponent(id) + '/toggle', {}); },
   deleteReply(id) { return Api.del('/replies/' + encodeURIComponent(id)); },
 
+  // -------------------------------------------------------------- ai-bot ---
+
+  // Konfigurasi AI per device. Berbeda dari replies: yang di sini adalah
+  // rule yang dipakai utuh sebagai system prompt, bukan keyword yang dicocokkan.
+  aiBot(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/ai-bot'); },
+  saveAiBot(deviceId, data) { return Api.put('/devices/' + encodeURIComponent(deviceId) + '/ai-bot', data); },
+
+  // Kunci Gemini milik user yang sedang login. TIDAK ada endpoint untuk
+  // membaca kunci orang lain - kunci mengikuti session.
+  saveGeminiKey(apiKey) { return Api.put('/auth/gemini-key', { api_key: apiKey }); },
+  clearGeminiKey() { return Api.put('/auth/gemini-key', { clear: true }); },
+
   // ------------------------------------------------------------ messages ---
 
   messages(params) { return Api.get('/messages' + qs(params)); },

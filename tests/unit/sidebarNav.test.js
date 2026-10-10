@@ -120,8 +120,8 @@ test('WA Schedule hanya ada di satu group', () => {
 // urutan di dalam group
 // ---------------------------------------------------------------------------
 
-test('urutan di group WhatsApp: Sender -> Schedule -> Balas Otomatis', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'Balas Otomatis'],
+test('urutan di group WhatsApp: Sender -> Schedule -> WA Bot', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Bot'],
     'urutan mengikuti urutan pemakaian: kirim manual, lalu broadcast terjadwal, '
     + 'lalu bot balasan otomatis');
 });

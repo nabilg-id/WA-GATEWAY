@@ -1,19 +1,29 @@
 /* =============================================================================
-   Halaman: Balas Otomatis
+   Halaman: WA Bot
 
-   Rule keyword -> balasan. Dulu ada di modal halaman Device; sekarang satu
-   halaman sendiri supaya semua pengaturan bot ada di satu tempat.
+   Dua jalur jawaban, satu halaman:
+
+   1. AI Bot     - Gemini menjawab berdasarkan rule yang ditulis operator.
+                   Dicoba lebih dulu untuk chat pribadi.
+   2. Rule Manual- keyword dicocokkan, seperti sebelumnya.
+
+   AI menang dulu, rule manual jadi cadangan. Kalau AI dimatikan atau gagal,
+   rule manual langsung berlaku lagi tanpa perubahan apa pun.
+
+   Dua kartu, bukan tab. Tab menyembunyikan isi sampai diklik, dan operator
+   sering lupa AI sedang mati karena tidak aktif melihatnya.
 
    Aturan yang dijaga di halaman ini:
-   1. Rule dibaca dan ditulis per device. Device yang dipilih di dropdown
-      menentukan daftar yang tampil dan device yang dipakai saat simpan.
+   1. Semua data - rule dan AI alike - mengikuti device yang dipilih di
+      dropdown. Device yang dipilih menentukan daftar yang tampil, device
+      yang dipakai saat simpan, dan kunci Gemini yang jadi sumber biaya.
    2. Daftar dirender ulang dari server setelah setiap perubahan, jadi
       tampilan selalu sama dengan data yang tersimpan.
    ========================================================================== */
 
 const PageBot = {
-  title: 'Balas Otomatis',
-  sub: 'Bot membalas otomatis saat pesan cocok dengan keyword',
+  title: 'WA Bot',
+  sub: 'AI menjawab otomatis, rule manual jadi cadangan',
 
   deviceId: '',
   devices: [],
@@ -27,10 +37,11 @@ const PageBot = {
 
     return {
       node: el('div', {}, [
+        aiCard(),
         el('div', { class: 'card' }, [
           el('div', { class: 'card-head' }, [
             el('div', {}, [
-              el('h3', { text: 'Rule Balasan Otomatis' }),
+              el('h3', { text: 'Rule Manual' }),
               el('div', { class: 'sub', id: 'botCount', text: '' })
             ]),
             el('div', { class: 'spacer' }),
@@ -49,8 +60,9 @@ const PageBot = {
     };
   },
 
-  /** Muat ulang daftar rule untuk device yang dipilih. */
+/** Muat ulang daftar rule untuk device yang dipilih. */
   load: function () {
+    PageBot.loadAi();
     const list = $id('botList');
     if (!list) return;
 
@@ -209,6 +221,131 @@ const PageBot = {
     });
   }
 };
+
+/**
+ * Kartu AI. Berdiri sendiri di atas kartu rule manual.
+ *
+ * Isinya sengaja menampilkan alasan ketika AI tidak bisa jalan
+ * (no_owner, no_api_key). Tanpa itu, operator sees AI aktif di toggle tapi
+ * bot tidak menjawab, dan tidak ada yang bisa ditebak penyebabnya.
+ */
+function aiCard() {
+const enabled = el('input', { type: 'checkbox', id: 'aiEnabled' });
+const rule = el('textarea', {
+  id: 'aiRule', rows: '4', maxlength: '4000',
+  placeholder: 'Kamu adalah admin toko kami. Jawab dalam Bahasa Indonesia, singkat, dan ramah. '
+    + 'Buka jam 09.00 sampai 21.00.'
+});
+const info = el('div', { class: 'sub', id: 'aiInfo', text: '' });
+const warn = el('div', { id: 'aiWarn' });
+
+return el('div', { class: 'card' }, [
+  el('div', { class: 'card-head' }, [
+    el('div', {}, [
+      el('h3', { text: 'AI Bot' }),
+      el('div', { class: 'sub', text: 'Gemini menjawab lebih dulu, hanya di chat pribadi' })
+    ])
+  ]),
+  el('div', { class: 'form-row' }, [
+    el('label', { style: 'align-self:center;display:flex;gap:6px;align-items:center' },
+      [enabled, 'Aktifkan AI untuk device ini'])
+  ]),
+  el('div', { style: 'margin-top:10px' }, [
+    el('label', { for: 'aiRule', text: 'Rule untuk AI *' }), rule
+  ]),
+  el('div', { style: 'margin-top:8px' }, [info, warn]),
+  el('div', { class: 'chips', style: 'margin-top:14px;justify-content:flex-end' }, [
+    el('button', {
+      class: 'btn btn-primary', type: 'button', id: 'aiSave',
+      onclick: function () { PageBot.saveAi(this); }
+    }, 'Simpan AI')
+  ])
+]);
+}
+
+/** Ambil konfigurasi AI device terpilih dan isi formnya. */
+PageBot.loadAi = function () {
+  const info = $id('aiInfo');
+  if (!info) return;
+
+  if (!PageBot.deviceId) {
+    info.textContent = '';
+    renderInto($id('aiWarn'), '');
+    return;
+  }
+
+  const me = WagwStore.user || {};
+  const device = PageBot.devices.filter(function (d) {
+    return String(d.id) === String(PageBot.deviceId);
+  })[0];
+
+  renderInto($id('aiWarn'), '');
+
+  Api.aiBot(PageBot.deviceId).then(function (data) {
+    const on = $id('aiEnabled');
+    const txt = $id('aiRule');
+    if (on) on.checked = !!data.ai_enabled;
+    if (txt) txt.value = data.ai_instruction || '';
+
+    info.textContent = 'Model ' + (data.ai_model || '-')
+      + ' · ' + fmtNum(data.hit_count || 0) + ' balasan'
+      + (data.last_used_at ? ' · terakhir ' + fmtDateTime(data.last_used_at) : ' · belum pernah dipakai');
+
+    // Peringatan dihitung di sini, bukan di server, supaya tetap tampil
+    // walau operator belum pernah menyimpan apa pun.
+    const pesan = aiWarning(me, device, data);
+    if (pesan) renderInto($id('aiWarn'), pesan);
+  }).catch(function (err) {
+    info.textContent = '';
+    renderInto($id('aiWarn'), errorState(err, PageBot.loadAi));
+  });
+};
+
+/**
+   * Alasan AI tidak akan berjalan, atau null kalau tidak ada masalah.
+   *
+   * Urutannya dari yang paling sering dan paling mudah diperbaiki: kunci
+   * belum diisi lebih sering daripada device yang belum punya pemilik.
+   */
+function aiWarning(me, device, data) {
+  if (!device) return null;
+  if (!me.gemini_key_set) {
+    return el('div', { class: 'alert alert-warn', style: 'margin-top:8px;margin-bottom:0' },
+      ['Kunci Gemini belum diisi. Isi di halaman Pengaturan - Akun; tanpa itu AI tidak akan menjawab.']);
+  }
+  if (data && !data.ai_enabled) {
+    return el('div', { class: 'alert alert-info', style: 'margin-top:8px;margin-bottom:0' },
+      ['AI sedang nonaktif untuk device ini. Bot hanya memakai rule manual.']);
+  }
+return null;
+  }
+
+PageBot.saveAi = function (btn) {
+  const enabled = $id('aiEnabled');
+  const rule = $id('aiRule');
+  const payload = {
+    ai_enabled: enabled.checked,
+    ai_instruction: rule.value
+};
+
+if (!payload.ai_enabled && !payload.ai_instruction.trim()) {
+  // Mematikan tanpa rule bukan kesalahan, tapi diam-diam menyimpan rule
+  // kosong bisa membingungkan saat AI dinyalakan lagi nanti.
+  Toast.warn('Rule AI masih kosong. Isi dulu kalau mau AI menyala.');
+  rule.focus();
+  return;
+}
+
+btn.disabled = true;
+Api.saveAiBot(PageBot.deviceId, payload).then(function () {
+  Toast.ok('Pengaturan AI disimpan.');
+  btn.disabled = false;
+  PageBot.loadAi();
+}).catch(function (err) {
+  btn.disabled = false;
+  Toast.apiError(err);
+});
+}
 
 /** Dropdown pilih device. Ganti device menutup form dan memuat ulang daftar. */
 function botDeviceSelect() {
