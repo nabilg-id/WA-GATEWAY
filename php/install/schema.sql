@@ -28,7 +28,13 @@ CREATE TABLE IF NOT EXISTS `users` (
   `role`                 ENUM('admin','operator') NOT NULL DEFAULT 'admin',
   -- Token 64 hex dipakai Node.js (VPS) untuk memanggil /api/v1/gateway/*
   `api_token`            CHAR(64)     NULL,
-  `api_token_created_at` DATETIME     NULL,
+  `api_token_created_at` DATETIME     NULL,
+
+  -- API key Gemini milik pengguna ini. Bot memakai kunci pemilik
+  -- device, jadi kuota dibayar oleh orang yang device-nya - bukan
+  -- global. Tidak pernah dikirim balik ke browser.
+
+  `gemini_api_key`    VARCHAR(255) NULL,
   `status`               ENUM('active','disabled') NOT NULL DEFAULT 'active',
   `failed_login_attempts` TINYINT UNSIGNED NOT NULL DEFAULT 0,
   `locked_until`         DATETIME     NULL,
@@ -117,7 +123,7 @@ CREATE TABLE IF NOT EXISTS `messages` (
   `message_type`     VARCHAR(24)  NOT NULL DEFAULT 'text',
   `is_reply`         TINYINT(1)   NOT NULL DEFAULT 0,
   `matched_reply_id` INT UNSIGNED NULL,
-  `source`           ENUM('manual','api','broadcast','schedule','bot','system')
+  `source`           ENUM('manual','api','broadcast','schedule','bot','ai','system')
                      NOT NULL DEFAULT 'manual',
   `status`           ENUM('queued','sent','delivered','read','failed','received')
                      NOT NULL DEFAULT 'sent',
