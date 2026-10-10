@@ -207,4 +207,48 @@ $pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$
 $badKey = Http::req('PUT', '/api.php/api/v1/auth/gemini-key', $JAR, ['api_key' => ''], $csrf);
 T::ok('kunci kosong ditolak', $badKey['code'] >= 400);
 
+// ===========================================================================
+// 4. Endpoint konfigurasi AI per device
+// ===========================================================================
+
+T::group('WA BOT AI - endpoint konfigurasi AI');
+
+$dev = Repo::devices()->create([
+    'device_code'  => 'test_aibot_ep_' . bin2hex(random_bytes(4)),
+    'name'         => 'Uji Endpoint AI',
+    'phone_number' => null,
+    'created_by'   => null,
+]);
+$devId = (int) $dev['id'];
+
+$get = Http::req('GET', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR);
+T::eq('GET ai-bot -> 200', 200, $get['code']);
+T::eq('device tanpa baris: ai_enabled false', false, $get['json']['data']['ai_enabled'] ?? null);
+T::eq('device tanpa baris: rule kosong', '', (string) ($get['json']['data']['ai_instruction'] ?? null));
+T::eq('device tanpa baris: model default', 'gemini-2.5-flash', (string) ($get['json']['data']['ai_model'] ?? null));
+T::eq('device tanpa baris: hit_count 0', 0, (int) ($get['json']['data']['hit_count'] ?? -1));
+
+$put = Http::req('PUT', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR, [
+    'ai_enabled'     => true,
+    'ai_instruction' => 'Kamu adalah admin toko yang ramah dan menjawab singkat.',
+], $csrf);
+T::eq('PUT ai-bot -> 200', 200, $put['code']);
+
+$get2 = Http::req('GET', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR);
+T::eq('ai_enabled tersimpan', true, $get2['json']['data']['ai_enabled'] ?? null);
+T::eq('rule tersimpan utuh',
+    'Kamu adalah admin toko yang ramah dan menjawab singkat.',
+    (string) ($get2['json']['data']['ai_instruction'] ?? null));
+T::eq('hit_count masih 0', 0, (int) ($get2['json']['data']['hit_count'] ?? -1));
+
+// Rule raksasa muat di kolom TEXT tapi tidak berguna: hanya menghabiskan kuota
+// dan membuat jawaban AI jauh lebih mahal tanpa menambah mutu.
+$huge = Http::req('PUT', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR, [
+    'ai_enabled'     => true,
+    'ai_instruction' => str_repeat('a', 8000),
+], $csrf);
+T::eq('rule 8000 karakter ditolak', 422, $huge['code']);
+
+Repo::devices()->delete($devId);
+
 exit(T::summary());
