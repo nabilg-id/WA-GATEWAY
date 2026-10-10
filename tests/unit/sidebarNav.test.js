@@ -120,10 +120,21 @@ test('WA Schedule hanya ada di satu group', () => {
 // urutan di dalam group
 // ---------------------------------------------------------------------------
 
-test('urutan di group WhatsApp: Sender -> Schedule -> Contact Saver -> Balas Otomatis', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Contact Saver', 'Balas Otomatis'],
+test('urutan di group WhatsApp: Sender -> Schedule -> Balas Otomatis', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'Balas Otomatis'],
     'urutan mengikuti urutan pemakaian: kirim manual, lalu broadcast terjadwal, '
-    + 'lalu Contacts, lalu bot balasan otomatis');
+    + 'lalu bot balasan otomatis');
+});
+
+test('WA Contact Saver tidak lagi muncul di sidebar', () => {
+  // Halamannya dihapus, tapi tabel contacts TIDAK: Riwayat masih membacanya
+  // untuk nama percakapan, dan blacklist masih memakainya di WA Sender dan
+  // WA Schedule. Yang hilang hanya tempat managesnya.
+  const all = sidebar.flatMap((g) => g.items).map((i) => i.label);
+  assert.ok(!all.includes('WA Contact Saver'),
+    'menu WA Contact Saver masih ada di sidebar');
+  assert.ok(!fs.readFileSync(APP_HTML, 'utf8').includes('#/kontak'),
+    'masih ada tautan #/kontak yang menuju halaman yang sudah dihapus');
 });
 
 test('badge jadwal menempel pada item WA Schedule', () => {

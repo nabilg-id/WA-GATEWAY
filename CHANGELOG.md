@@ -1173,6 +1173,68 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Menu WA Contact Saver dihapus, tabel `contacts` tetap
+
+Halaman Contact Saver dihapus dari dashboard. Yang **dihapus hanya tempat
+mengelolanya** — data dan semua mechanismenya tetap jalan.
+
+### Yang sengaja TIDAK dihapus, dan kenapa
+
+Tabel `contacts` bukan milik Contact Saver saja. Dua fitur lain membacanya:
+
+**Nama percakapan di Riwayat.** `Repo::messages()->conversations()` melakukan
+`LEFT JOIN contacts ct ON ct.jid = lm.chat_jid`, lalu memakai `ct.display_name`
+sebagai `chat_name`. Untuk grup, itu **satu-satunya** sumber nama — tanpa
+tabel ini, setiap grup tampil sebagai `628123-1600@g.us`.
+
+**Blacklist nomor.** `isBlacklisted()` dipanggil di empat tempat:
+`routes/send.php` (kirim manual), `routes/schedule.php` tiga kali (buat,
+ubah, import). Kalau tabelnya ikut dihapus, proteksi ini hilang untuk
+broadcast — dan tidak ada lagi tempat untuk managesinya.
+
+Jadi penghapusan ini berhenti di lapisan UI:
+
+| Yang dihapus | Yang dipertahankan |
+|---|---|
+| Item sidebar `WA Contact Saver` | tabel `contacts` |
+| `Router.register('/kontak', …)` | `ContactRepo` (`upsertFromMessage`, `isBlacklisted`, `list`) |
+| `php/js/pages/kontak.js` | route API `/contacts` |
+| `<script>` kontak.js di `app.html` | auto-save dari `reportMessage` |
+
+### Konsekuensi yang perlu diterima
+
+**Blacklist tidak bisa ditambah atau dilepas dari dashboard.** Proteksinya
+masih bekerja, tapi satu-satunya cara mengelolanya sekarang adalah SQL manual:
+
+```sql
+INSERT INTO contacts (jid, phone_number, is_blacklisted, created_at)
+VALUES ('628xxx@s.whatsapp.net', '628xxx', 1, NOW())
+ON DUPLICATE KEY UPDATE is_blacklisted = 1;
+```
+
+Ini konsekuensi langsung dari permintaan, bukan efek samping yang tidak
+terduga — tapi sebaiknya diketahui sebelum nanti benar-benar dibutuhkan.
+
+### Kartu "Kontak" di Dashboard tetap ada
+
+Angkanya masih benar dan masih berguna sebagai ringkasan, tapi tombol
+**"Buka"** dibuang karena tujuannya sudah dihapus. Judulnya diubah jadi
+"Nomor yang pernah chat ke device" supaya tidak lagi menyebut fitur yang
+tidak ada.
+
+Kalau kartu ini sebenarnya tidak perlu, tinggal bilang — mudah dihapus
+dan'sisa grid dua kolom tinggal dibikin satu kolom.
+
+### Test
+
+`sidebarNav.test.js` diuji ulang: urutan group WhatsApp sekarang
+`Sender → Schedule → Balas Otomatis`, plus assertion baru yang memastikan
+tidak ada tautan `#/kontak` yang tersisa di `app.html`. Assertion kedua itu
+yang menangkap tautan rusak — assertion urutan saja tidak melihatnya, karena
+menu dan tautannya bisa mati dengan urutan tetap benar.
+
+Node 231/231, PHP 835/835 dari 12 suite.
+
 ## Penutup CSV → Excel: dokumentasi
 
 Tidak ada perubahan kode. Task ini menutup enam task sebelumnya.

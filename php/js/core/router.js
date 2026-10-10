@@ -1,7 +1,7 @@
 /* =============================================================================
    WA-Gateway - router hash-based
 
-   Format: #/devices, #/riwayat, #/kontak
+   Format: #/devices, #/riwayat, #/jadwal
    Halaman didaftarkan lewat Router.register(path, {title, sub, render, mount, unmount})
    ========================================================================== */
 

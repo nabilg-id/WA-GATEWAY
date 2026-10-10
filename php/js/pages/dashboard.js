@@ -33,10 +33,12 @@ const PageDashboard = {
     ]);
 
     /* ---- kartu info lain ---- */
+    // Angka di sini tetap benar: setiap pesan masuk dari nomor baru disimpan
+    // otomatis, dan Riwayat memakai nama itu untuk menampilkan percakapan.
+    // Yang dihapus hanya halamannya, bukan pengumpulannya - jadi tidak ada
+    // tombol "Buka" di sini, tidak ada tujuan untuk menuju.
     const contactsCard = el('div', { class: 'card' }, [
-      cardHead('Kontak', 'Koleksi dari WA Contact Saver', [
-        el('a', { class: 'btn btn-sm', href: '#/kontak' }, [icon('contact', 14), 'Buka'])
-      ]),
+      cardHead('Kontak', 'Nomor yang pernah chat ke device'),
       el('div', { class: 'grid grid-3' }, [
         miniStat('Total kontak', c.total || 0),
         miniStat('Blacklist', c.blacklisted || 0, (c.blacklisted || 0) > 0 ? 'danger' : ''),
