@@ -131,6 +131,36 @@ Test yang mengunci `ai_bots` di `schema.sql` sudah ditambahkan ke
 diperiksa bukan hanya tabelnya ada, tapi juga persis sama dengan yang dibuat
 migrasi: kolom, kunci unik, dan aturan foreign key.
 
+### User uji yang tertinggal di dropdown Pemilik
+
+`uji_aibot_b_040bc8` ("User Uji AI B") bertahan di tabel `users` dari suite
+yang berhenti di tengah pengembangan. Bahayanya lebih besar daripada device
+uji yang tertinggal: dia muncul di **dropdown Pemilik Device**, dan kalau
+operator tidak sengaja memilihnya, AI device itu tidak akan pernah menjawab —
+karena user itu tidak punya kunci Gemini. Yang lebih buruk, tidak ada apa pun
+di layar yang mengatakannya.
+
+Penyebabnya adalah jebakan logika: penghapusan user uji dijaga variabel
+`$tempUserB`, dan variabel itu hanya `true` kalau **tidak ada** user aktif lain.
+Begitu sisa dari run sebelumnya ada, variabelnya `false` — jadi sisa itu dipakai
+sebagai user kedua pada run berikutnya, dan penghapusannya dilewati. Sekali
+tertinggal, selalu terbawa.
+
+Perbaikannya tiga lapis:
+
+- Sisa user uji **disapu di awal**, sebelum user kedua dipilih. Ini bagian yang
+  sebenarnya menutup lubangnya: user dari run sebelumnya tidak pernah dipakai.
+- `register_shutdown_function` membersihkan user uji miliknya sendiri kalau
+  suite berhenti di tengah jalan. `exit()` maupun fatal error sama-sama
+  memicu shutdown function, jadi tidak ada jalur keluar yang meninggalkan user.
+- Assertion di bagian akhir suite memeriksa tidak ada `User Uji AI B` yang
+  tertinggal, supaya kebocoran berikutnya ketahuan di run yang sama.
+
+Validasi: user uji `uji_aibot_b_sisip` sengaja disisipkan sebelum menjalankan
+suite, dan suite tetap hijau sementara user itu terhapus. Nilai assertion
+sudah nol **sebelum** shutdown function berjalan, jadi yang diuji memang
+sapuan di awal, bukan pembersihan di akhir.
+
 ### Device uji yang tertinggal di dashboard
 
 Suite WA BOT sempat meninggalkan `test_aibot_6f04413a` sebagai device yang

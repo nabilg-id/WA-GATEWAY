@@ -379,13 +379,30 @@ function makeDev(?array $ai, $ownerId = null): array
 // Dua pengguna dengan kunci berbeda. Device harus memakai kunci owner-nya
 // sendiri, bukan milik siapa pun yang kebetulan punya kunci terisi.
 $userA = (int) $me2['json']['data']['id'];
+
+// Sisa user uji dari run sebelumnya DIBUANG DULU, sebelum memilih user kedua.
+//
+// Kenapa harus di awal dan bukan hanya di akhir: kalau hanya dihapus di akhir,
+// maka user sisa dari run yang berhenti di tengah jalan akan dipakai sebagai
+// user kedua pada run berikutnya - dan karena yang dipakai bukan user milik run
+// ini, penghapusannya dilewati. User uji lalu tinggal permanen di tabel users,
+// muncul di dropdown Pemilik Device, dan kalau operator tidak sengaja memilih
+//nya, AI device itu tidak akan pernah menjawab karena user itu tidak punya
+// kunci. Persis yang terjadi sekali: `uji_aibot_b_040bc8` tertinggal berbulan
+// setelah suite gagal di tengah pengembangan.
+$pdo->exec(
+    "DELETE FROM users
+      WHERE username LIKE 'uji\\_aibot\\_b\\_%'
+         OR full_name = 'User Uji AI B'"
+);
+
 $userB = (int) $pdo->query(
     "SELECT id FROM users WHERE id <> {$userA} AND status = 'active' LIMIT 1"
 )->fetchColumn();
 
-// Database uji sering hanya punya satu akun, jadi user kedua dibuat di sini
-// lalu dihapus lagi. Password di-hash dengan acuan yang sama seperti
-// Auth::register, tapi user ini tidak pernah dipakai untuk login.
+// Kalau memang tidak ada user kedua, buat sekarang. Password di-hash dengan
+// acuan yang sama seperti Auth::register, tapi user ini tidak pernah dipakai
+// untuk login.
 $tempUserB = false;
 if ($userB === 0) {
     $tempUserB = true;
@@ -399,6 +416,25 @@ if ($userB === 0) {
     ]);
     $userB = (int) $pdo->lastInsertId();
 }
+
+// Pembersih desperation: kalau suite ini berhenti di tengah jalan, user uji
+// yang dibuatnya tetap terhapus. register_shutdown_function jalan untuk exit()
+// maupun fatal error.
+register_shutdown_function(static function () use ($tempUserB, $userB): void {
+    try {
+        $p = Db::pdo();
+        if ($tempUserB && $userB > 0) {
+            $p->prepare('DELETE FROM users WHERE id = ?')->execute([$userB]);
+        }
+        $p->exec(
+            "DELETE FROM users
+              WHERE username LIKE 'uji\\_aibot\\_b\\_%'
+                 OR full_name = 'User Uji AI B'"
+        );
+    } catch (Throwable $e) {
+        // Membersihkan test tidak boleh membuat test lain gagal.
+    }
+});
 
 $KEY_A = 'AIzaSyKUNCI_PEMILIK_A_00000000000000';
 $KEY_B = 'AIzaSyKUNCI_PEMILIK_B_00000000000000';
@@ -598,5 +634,16 @@ $sisa = (int) Db::fetchValue(
       WHERE deleted_at IS NULL AND device_code LIKE 'test\\_aibot\\_%'"
 );
 T::eq('tidak ada device uji yang tertinggal di dashboard', 0, $sisa);
+
+// User uji yang tertinggal lebih berbahaya daripada device uji: dia muncul
+// di dropdown Pemilik Device, dan kalau operator memilihnya, AI device itu
+// tidak akan pernah menjawab karena user itu tidak punya kunci. Gejalanya
+// tidak kelihatan - dashboard tidak bilang apa-apa.
+$sisaUser = (int) Db::fetchValue(
+    "SELECT COUNT(*) FROM users
+      WHERE username LIKE 'uji\\_aibot\\_b\\_%'
+         OR full_name = 'User Uji AI B'"
+);
+T::eq('tidak ada user uji yang tertinggal di daftar user', 0, $sisaUser);
 
 exit(T::summary());
