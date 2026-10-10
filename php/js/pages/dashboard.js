@@ -10,8 +10,7 @@ const PageDashboard = {
     const s = await Api.summary();
     const q = s.queue || {};
     const d = s.devices || {};
-    const m = s.messages || {};
-    const c = s.contacts || {};
+const m = s.messages || {};
 
     /* ---- kartu statistik ---- */
     const stats = el('div', { class: 'grid grid-4', style: 'margin-bottom:18px' }, [
@@ -33,19 +32,6 @@ const PageDashboard = {
     ]);
 
     /* ---- kartu info lain ---- */
-    // Angka di sini tetap benar: setiap pesan masuk dari nomor baru disimpan
-    // otomatis, dan Riwayat memakai nama itu untuk menampilkan percakapan.
-    // Yang dihapus hanya halamannya, bukan pengumpulannya - jadi tidak ada
-    // tombol "Buka" di sini, tidak ada tujuan untuk menuju.
-    const contactsCard = el('div', { class: 'card' }, [
-      cardHead('Kontak', 'Nomor yang pernah chat ke device'),
-      el('div', { class: 'grid grid-3' }, [
-        miniStat('Total kontak', c.total || 0),
-        miniStat('Blacklist', c.blacklisted || 0, (c.blacklisted || 0) > 0 ? 'danger' : ''),
-        miniStat('Tanpa nomor', c.no_phone || 0, 'JID @lid tidak punya nomor HP')
-      ])
-    ]);
-
     const repliesCard = el('div', { class: 'card' }, [
       cardHead('Balasan Otomatis', 'Rule bot keyword per device', [
         el('a', { class: 'btn btn-sm', href: '#/devices' }, [icon('bot', 14), 'Atur Rule'])
@@ -57,7 +43,7 @@ const PageDashboard = {
       ])
     ]);
 
-    /* ----azan ctions ---- */
+    /* ---- actions ---- */
     const actions = el('div', { class: 'card' }, [
       cardHead('Aksi Cepat', ''),
       el('div', { class: 'chips' }, [
@@ -69,7 +55,7 @@ const PageDashboard = {
       ])
     ]);
 
-    const node = el('div', {}, [stats, deviceCard, el('div', { class: 'grid grid-2' }, [contactsCard, repliesCard]), actions]);
+    const node = el('div', {}, [stats, deviceCard, repliesCard, actions]);
 
     return {
       node: node,

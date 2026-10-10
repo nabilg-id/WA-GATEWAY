@@ -1215,15 +1215,26 @@ ON DUPLICATE KEY UPDATE is_blacklisted = 1;
 Ini konsekuensi langsung dari permintaan, bukan efek samping yang tidak
 terduga — tapi sebaiknya diketahui sebelum nanti benar-benar dibutuhkan.
 
-### Kartu "Kontak" di Dashboard tetap ada
+### Kartu "Kontak" juga dihapus dari Dashboard
 
-Angkanya masih benar dan masih berguna sebagai ringkasan, tapi tombol
-**"Buka"** dibuang karena tujuannya sudah dihapus. Judulnya diubah jadi
-"Nomor yang pernah chat ke device" supaya tidak lagi menyebut fitur yang
-tidak ada.
+Lanjutan: kartu yang memuat **Total kontak**, **Blacklist**, dan **Tanpa
+nomor** dihapus dari Dashboard.
 
-Kalau kartu ini sebenarnya tidak perlu, tinggal bilang — mudah dihapus
-dan'sisa grid dua kolom tinggal dibikin satu kolom.
+Dua hal yang ikut dikerjakan karena menyisakan masalah kalau tidak:
+
+**`const c = s.contacts || {}` dihapus.** Variabel itu hanya dipakai kartu
+tersebut. Meninggalkannya berarti ada pembacaan yang tidak pernah
+menghasilkan apa pun.
+
+**Wrapper `grid grid-2` dibuka.** Kartu Kontak dan kartu Balasan Otomatis
+tadi berbagi satu baris dua kolom. Setelah kartu Kontak dihapus, baris itu
+cuma berisi satu kartu dengan setengah lebar kosong di sebelahnya — itu
+kelihatan seperti layout rusak, bukan disengaja. Kartu Balasan Otomatis
+sekarang berdiri sendiri selebar halaman.
+
+`GET /summary` **masih mengembalikan** blok `contacts`. Tidak ada UI yang
+memakainya lagi, tapi endpoint itu dipakai dashboard dan mengubah bentuk
+responsnya berarti menyentuh lebih dari sekadar fitur yang sudah dihapus.
 
 ### Test
 
