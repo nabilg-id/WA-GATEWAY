@@ -6,7 +6,7 @@
 
    Alur di halaman ini:
      1. pilih device
-     2. pilih file (CSV/TSV) ATAU tempel teks
+     2. pilih file .xlsx (atau .csv/.tsv) ATAU tempel teks
      3. atur jarak antar pesan
      4. Preview  -> endpoint /schedules/preview (TIDAK menulis apa pun)
      5. Simpan   -> endpoint /schedules/import
@@ -16,10 +16,12 @@
    user harus tahu SEBELUM ada yang tersimpan - membatalkan 300 pesan yang
    sudah dijadwalkan jauh lebih merepotkan daripada satu klik preview.
 
-   File .xlsx TIDAK bisa dibaca langsung di browser tanpa library. Jadi
-   format yang didukung adalah CSV ("Save As" dari Excel) atau TSV (salin
-   blok lalu paste). Ada tombol unduh template supaya user tidak perlu
-   menebak nama kolom.
+   Dua jalur baca. File .xlsx dibaca sebagai base64 dan dikirim apa adanya:
+   .xlsx itu ZIP berisi XML, dan tidak ada library ZIP/XML di browser, jadi
+   tidak bisa di-parse di sini - preview-nya dihitung server. File
+   CSV/TSV dan teks yang ditempel tetap di-parse di browser supaya pratinjau
+   tidak perlu bolak-balik ke server. Ada tombol unduh template supaya user
+   tidak perlu menebak nama kolom.
    ========================================================================== */
 
 const PageJadwal = {
@@ -30,6 +32,19 @@ const PageJadwal = {
 
   /** File yang sudah dibaca, siap dikirim ke server. */
   draft: null,
+
+  /**
+   * File .xlsx yang dipilih, sudah jadi base64.
+   *
+   * Dipisah dari draft karena isinya tidak pernah sampai ke operator: yang
+   * tampil di pratinjau selalu hasil hitungan server, bukan baris yang
+   * dikira browser.
+   *
+   * WAJIB di-reset setiap kali operator memilih file baru. Kalau tidak,
+   * file lama ikut terkirim saat operator mengosongkan textarea lalu mengetik
+   * data baru - dan yang terkirim bukan yang terlihat di layar.
+   */
+  pickedFile: null,
 
   async render() {
     const [devices, stats, settings] = await Promise.all([
@@ -60,7 +75,10 @@ const PageJadwal = {
     });
 
     const fileInput = el('input', {
-      type: 'file', id: 'schedFile', accept: '.csv,.tsv,.txt,text/csv,text/plain',
+      type: 'file', id: 'schedFile',
+      accept: '.xlsx,.xls,.csv,.tsv,.txt,'
+        + 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,'
+        + 'text/csv,text/plain',
       onchange: readPickedFile
     });
 
@@ -82,7 +100,7 @@ const PageJadwal = {
         el('div', { class: 'card-head' }, [
           el('div', {}, [
             el('h3', { text: 'Jadwalkan dari File' }),
-            el('div', { class: 'sub', text: 'Format CSV dari Excel. Wajib: nomor, pesan. Tanggal/jam opsional.' })
+            el('div', { class: 'sub', text: 'File Excel (.xlsx). Wajib: nomor, pesan. Tanggal/jam opsional.' })
           ]),
           el('div', { class: 'spacer' }),
           el('button', {
@@ -121,10 +139,15 @@ const PageJadwal = {
         ]),
 
         el('div', { class: 'form-row' }, [
-          el('label', { text: 'File (CSV) atau Tempel Teks' }),
+          el('label', { text: 'File (.xlsx / .csv) atau Tempel Teks' }),
           fileInput,
           el('div', { class: 'help' },
-            'Buka file di Excel > File > Save As > CSV, atau salin blok data lalu tempel di bawah.')
+            'Pilih file .xlsx langsung dari Excel. File CSV/TSV dan salin-tempel '
+            + 'dari Excel tetap bisa dipakai.'),
+          el('div', { class: 'help', style: 'margin-top:4px' },
+            'Saran: format kolom nomor dan tanggal sebagai Teks di Excel '
+            + '(Format Cells > Text). Kalau tidak, Excel menyimpan keduanya '
+            + 'sebagai angka dan tanggal bisa terbaca sebagai angka serial.')
         ]),
 
         el('div', { class: 'form-row' }, [
@@ -339,20 +362,33 @@ function importErrorText(err) {
 }
 
 /**
- * Baca file yang dipilih. FileReader, bukan FileReader.readAsText dengan
- * encoding default - beberapa file dari Excel Indonesia punya UTF-8 BOM
- * yang harus dibuang (Sheet.parse yang melakukannya).
+ * Baca file yang dipilih.
+ *
+ * Dua jalur, dan pilihannya menentukan sisanya:
+ *
+ *   .xlsx -> base64, dikirim apa adanya ke server. Tidak ada parsing di
+ *            browser: .xlsx itu ZIP berisi XML, dan tidak ada library ZIP/XML
+ *            di sisi browser. Preview-nya dihitung server.
+ *   lainnya -> teks, di-parse di browser supaya preview-nya tidak perlu
+ *            round-trip. Ini jalur CSV/TSV dan paste dari Excel.
  */
 function readPickedFile() {
   const input = $id('schedFile');
   if (!input || !input.files || !input.files[0]) return;
 
   const file = input.files[0];
+
+  if (/\.xlsx?$/i.test(file.name)) {
+    readAsBase64(file);
+    return;
+  }
+
   const reader = new FileReader();
 
   reader.onload = function (e) {
     const text = String(e.target.result || '');
     $id('schedPaste').value = text;
+    PageJadwal.pickedFile = null;
     PageJadwal.draft = null;
     renderInto($id('schedPreview'), el('div', { class: 'help' },
       'File terbaca (' + fmtNum(file.size) + ' byte). Klik "Periksa File" untuk melihat hasilnya.'));
@@ -366,6 +402,44 @@ function readPickedFile() {
   reader.readAsText(file);
 }
 
+/**
+ * Baca file .xlsx sebagai base64.
+ *
+ * readAsDataURL memberi "data:<mime>;base64,<isi>" - bagian setelah koma
+ * adalah base64 yang bisa langsung dikirim. Isi file tidak boleh diubah
+ * sedikit pun: satu byte yang berubah membuat ZIP-nya tidak valid.
+ */
+function readAsBase64(file) {
+  const reader = new FileReader();
+
+  reader.onload = function (e) {
+    const dataUrl = String(e.target.result || '');
+    const comma = dataUrl.indexOf(',');
+    const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+
+    if (!base64) {
+      Toast.error('Gagal membaca file .xlsx. Coba simpan ulang filenya.');
+      PageJadwal.pickedFile = null;
+      return;
+    }
+
+    PageJadwal.pickedFile = { name: file.name, base64: base64, isXlsx: true };
+    $id('schedPaste').value = '';
+    PageJadwal.draft = null;
+    lockSaveButton(false);
+    renderInto($id('schedPreview'), el('div', { class: 'help' },
+      'File .xlsx terbaca (' + fmtNum(file.size) + ' byte). '
+      + 'Klik "Periksa File" untuk melihat hasilnya.'));
+  };
+
+  reader.onerror = function () {
+    PageJadwal.pickedFile = null;
+    Toast.error('Gagal membaca file .xlsx. Coba simpan ulang filenya.');
+  };
+
+  reader.readAsDataURL(file);
+}
+
 /** Aktifkan/nonaktifkan tombol Simpan sesuai ada tidaknya draft. */
 function lockSaveButton(locked) {
   const btn = $id('schedSaveBtn');
@@ -373,13 +447,41 @@ function lockSaveButton(locked) {
 }
 
 /**
- * Hitung payload import dari input user (file atau teks tempel).
+ * Hitung payload import dari input user (file .xlsx, file teks, atau tempel).
  *
  * @returns {{ok:boolean, payload:?object, error:string}}
  */
 function buildImportPayload() {
   const device = val('schedDevice');
   if (!device) return { ok: false, payload: null, error: 'Pilih device dulu.' };
+
+  const startAt = val('schedStartAt');
+
+  // --- Jalur .xlsx -----------------------------------------------------
+  if (PageJadwal.pickedFile) {
+    // Browser tidak tahu apakah file ini punya kolom tanggal - parsing-nya
+    // di server. Jadi operator harus selalu mengisi "Tanggal Mulai" untuk
+    // jalur ini; kalau ternyata file-nya punya kolom tanggal sendiri,
+    // server yang mengabaikannya.
+    if (!startAt) {
+      return {
+        ok: false, payload: null,
+        error: 'Isi "Tanggal Mulai". Kalau file .xlsx-nya sudah punya kolom '
+          + 'tanggal/jam, kolom itu yang dipakai dan isian ini diabaikan.'
+      };
+    }
+
+    return {
+      ok: true, error: '',
+      payload: {
+        device_code: device,
+        file_base64: PageJadwal.pickedFile.base64,
+        delay_min_sec: val('schedGapMin') || '30',
+        delay_max_sec: val('schedGapMax') || '90',
+        start_at: startAt
+      }
+    };
+  }
 
   const raw = $id('schedPaste').value.trim();
   if (!raw) {
@@ -398,7 +500,6 @@ function buildImportPayload() {
   // start_at hanya relevan kalau file tidak punya waktu sendiri. Kalau
   // dikirim bareng file bertanggal, server mengabaikannya - tapi lebih baik
   // tidak dikirim sama sekali supaya tidak membingungkan saat debugging.
-  const startAt = val('schedStartAt');
   if (!hasDateCol && !startAt) {
     return {
       ok: false, payload: null,
@@ -430,7 +531,11 @@ function previewImport() {
   lockSaveButton(true);
 
   Api.previewScheduleImport(built.payload).then(function (r) {
-    PageJadwal.draft = built.payload;
+    // Hasil preview disimpan di draft karena jalur .xlsx tidak punya `rows`:
+    // browser tidak pernah menghitungnya. Tanpa ini, dialog konfirmasi
+    // akan menampilkan "Simpan 0 pesan" padahal preview jelas menunjukkan 12
+    // baris.
+    PageJadwal.draft = Object.assign({}, built.payload, { preview: r });
     lockSaveButton(false);
     renderInto($id('schedPreview'), previewReport(r, false));
   }).catch(function (err) {
@@ -448,9 +553,15 @@ function saveImport() {
     return;
   }
 
-  const rows = PageJadwal.draft.rows || [];
+  // Jumlah baris hanya ada di jalur csv/paste - browser yang menghitungnya.
+  // Jalur .xlsx dihitung server, jadi angkanya diambil dari hasil preview.
+  const draft = PageJadwal.draft;
+  const jumlah = draft.rows
+    ? draft.rows.length
+    : Number((draft.preview && draft.preview.valid) || 0);
+
   confirmDialog({
-    title: 'Simpan ' + rows.length + ' pesan terjadwal?',
+    title: 'Simpan ' + jumlah + ' pesan terjadwal?',
     body: el('div', {}, [
       el('p', { text: 'Pesan dijadwalkan di database. Node.js mengirimnya otomatis saat waktunya tiba.' }),
       el('p', { style: 'margin-top:8px;color:var(--warn)' },
@@ -473,6 +584,7 @@ function saveImport() {
       renderInto($id('schedPreview'), previewReport(r, true));
 
       PageJadwal.draft = null;
+      PageJadwal.pickedFile = null;
       $id('schedFile').value = '';
       lockSaveButton(true);
       PageJadwal.load();

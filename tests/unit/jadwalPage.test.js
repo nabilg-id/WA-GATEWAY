@@ -137,8 +137,13 @@ test('form import punya input device, jarak, dan file', () => {
   assert.ok(/id: 'schedGapMin'/.test(src), 'harus ada input jarak minimum');
   assert.ok(/id: 'schedGapMax'/.test(src), 'harus ada input jarak maksimum');
   assert.ok(/id: 'schedFile'/.test(src), 'harus ada input file');
-  assert.ok(/accept: '\.csv/.test(src),
-    'input file harus menerima .csv - .xlsx tidak bisa dibaca tanpa library');
+  // .xlsx ada di depan daftar, tapi .csv/.tsv/.txt TIDAK boleh hilang.
+  // Jalur itu masih dipakai: menyalin blok dari Excel menghasilkan
+  // tab-separated, dan banyak operator masih punya file CSV lama.
+  assert.ok(/accept: '\.xlsx/.test(src),
+    'input file harus menerima .xlsx');
+  assert.ok(/accept: '[^']*\.csv/.test(src),
+    'jalur cadangan .csv harus tetap ada - paste dari Excel menghasilkan tab');
 });
 
 test('input jarak dibatasi supaya user tidak mengetik angka absurd', () => {

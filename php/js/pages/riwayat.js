@@ -35,8 +35,8 @@ const PageRiwayat = {
           el('div', { class: 'chips' }, [
             el('button', {
               class: 'btn btn-sm', type: 'button',
-              onclick: function () { exportCsv(); }
-            }, [icon('download', 14), 'Export CSV']),
+              onclick: function () { exportXlsx(); }
+            }, [icon('download', 14), 'Export Excel']),
             el('button', {
               class: 'btn btn-sm btn-danger', type: 'button',
               onclick: function () { bulkDelete(); }
@@ -433,7 +433,7 @@ PageRiwayat.renderChatList = function (box) {
       el('button', {
         class: 'btn btn-sm', type: 'button',
         title: 'Export pesan dari semua ' + (isGroupTab ? 'grup' : 'kontak') + ' (mengikuti filter Device)',
-        onclick: function () { exportCsv({ chat_type: PageRiwayat.chatType }, isGroupTab ? 'grup' : 'kontak'); }
+        onclick: function () { exportXlsx({ chat_type: PageRiwayat.chatType }, isGroupTab ? 'grup' : 'kontak'); }
       }, [icon('download', 14), 'Export semua ' + (isGroupTab ? 'grup' : 'kontak')])
     ])
   ]);
@@ -512,7 +512,7 @@ PageRiwayat.openChat = function (jid, title, btn, isGroup) {
           el('button', {
             class: 'btn btn-sm', type: 'button',
             title: 'Export semua pesan di chat ini',
-            onclick: function () { exportCsv({ chat_jid: jid }, 'chat'); }
+            onclick: function () { exportXlsx({ chat_jid: jid }, 'chat'); }
           }, [icon('download', 14), 'Export chat ini'])
         ])
       ]),
@@ -553,9 +553,16 @@ function chatBubble(m, isGroup) {
 
 /* --------------------------------------------------------------- aksi --- */
 
-function exportCsv(scope, label) {
+/**
+ * Unduh riwayat sebagai .xlsx.
+ *
+ * Response dipakai apa adanya lewat Api.blob(). Kalau lewat text(), byte-nya
+ * berubah dan Excel melaporkan "format tidak didukung" - bukan "file rusak",
+ * jadi operator akan menyalahkan file-nya sendiri.
+ */
+function exportXlsx(scope, label) {
   const f = PageRiwayat.filters;
-  Toast.show('Menyiapkan CSV...', 'ok', 1500);
+  Toast.show('Menyiapkan Excel...', 'ok', 1500);
 
   // Export per chat/tipe hanya memakai cakupannya. Filter tabel (arah, sumber,
   // tanggal) tidak ikut, supaya hasilnya tidak terpotong tanpa disadari.
@@ -571,18 +578,17 @@ function exportCsv(scope, label) {
       limit: 10000
     };
 
-  Api.text('/messages/export' + qs(params)).then(function (csv) {
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  Api.blob('/messages/export' + qs(params)).then(function (blob) {
     const url = URL.createObjectURL(blob);
     const a = el('a', {
       href: url,
-      download: 'riwayat-' + (label ? label + '-' : '') + new Date().toISOString().slice(0, 10) + '.csv'
+      download: 'riwayat-' + (label ? label + '-' : '') + new Date().toISOString().slice(0, 10) + '.xlsx'
     });
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    Toast.ok('CSV terunduh.');
+    Toast.ok('Excel terunduh.');
   }).catch(function (err) {
     Toast.apiError(err);
   });
@@ -594,7 +600,7 @@ function bulkDelete() {
     el('p', { text: 'Hapus permanen pesan yang cocok dengan filter saat ini.' }),
     el('div', { class: 'alert alert-danger', style: 'margin-top:12px' }, [
       el('strong', { text: 'Tidak bisa dibatalkan. ' }),
-      'Saran: export CSV dulu sebelum menghapus.'
+      'Saran: export Excel dulu sebelum menghapus.'
     ]),
     el('div', { style: 'margin-top:12px;font-size:.85rem;color:var(--text-2)' }, [
       'Filter aktif: ',

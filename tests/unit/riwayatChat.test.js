@@ -106,7 +106,10 @@ test('pesan masuk di grup menampilkan nama pengirim', () => {
 
 test('export bisa dibatasi ke satu chat atau satu tipe', () => {
   const src = read('js', 'pages', 'riwayat.js');
-  assert.ok(/function exportCsv\(scope, label\)/.test(src), 'exportCsv harus menerima cakupan');
+  // Nama fungsi berubah dari exportCsv ke exportXlsx saat format filenya
+  // berubah. Yang dijaga tetap sama: cakupannya harus diterima.
+  assert.ok(/function exportXlsx\(scope, label\)/.test(src),
+    'exportXlsx harus menerima cakupan');
   assert.ok(/chat_jid: jid/.test(src), 'tombol export chat harus mengirim chat_jid');
   assert.ok(/chat_type: PageRiwayat\.chatType/.test(src), 'tombol export tab harus mengirim chat_type');
 

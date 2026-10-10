@@ -1173,6 +1173,74 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Dashboard menerima dan mengunduh `.xlsx`
+
+Bagian yang dilihat operator. Server sudah bisa baca dan tulis `.xlsx` sejak
+Task 1–3, tapi selama tombol **Pilih File** masih hanya menerima `.csv`, tidak
+satu pun pekerjaan itu terlihat oleh siapa pun.
+
+### Dua jalur baca di halaman WA Schedule
+
+| File | Dibaca sebagai | Preview dihitung |
+|---|---|---|
+| `.xlsx` / `.xls` | base64, dikirim apa adanya | **server** |
+| `.csv`, `.tsv`, `.txt`, paste | teks, di-parse di browser | browser |
+
+Browser tidak punya library ZIP/XML, jadi `.xlsx` **tidak bisa** di-parse di
+sisi browser. File-nya dikirim mentah; server yang membaca.
+
+Jalur CSV/paste **tidak dihapus** — menyalin blok dari Excel menghasilkan
+tab-separated, dan banyak operator masih punya file CSV lama. Menghapusnya
+akan jadi regresi, bukan penyederhanaan.
+
+### Dua hal yang harus beres, dan tidak akan ketahuan tanpa sengaja diuji
+
+**`pickedFile` harus di-reset setiap kali operator memilih file baru.** Kalau
+tidak, file lama ikut terkirim saat operator mengosongkan textarea lalu
+mengetik data baru — dan yang terkirim bukan yang terlihat di layar.
+
+**Dialog konfirmasi harus tahu jumlah baris untuk jalur `.xlsx`.** Jalur ini
+tidak punya `rows` di payload karena browser tidak pernah menghitungnya.
+Tanpa perbaikan, dialog menampilkan **"Simpan 0 pesan"** padahal preview di
+atasnya jelas menunjukkan 12 baris valid. Jumlahnya diambil dari hasil
+preview yang disimpan di draft.
+
+### Test
+
+`tests/unit/xlsxUpload.test.js`, 19 assertion — membaca sumber: apa yang
+diterima input file, field mana yang dikirim, dan label apa yang dilihat user.
+
+`php/tests/test_xlsx_browser.php`, 20 assertion — menyimulasikan yang
+sebenarnya dilakukan browser: `readAsDataURL` → ambil bagian setelah koma →
+kirim ke server. Membuktikan base64 tidak merusak byte, dan file `.xlsx` yang
+benar-benar dibuat Excel (sel kosong dihapus, angka ditulis `<v>`) tetap
+terbaca setelah melewati base64.
+
+Node 230/230, PHP 835/835 dari 12 suite.
+
+### Dua skenario test yang saya tulis salah
+
+Keduanya menolak perilaku yang **benar**, jadi hampir membetulkan kode yang
+tidak salah:
+
+1. Nomor ditaruh di kolom B padahal kolom A = `nomor`, jadi server menjawab
+   "nomor tidak valid" — dan itu memang jawaban yang benar.
+2. Baris dengan kolom `pesan` kosong ditolak dengan "pesan kosong" — juga
+   benar. Yang saya maksud adalah sel kosong di tengah **tidak boleh
+   menggeser kolom**, jadi skenarionya diganti: kolom `catatan` yang kosong,
+   sementara kolom `tanggal` benar-benar kosong dan waktunya diambil dari
+   "Tanggal Mulai" — alur yang sah dan harus tetap valid.
+
+Kalau kedua skenario dibiarkan, test akan mengunci perilaku yang salah.
+
+### Dua test lama yang harus diperbarui, bukan dihapus
+
+`jadwalPage.test.js` mengunci `accept: '.csv` — masih benar sebagai penjaga
+jalur cadangan, tapi tidak lagi Capture `.xlsx`. Sekarang memeriksa keduanya.
+
+`riwayatChat.test.js` mengunci nama fungsi `exportCsv`. Nama fungsi memang
+berubah mengikuti format file; yang dijaga (cakupan export) tetap sama.
+
 ## Template jadwal diunduh sebagai `.xlsx`
 
 `GET /schedules/template.xlsx?with_date=1|0`. Dua versi tetap ada — dengan
