@@ -923,6 +923,75 @@ T::eq('tanggal slash dibaca benar', '2026-10-10',
     substr((string) ($res['items'][0]['data']['scheduled_at'] ?? ''), 0, 10));
 
 // ===========================================================================
+T::group('Schedule::templateRows - contoh untuk template jadwal');
+
+// Template harus bisa diimpor ulang. Kalau tidak, user yang mengunduh
+// template lalu mengisinya akan ditolak dengan pesan yang tidak menunjuk
+// template-nya.
+$tr = Schedule::templateRows(true);
+T::eq('versi bertanggal punya 4 kolom', 4, count($tr[0]));
+T::eq('kolom tanggal', 'tanggal', $tr[0][2]);
+T::eq('kolom jam', 'jam', $tr[0][3]);
+T::ok('ada baris contoh', count($tr) > 1, 'tidak ada contoh');
+
+$r = Schedule::itemsFromXlsx(Xlsx::write(['Jadwal' => $tr]), $defs, $now);
+T::eq('template versi bertanggal bisa diimpor', 3, count($r['items']),
+    json_encode($r['rejected']));
+T::eq('tidak ada contoh yang ditolak', 0, count($r['rejected']));
+
+$trS = Schedule::templateRows(false);
+T::eq('versi tanpa tanggal punya 2 kolom', 2, count($trS[0]));
+T::eq('header versi sederhana', ['nomor', 'pesan'], $trS[0]);
+
+// Versi tanpa tanggal butuh start_at - itu yang operator isi di form.
+$r = Schedule::itemsFromXlsx(
+    Xlsx::write(['Jadwal' => $trS]),
+    ['start_at' => '2099-01-01 08:00:00'],
+    $now
+);
+T::eq('versi sederhana bisa diimpor dengan start_at', 3, count($r['items']),
+    json_encode($r['rejected']));
+
+// Tanpa start_at harus ditolak - dan pesannya harus menyebut apa yang kurang.
+$r = Schedule::itemsFromXlsx(Xlsx::write(['Jadwal' => $trS]), $defs, $now);
+T::ok('versi sederhana tanpa start_at ditolak dengan alasan', $r['error'] !== '',
+    'error kosong');
+
+// Contoh di template sengaja memuat koma DAN tanda petik - pesan WhatsApp
+// memang begitu. Kalau escaping-nya rusak, kolom akan terbelah dan user akan
+// mengira format template-nya yang salah.
+$adaKoma = false;
+$adaPetik = false;
+foreach ($tr as $baris) {
+    foreach ((array) $baris as $sel) {
+        if (strpos((string) $sel, ',') !== false) {
+            $adaKoma = true;
+        }
+        if (strpos((string) $sel, '"') !== false) {
+            $adaPetik = true;
+        }
+    }
+}
+T::ok('contoh memuat pesan berkoma', $adaKoma, 'tidak ada koma di contoh');
+T::ok('contoh memuat pesan dengan tanda petik', $adaPetik,
+    'tidak ada petik di contoh');
+
+// Setiap contoh harus punya jumlah kolom yang sama dengan header. Kalau tidak,
+// barisnya akan terlihat tidak simetris di Excel.
+foreach ($tr as $i => $baris) {
+    if ($i === 0) {
+        continue;
+    }
+    T::eq('contoh baris ' . $i . ' punya 4 kolom', 4, count($baris));
+}
+foreach ($trS as $i => $baris) {
+    if ($i === 0) {
+        continue;
+    }
+    T::eq('contoh sederhana baris ' . $i . ' punya 2 kolom', 2, count($baris));
+}
+
+// ===========================================================================
 T::group('Schedule::itemsFromXlsx - penolakan');
 
 $res = Schedule::itemsFromXlsx('bukan zip sama sekali', $defs, $now);

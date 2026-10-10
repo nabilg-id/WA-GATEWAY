@@ -25,6 +25,7 @@ const path = require('node:path');
 const PHP_DIR = path.join(__dirname, '..', '..', 'php', 'js');
 
 const src = fs.readFileSync(path.join(PHP_DIR, 'core', 'sheet.js'), 'utf8');
+const SHEET = path.join(PHP_DIR, 'core', 'sheet.js');
 // eslint-disable-next-line no-new-func
 const Sheet = new Function(src + '\nreturn Sheet;')();
 
@@ -243,20 +244,31 @@ test('toRows memberi pesan jelas untuk file tanpa baris data', () => {
   assert.ok(res.error.length > 0);
 });
 
-test('template yang diunduh bisa dibaca ulang oleh parser sendiri', () => {
-  // Ini bug yang akan sangat merusak: user mengunduh template, mengisi,
-  // lalu mengimpornya dan tidak satu baris pun terbaca.
-  const res = Sheet.toRows(Sheet.template());
+// Template jadwal DIHAPUS dari modul ini.
+//
+// Dulu template dibuat di browser sebagai string CSV. Sekarang formatnya
+// .xlsx asli, yang tidak bisa ditulis tanpa library ZIP/XML di browser -
+// jadi template dibuat server dan diunduh lewat Api.scheduleTemplate().
+//
+// Dua test yang menjaga template bisa diimpor ulang TIDAK dihapus, tapi
+// pindah ke sisi PHP: test_schedule.php memverifikasi Schedule::templateRows()
+// lewat Schedule::itemsFromXlsx(). Menjaminkan format template bukan
+// tanggung jawab parser CSV.
 
-  assert.equal(res.error, '', 'template harus bisa diimpor: ' + res.error);
-  assert.equal(res.rows.length, 3, 'template punya 3 baris contoh');
-  assert.equal(res.rows[0].to, '6281234567890');
-  assert.ok(res.rows[0].text.length > 0);
+test('template jadwal tidak lagi dibuat di browser', () => {
+  assert.equal(typeof Sheet.template, 'undefined',
+    'Sheet.template() harus dihapus - template sekarang dari server');
+  assert.equal(typeof Sheet.templateSimple, 'undefined',
+    'Sheet.templateSimple() harus dihapus - template sekarang dari server');
 });
 
-test('template mendemonstrasikan koma di dalam pesan', () => {
-  assert.ok(Sheet.template().indexOf('"Promo,-special"') !== -1,
-    'template harus memuat contoh pesan berkoma yang ter-quote');
+test('parser ini tidak boleh punya sisa template yang tidak terpakai', () => {
+  // Kalau ada sisa, berarti ada pemanggil yang masih mengira template
+  // dibuat di browser dan akan gagal saat tombol ditekan.
+  const src = fs.readFileSync(SHEET, 'utf8');
+  const sisa = src.match(/^\s*template\w*:\s*function/gm);
+  assert.equal(sisa, null,
+    'masih ada fungsi template di sheet.js: ' + JSON.stringify(sisa));
 });
 
 // ---------------------------------------------------------------------------

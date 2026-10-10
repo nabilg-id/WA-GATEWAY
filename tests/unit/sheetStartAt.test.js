@@ -74,24 +74,24 @@ test('file bertanggal meneruskan tanggal dan jam apa adanya', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Template: harus bisa diimpor ulang, dan boleh tanpa tanggal
+// Template jadwal
+//
+// Ketiga test di sini dihapus. Template tidak lagi dibuat di browser -
+// formatnya .xlsx asli yang tidak bisa ditulis tanpa library ZIP/XML, jadi
+// template dibuat server (Schedule::templateRows).
+//
+// Menjaga "template bisa diimpor ulang" TIDAK berarti menurunkan standar:
+// itu pindah ke test_schedule.php, di mana Schedule::itemsFromXlsx()
+// memverifikasi templateRows() bisa diimpor ulang, termasuk versi tanpa
+// tanggal yang butuh start_at.
 // ---------------------------------------------------------------------------
 
-test('template sederhana bisa diimpor ulang', () => {
-  const tpl = Sheet.templateSimple();
-  const out = Sheet.toRows(tpl);
-  assert.equal(out.error, '', 'template sederhana harus bisa diimport: ' + out.error);
-  assert.equal(out.rows.length, 3, JSON.stringify(out.rows));
-});
-
-test('template sederhana tidak punya kolom tanggal', () => {
-  assert.ok(Sheet.templateSimple().indexOf('tanggal') === -1,
-    'template sederhana harus benar-benar tanpa kolom tanggal');
-});
-
-test('template utama tetap menyebut kolom tanggal', () => {
-  assert.ok(Sheet.template().indexOf('tanggal') !== -1,
-    'template utama harus tetap memberi tahu kolom tanggal ada');
+test('tidak ada fungsi template yang masih tersisa di parser', () => {
+  // Kalau salah satunya masih ada, ada pemanggil yang mengira template dibuat
+  // di browser dan akan gagal saat tombol Unduh Template ditekan.
+  assert.equal(typeof Sheet.template, 'undefined', 'Sheet.template masih ada');
+  assert.equal(typeof Sheet.templateSimple, 'undefined',
+    'Sheet.templateSimple masih ada');
 });
 
 // ---------------------------------------------------------------------------

@@ -136,13 +136,24 @@ const Api = {
   put(path, body, opts)     { return Api.request('PUT', path, body || {}, opts); },
   del(path, body, opts)     { return Api.request('DELETE', path, body, opts); },
 
-  /** Ambil text (untuk CSV) */
-  text(path) {
+  /**
+   * Ambil file biner (untuk .xlsx).
+   *
+   * Bedanya dari text(): hasil response dipakai apa adanya. Kalau biner
+   * diubah jadi teks di tengah jalan, file .xlsx rusak dan Excel bilang
+   * "format tidak didukung" - bukan "file kosong".
+   */
+  blob(path) {
     return fetch(API_BASE + path, { credentials: 'same-origin' })
       .then(function (res) {
-        if (!res.ok) throw new ApiError('Gagal export (' + res.status + ')', res.status, {});
-        return res.text();
+        if (!res.ok) throw new ApiError('Gagal unduh (' + res.status + ')', res.status, {});
+        return res.blob();
       });
+  },
+
+  /** Template jadwal (.xlsx) dari server. */
+  scheduleTemplate(withDate) {
+    return Api.blob('/schedules/template.xlsx?with_date=' + (withDate ? 1 : 0));
   },
 
   // ---------------------------------------------------------------- auth ---

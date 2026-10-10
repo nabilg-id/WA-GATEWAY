@@ -1129,6 +1129,42 @@ final class Schedule
     }
 
     /**
+     * Baris contoh untuk template jadwal.
+     *
+     * Dipisah dari penulisan file supaya format file bisa berubah tanpa
+     * mengubah isi contoh yang harus dibaca operator.
+     *
+     * Dua versi karena ada dua alur yang sama-sama sah:
+     *   - dengan tanggal : waktu berbeda per pengirim
+     *   - tanpa tanggal  : satu tanggal untuk semua, dijaraki otomatis
+     *
+     * Contohnya SENGaja memuat koma dan tanda petik, karena pesan WhatsApp
+     * memang begitu. Kalau escaping-nya rusak, kolom akan terbelah saat
+     * diimpor dan operator akan mengira format template-nya yang salah.
+     *
+     * @param bool $withDate true = ada kolom tanggal + jam
+     * @return array<int, array<int, string>>
+     */
+    public static function templateRows(bool $withDate): array
+    {
+        if (!$withDate) {
+            return [
+                ['nomor', 'pesan'],
+                ['081234567890', 'Halo kak promo hari ini'],
+                ['081234567891', 'Promo "spesial", 50% untuk hari ini'],
+                ['081234567892', 'Terima kasih sudah belanja'],
+            ];
+        }
+
+        return [
+            ['nomor', 'pesan', 'tanggal', 'jam'],
+            ['081234567890', 'Halo kak', 'besok', '14:30'],
+            ['081234567891', 'Promo "spesial", 50%', 'besok', '08:00'],
+            ['081234567892', 'Terima kasih sudah belanja', 'lusa', '19:30'],
+        ];
+    }
+
+    /**
      * JSON dari browser (sudah di-parse, bukan file) -> daftar item jadwal.
      *
      * Kunci baris pertama dipakai sebagai header, jadi file yang dikirim

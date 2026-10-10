@@ -301,6 +301,66 @@ T::eq('import csv masih jalan -> 201', 201, $r['code'],
 T::eq('satu baris csv tersimpan', $sebelum + 1, $schedCount($pdo, $DEV));
 
 // ===========================================================================
+T::group('Template jadwal .xlsx');
+
+// Dua versi template: dengan kolom tanggal/jam, dan tanpa. Keduanya dulu
+// dibuat di browser sebagai string CSV; sekarang file-nya dibuat server.
+$r = Http::req('GET', '/api.php/api/v1/schedules/template.xlsx?with_date=1', $jar);
+T::eq('template bertanggal -> 200', 200, $r['code'],
+    'body=' . substr((string) $r['body'], 0, 200));
+T::ok('isi adalah biner zip', Xlsx::isXlsx((string) $r['body']),
+    'bukan PK zip - mungkin masih csv');
+
+$hdrT = (string) ($r['headers'] ?? '');
+T::ok('MIME template adalah xlsx',
+    stripos($hdrT, 'application/vnd.openxmlformats-officedocument') !== false,
+    'header: ' . str_replace("\r\n", ' | ', $hdrT));
+T::ok('nama file template berakhiran .xlsx',
+    stripos($hdrT, 'template-wa-schedule') !== false
+    && stripos($hdrT, '.xlsx') !== false,
+    'header: ' . str_replace("\r\n", ' | ', $hdrT));
+
+$tr = Xlsx::read((string) $r['body'])[1];
+T::eq('versi bertanggal punya 4 kolom', 4, count($tr[0]));
+T::eq('kolom tanggal', 'tanggal', $tr[0][2]);
+T::eq('kolom jam', 'jam', $tr[0][3]);
+T::eq('tiga baris contoh', 4, count($tr));
+
+// Contohnya harus utuh - koma dan petik di dalam pesan tidak boleh membuat
+// kolom terbelah.
+$adaKoma = false;
+$adaPetik = false;
+foreach ($tr as $b) {
+    foreach ($b as $s) {
+        if (strpos((string) $s, ',') !== false) { $adaKoma = true; }
+        if (strpos((string) $s, '"') !== false) { $adaPetik = true; }
+    }
+}
+T::ok('contoh template memuat koma', $adaKoma, 'tidak ada koma');
+T::ok('contoh template memuat tanda petik', $adaPetik, 'tidak ada petik');
+
+// Versi tanpa tanggal.
+$r = Http::req('GET', '/api.php/api/v1/schedules/template.xlsx?with_date=0', $jar);
+T::eq('template tanpa tanggal -> 200', 200, $r['code']);
+$trS = Xlsx::read((string) $r['body'])[1];
+T::eq('versi tanpa tanggal punya 2 kolom', 2, count($trS[0]));
+T::eq('header versi sederhana', ['nomor', 'pesan'], $trS[0]);
+T::ok('nama file tanpa tanggal dibedakan',
+    stripos((string) ($r['headers'] ?? ''), 'tanpa-tanggal') !== false,
+    'header: ' . str_replace("\r\n", ' | ', (string) ($r['headers'] ?? '')));
+
+// Tanpa with_date harus memakai versi bertanggal (default).
+$r = Http::req('GET', '/api.php/api/v1/schedules/template.xlsx', $jar);
+$trD = Xlsx::read((string) $r['body'])[1];
+T::eq('tanpa with_date -> versi bertanggal', 4, count($trD[0]));
+
+// Tanpa session harus ditolak.
+$rTanpa = Http::req('GET', '/api.php/api/v1/schedules/template.xlsx', null);
+T::ok('template tanpa session ditolak',
+    $rTanpa['code'] === 401 || $rTanpa['code'] === 403,
+    'code=' . $rTanpa['code']);
+
+// ===========================================================================
 T::group('Ekspor riwayat .xlsx lewat HTTP');
 
 // Yang diuji di sini adalah route-nya. Isi filenya sudah dijaga di

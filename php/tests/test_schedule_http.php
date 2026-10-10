@@ -95,6 +95,31 @@ $pdo->prepare(
     'INSERT INTO devices (device_code, name, status, deleted_at, created_at) VALUES (?, ?, ?, NOW(), NOW())'
 )->execute([$DEVG, 'Uji Jadwal Terhapus', 'disconnected']);
 
+/**
+ * Daftar jadwal uji yang sudah lewat waktunya, dalam bentuk "waktu teks".
+ *
+ * Dipakai sebagai penjaga sebelum dispatch. Tanpa ini, jadwal uji yang sudah
+ * due akan ter-claim diam-diam dan assertion setelahnya gagal dengan pesan
+ * yang tidak menyebut tanggal sama sekali.
+ *
+ * @return array<int, string>
+ */
+function self_check_due(PDO $pdo, string $code): array
+{
+    $st = $pdo->prepare(
+        'SELECT scheduled_at, LEFT(text, 24) AS t FROM scheduled_messages
+          WHERE device_code = ? AND status = ? AND scheduled_at <= ?
+          ORDER BY scheduled_at'
+    );
+    $st->execute([$code, 'pending', date('Y-m-d H:i:s')]);
+
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $out[] = $r['scheduled_at'] . ' ("' . $r['t'] . '")';
+    }
+    return $out;
+}
+
 /** Jumlah baris jadwal untuk device uji. */
 function schedCount(PDO $pdo, string $code): int
 {
@@ -281,11 +306,13 @@ T::ok('pesan kosong ditolak', $r['code'] >= 400, 'code=' . $r['code']);
 // ===========================================================================
 T::group('Jadwal - import XLS/CSV');
 
-// Tanggal dan jam dihitung dari sekarang. Kalau ditulis tetap seperti
-// '09/10/2026 14:30', begitu jam 14:30 lewat hari ini Import sudah menjadi
-// due dan ikut ter-claim dispatch di bawah - suite ini jadi punya bom waktu
-// yang tidak ada hubungannya dengan apa yang sedang diuji.
-$bulan = date('d/m/Y');
+// Tanggal dan jam dihitung dari sekarang, dan tanggalnya selalu di masa
+// DEPAN - bukan "hari ini". Kalau jam 16:00 dan suite memakai tanggal hari
+// ini, begitu suite dijalankan setelah pukul 16:00 baris-baris itu jadi
+// due dan ikut ter-claim dispatch, sehingga assertion "antrean bertambah 1"
+// gagal tanpa ada hubungannya dengan apa yang sedang diuji. Ini sudah terjadi
+// dua kali: sekali karena jam hardcode, sekali karena tanggal hardcode.
+$bulan = date('d/m/Y', strtotime('+2 days'));
 $rows = [
     ['nomor' => '081234567891', 'pesan' => 'Baris 1', 'tanggal' => $bulan, 'jam' => '23:10'],
     ['nomor' => '081234567892', 'pesan' => 'Baris 2', 'tanggal' => $bulan, 'jam' => '23:12'],
@@ -336,9 +363,14 @@ T::eq('gap terbalik ditukar (min)', 30, (int) ($gap2['delay_min_sec'] ?? 0));
 T::eq('gap terbalik ditukar (max)', 120, (int) ($gap2['delay_max_sec'] ?? 0));
 
 // CSV mentah (hasil "Save As CSV" dari Excel) harus bisa dipakai langsung.
+//
+// Tanggalnya dihitung relatif. Suite ini memanggil dispatch yang mengambil
+// semua jadwal yang sudah due, jadi tanggal tetap seperti '09/10/2026' akan
+// membuat baris ini ikut ter-claim dan merusak assertion "antrean bertambah 1"
+// yang sama sekali tidak punya hubungan dengan import CSV.
 $csv = "nomor,pesan,tanggal,jam\r\n"
-     . "081234567894,Halo dari CSV,09/10/2026,16:00\r\n"
-     . "081234567895,\"Halo, ada koma\",09/10/2026,16:05\r\n";
+     . "081234567894,Halo dari CSV,{$bulan},16:00\r\n"
+     . "081234567895,\"Halo, ada koma\",{$bulan},16:05\r\n";
 $r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
     'device_code' => $DEV,
     'csv'         => $csv,
@@ -391,7 +423,7 @@ $pdo->prepare(
 $r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
     'device_code' => $DEV,
     'rows'        => [
-        ['nomor' => '081234567890', 'pesan' => 'ok', 'tanggal' => '09/10/2026', 'jam' => '17:00'],
+        ['nomor' => '081234567890', 'pesan' => 'ok', 'tanggal' => $bulan, 'jam' => '17:00'],
         ['nomor' => '628999999999', 'pesan' => 'kok', 'tanggal' => '09/10/2026', 'jam' => '17:01'],
     ],
 ], $csrf);
@@ -633,6 +665,22 @@ if (is_readable($envFile)) {
     }
 }
 T::ok('token gateway tersedia untuk uji', $tok !== '');
+
+// Penjaga bom waktu.
+//
+// Dispatch di bawah mengambil SETIAP jadwal yang sudah due untuk device uji.
+// Kalau ada jadwal uji yang scheduled_at-nya sudah lewat, dia ikut ter-claim
+// dan assertion "antrean bertambah 1" gagal - dengan pesan yang sama sekali
+// tidak menyebut tanggalnya.
+//
+// Assertion ini gagal duluan, dengan pesan yang menyebut baris mana, supaya
+// penyebabnya kelihatan tanpa perlu diagnosa manual. Dua suite sudah pernah
+// terseret di sini: satu karena jam hardcode 14:30, satu karena tanggal hardcode
+// 09/10/2026.
+$dueDi = self_check_due($pdo, $DEV);
+T::eq('tidak ada jadwal uji yang sudah due sebelum dispatch', 0, count($dueDi),
+    'jadwal uji sudah lewat waktunya dan akan ikut ter-claim: '
+    . implode(', ', $dueDi));
 
 $qCountBefore = queueCount($pdo, $DEV);
 

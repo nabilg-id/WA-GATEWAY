@@ -23,6 +23,33 @@ $R->get('/api/v1/schedules', function (array $p): void {
     ApiResponse::ok(Repo::schedules()->list(sched_filters(Validate::query())));
 });
 
+// Template jadwal untuk diunduh.
+//
+// File-nya dibuat di server, bukan di browser. Alasannya: .xlsx tidak bisa
+// ditulis tanpa library di sisi browser, sementara template sebelumnya
+// dibangun sebagai string CSV di sheet.js. Sekarang jalur itu dihapus, jadi
+// satu-satunya cara membuat file Excel yang valid adalah dari server.
+//
+// Query `with_date`:
+//   ?with_date=1 (default) -> kolom tanggal + jam, waktu berbeda per pengirim
+//   ?with_date=0          -> hanya nomor + pesan, satu tanggal dari form
+//
+// Tanpa session ditolak: template memuat contoh nomor, dan ini endpoint
+// yang dipakai dashboard.
+$R->get('/api/v1/schedules/template.xlsx', function (array $p): void {
+    Auth::require();
+
+    $query    = Validate::query();
+    $withDate = (string) ($query['with_date'] ?? '1') !== '0';
+
+    $nama = 'template-wa-schedule' . ($withDate ? '' : '-tanpa-tanggal') . '.xlsx';
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $nama . '"');
+    echo Xlsx::write(['Jadwal' => Schedule::templateRows($withDate)]);
+    exit;
+});
+
 $R->post('/api/v1/schedules/preview', function (array $p): void {
     Auth::require();
     $body   = Validate::body();

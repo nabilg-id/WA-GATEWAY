@@ -1173,6 +1173,63 @@ berisi guard, router, dan dispatch. Isi route tidak diubah; jumlah route tetap 6
 **Deploy:** folder `php/routes/` harus ikut disalin ke XAMPP dan ke hosting,
 bersama `api.php`. Tanpa folder itu, semua route error 500.
 
+## Template jadwal diunduh sebagai `.xlsx`
+
+`GET /schedules/template.xlsx?with_date=1|0`. Dua versi tetap ada — dengan
+kolom tanggal/jam, dan tanpa — dan dialog pilihan di browser **tidak berubah**
+sama sekali. Yang berubah hanya file yang diunduh.
+
+`Sheet.template()` dan `Sheet.templateSimple()` di `php/js/core/sheet.js`
+**dihapus**. Alasannya bukan soal selera: `.xlsx` itu ZIP berisi XML, dan tidak ada
+library ZIP/XML di sisi browser. Template harus dibuat server.
+
+Isi contoh dipindah ke `Schedule::templateRows(bool $withDate)`, supaya format
+file bisa berubah tanpa mengubah contoh yang harus dibaca operator. Contohnya
+sengaja memuat koma DAN tanda petik, karena pesan WhatsApp memang begitu —
+kalau escaping-nya rusak, kolom terbelah saat diimpor dan operator mengira
+format template-nya yang salah.
+
+`Api.text()` diganti `Api.blob()`. Response biner harus dipakai apa adanya;
+kalau diubah jadi teks di tengah jalan, file rusak dan Excel melaporkan
+"format tidak didukung", bukan "file kosong".
+
+### Test template tidak dihapus, tapi pindah tempat
+
+Dua test "template harus bisa diimpor ulang" dihapus dari sisi JS karena
+`Sheet.template()` tidak ada lagi. Menjaga standar itu **tidak** berarti
+menurunkannya: `test_schedule.php` sekarang memverifikasi
+`Schedule::templateRows()` lewat `Schedule::itemsFromXlsx()`, termasuk versi
+tanpa tanggal yang butuh `start_at`. Kalau template tidak bisa diimpor ulang,
+test itu gagal — sama seperti sebelumnya.
+
+Ditambah test yang memastikan tidak ada sisa fungsi template di `sheet.js`,
+supaya tidak ada pemanggil yang masih mengira template dibuat di browser.
+
+### Bom waktu di `test_schedule_http.php` — untuk kedua kalinya
+
+Suite ini gagal lagi setelah tengah malam, dan penyebabnya **berbeda** dari
+yang sebelumnya. Kalau sebelumnya masalahnya jam hardcode, kali ini tanggalnya:
+`09/10/2026` sudah jadi kemarin.
+
+Dua lokasi yang belum saya tangani: import CSV mentah dan satu baris `rows`.
+Keduanya memakai tanggal hardcode di dalam isi file, sementara baris lain
+sudah saya ubah ke `time() + N`.
+
+Perbaikannya: `$bulan` sekarang selalu `+2 days`, bukan "hari ini". Tanggal
+hari ini terlihat aman karena jamnya masih pagi — tapi suite yang dijalankan
+setelah pukul 16:00 akan terseret lagi.
+
+### Penjaga supaya bom ini tidak terulang ketiga kalinya
+
+Ditambah assertion tepat sebelum dispatch: **tidak boleh ada jadwal uji yang
+sudah due**. Kalau ada, assertion itu gagal duluan dengan pesan yang menyebut
+waktu dan isi barisnya — bukan kegagalan diam-diam yang baru muncul di
+assertion lain yang tidak punya hubungannya.
+
+Sudah dibuktikan: memaksa `$bulan` tiga hari ke belakang membuat penjaga
+menyala dan menyebut barisnya, sementara pesan lamanya
+(`antrean bertambah 1`) tidak memberi petunjuk apa pun.
+
 ## Ekspor Riwayat jadi `.xlsx`
 
 `GET /messages/export` sekarang mengirim file Excel, bukan CSV. Header kolom

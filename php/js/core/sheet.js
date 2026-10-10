@@ -218,40 +218,6 @@ const Sheet = {
   },
 
   /**
-   * Template CSV siap unduh, supaya user tahu format yang diharapkan
-   * tanpa perlu menebak nama kolom.
-   *
-   * Header sengaja punya kolom tanggal/jam (opsional) plus satu contoh
-   * TANPA kolom tanggal. Dua-duanya harus bisa diimpor ulang: kalau hanya
-   * yang bertanggal yang jalan, user yang mengikuti template lalu mengosongkan
-   * tanggal akan gagal tanpa tahu kenapa.
-   *
-   * @returns {string}
-   */
-  template: function () {
-    return 'nomor,pesan,tanggal,jam\r\n'
-      + '081234567890,Halo kak,09/10/2026,14:30\r\n'
-      + '081234567891,"Promo,-special",besok 08:00,\r\n'
-      + '081234567892,Terima kasih sudah belanja,lusa 19:30,\r\n';
-  },
-
-  /**
-   * Template paling sederhana: tanpa kolom tanggal sama sekali.
-   *
-   * Ini alur yang paling sering dipakai broadcast - pilih SATU tanggal di
-   * form, lalu semua baris dikirim berjarak otomatis. Kolom tanggal/jam di
-   * file cuma perlu kalau memang mau waktu berbeda per pengirim.
-   *
-   * @returns {string}
-   */
-  templateSimple: function () {
-    return 'nomor,pesan\r\n'
-      + '081234567890,Halo kak promo hari ini\r\n'
-      + '081234567891,"Promo,-special, 50%"\r\n'
-      + '081234567892,Terima kasih sudah belanja\r\n';
-  },
-
-  /**
    * File CSV/TSV -> baris siap dikirim ke server.
    *
    * File TIDAK dikirim apa adanya: kolom yang tidak dikenali dibuang, dan

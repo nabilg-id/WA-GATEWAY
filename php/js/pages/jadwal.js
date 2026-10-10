@@ -549,13 +549,17 @@ function cancelOne(id) {
 }
 
 /**
- * Unduh template CSV supaya user tahu format yang diharapkan.
+ * Unduh template jadwal supaya user tahu format yang diharapkan.
  *
  * Dua versi karena ada dua alur yang sama-sama sah:
  *   - dengan tanggal : waktu berbeda per pengirim
  *   - tanpa tanggal  : satu tanggal untuk semua, dijaraki otomatis
  *
  * Pilih dulu lewat confirm supaya tidak perlu dua tombol yang berdempet.
+ *
+ * File-nya dibuat SERVER. Dulu template ini dirakit di browser sebagai
+ * string CSV; sekarang formatnya .xlsx asli, dan .xlsx tidak bisa ditulis
+ * tanpa library ZIP/XML di browser. Jadi Sheet.template() dihapus.
  */
 function downloadTemplate() {
   const withDate = confirm(
@@ -564,23 +568,30 @@ function downloadTemplate() {
     'Batal  = TANPA kolom tanggal (satu tanggal untuk semua, dijaraki otomatis)'
   );
 
-  const csv = withDate ? Sheet.template() : Sheet.templateSimple();
   const name = withDate
-    ? 'template-wa-schedule.csv'
-    : 'template-wa-schedule-tanpa-tanggal.csv';
+    ? 'template-wa-schedule.xlsx'
+    : 'template-wa-schedule-tanpa-tanggal.xlsx';
 
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = el('a', { href: url, download: name });
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  Toast.show(
-    withDate
-      ? 'Template dengan tanggal diunduh. Isi kolom tanggal/jam, lalu simpan ulang sebagai CSV.'
-      : 'Template tanpa tanggal diunduh. Isi nomor + pesan, lalu isi "Tanggal Mulai" di form.',
-    'ok',
-    6000
-  );
+  const btn = document.querySelector('button[onclick="downloadTemplate"]');
+  if (btn) btn.disabled = true;
+
+  Api.scheduleTemplate(withDate).then(function (blob) {
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: name });
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    Toast.show(
+      withDate
+        ? 'Template dengan tanggal diunduh. Isi kolom tanggal/jam, lalu unggah ulang file .xlsx-nya.'
+        : 'Template tanpa tanggal diunduh. Isi nomor + pesan, lalu isi "Tanggal Mulai" di form.',
+      'ok',
+      6000
+    );
+  }).catch(function (err) {
+    Toast.apiError(err);
+  }).then(function () {
+    if (btn) btn.disabled = false;
+  });
 }
