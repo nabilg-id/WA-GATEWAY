@@ -230,6 +230,51 @@ test('endpoint config AI yang error tidak mematikan alur', async () => {
 });
 
 // ===========================================================================
+// ===========================================================================
+test('lima kegagalan AI membuka breaker dan AI berhenti dipanggil', async () => {
+  // Tanpa test ini, menghapus noteFailure() dari handler tidak mengubah
+  // satu pun test yang ada - padahal artinya circuit breaker tidak pernah
+  // terbuka, dan setiap pesan masuk akan menunggu timeout 8 detik
+  // selamanya. Bot terlihat hidup tapi lambat sekali, tanpa error apa pun.
+  const asli = globalThis.fetch;
+  let panggilanGemini = 0;
+  globalThis.fetch = async () => {
+    panggilanGemini += 1;
+    return { ok: false, status: 429, text: async () => 'kuota habis' };
+  };
+
+  const nomor = ['a', 'b', 'c', 'd', 'e'].map(function (h) { return '62800000' + h + '@s.whatsapp.net'; });
+
+  // Lima pesan dari nomor berbeda: cooldown per chat tidak akan menahan
+  // apa pun di sini, jadi satu-satunya pembatas adalah breaker.
+  for (let i = 0; i < aiBot.BREAKER_FAILS; i++) {
+    const gw = fakeGateway({ ai: AI_OK, replies: [] });
+    const sock = fakeSock();
+    const msg = personalMsg('halo');
+    msg.key.remoteJid = nomor[i];
+    await handleMessage('dev1', sock, msg, gw);
+  }
+
+  assert.equal(panggilanGemini, aiBot.BREAKER_FAILS,
+    'lima pesan pertama harus benar-benar memanggil Gemini');
+
+// Pesan berikutnya dari nomor yang BELUM dipakai: kalau nomor yang sama
+// dipakai lagi, cooldown yang menahannya, bukan breaker, dan test ini
+// akan hijau untuk alasan yang salah.
+panggilanGemini = 0;
+const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+const sock = fakeSock();
+const msg = personalMsg('ping');
+msg.key.remoteJid = '62800000z@s.whatsapp.net';
+await handleMessage('dev1', sock, msg, gw);
+
+  globalThis.fetch = asli;
+
+  assert.equal(panggilanGemini, 0, 'setelah breaker terbuka, Gemini tidak boleh dipanggil');
+  assert.equal(sock.sent.length, 1, 'rule manual tetap menjawab');
+  assert.equal(sock.sent[0].text, 'pong');
+});
+
 test('pesan masuk tetap tercatat walau AI tidak dipakai', async () => {
   const gw = fakeGateway({ ai: AI_OK, replies: [] });
   const sock = fakeSock();

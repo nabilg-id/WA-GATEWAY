@@ -1,6 +1,115 @@
 # WA-Gateway — Changelog
 
-Riwayat perubahan dari konsep awal sampai sekarang.
+Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
+menyimpan entri terbaru.
+
+## WA BOT: balasan otomatis pakai AI Gemini
+
+Halaman "Balas Otomatis" sekarang bernama **WA Bot** dan punya dua jalur
+jawaban. AI Gemini menjawab lebih dulu; rule keyword lama jadi cadangan dan
+tetap utuh.
+
+Operator menulis satu **rule** — aturan persona dan gaya jawaban — lalu AI
+menerjemahkannya jadi jawaban untuk pertanyaan siapa pun. Rule manual tidak
+perlu ditulis ulang untuk setiap variasi kalimat, dan kalau AI dimatikan atau
+gagal, rule manual langsung berlaku lagi tanpa perubahan apa pun.
+
+**Yang perlu disiapkan operator sebelum AI mau jalan:**
+
+1. Migrasi `php/install/migration-2026-10-ai-bot.sql` (phpMyAdmin > Import).
+   Jalankan di jam sepi: mengubah `messages.source` membuat MySQL membangun
+   ulang tabel itu. Migrasi ini aman diulang.
+2. API key Gemini dari Google AI Studio, diisi di **Pengaturan > Akun**.
+3. Device harus punya **pemilik** (Edit Device > Pemilik). AI memakai kunci
+   pemilik device itu, jadi kuota dibayar oleh orang yang device-nya.
+
+Kalau salah satu belum selesai, halaman WA Bot akan memberi tahu di mana
+kekurangannya, dan bot tetap berjalan dengan rule manual.
+
+### Keputusan yang mungkin tidak jelas kalau hanya dibaca
+
+**AI hanya di chat pribadi.** Di grup AI dilewati seluruhnya, termasuk
+panggilan ke endpoint konfigurasinya. Bot yang menembak balasan ke semua orang
+di grup adalah cara tercepat untuk kena ban.
+
+**API key per pengguna, bukan global.** Kunci disimpan di
+`users.gemini_api_key` dan dibaca lewat `device.created_by`. Kalau kuncinya
+global, operator yang memakai device milik orang lain diam-diam memakai kuota
+orang itu dan tidak ada yang sadari. Nilai kuncinya tidak pernah masuk
+respons mana pun ke browser — `/auth/me` hanya melaporkan `gemini_key_set`
+sebagai boolean, dan endpoint `/users` untuk dropdown pemilik tidak menyentuhnya
+sama sekali.
+
+**Device tanpa pemilik berarti AI-nya mati**, dan itu disengaja. Meminjamkan
+kunci admin ke device yang tidak bertuan akan memakai kuota orang yang tidak
+tahu. Pemilik bisa ditetapkan kapan saja dari Edit Device.
+
+**Empat pengaman, masing-masing karena kegagalan nyata:**
+
+- Cooldown 10 detik per chat. Tanpa itu, orang yang spam "halo" memicu
+  beberapa panggilan API sekaligus dan beberapa pesan keluar dalam hitungan
+  detik: pemborosan kuota sekaligus pola paling mudah kena ban.
+- Circuit breaker: 5 kegagalan berturut-turut membuat AI dilewati selama 10
+  menit. Tanpa ini, API key yang salah membuat setiap pesan masuk menunggu
+  timeout penuh. Karena breaker menyimpan waktu berakhir, memperbaiki key
+  tidak butuh restart Node.
+- Timeout 8 detik. Gemini biasanya menjawab 1–3 detik; 15 detik terasa
+  seperti kegagalan dan membuat balasan cadangan datang terlambat.
+- Balasan dipotong 4000 karakter. WhatsApp memotong sendiri di angka itu juga.
+
+**AI tidak mengingat percakapan.** Menerima rule dan satu pesan saja. Ini juga
+yang membuat tidak ada tabel riwayat AI sama sekali.
+
+### Yang dijaga test
+
+- Rule manual tetap jalan saat AI mati, dan tidak jalan dua kali saat AI
+  menyala. Ini bug yang paling mahal: bukan "AI tidak menjawab", tapi "rule
+  manual ikut hilang".
+- Device milik satu pengguna memakai kunci yang milik pengguna itu, bukan
+  kunci orang lain.
+- Nilai kunci Gemini tidak muncul di respons apa pun: simpan, `/auth/me`,
+  `/settings`, audit log, daftar device, dan daftar user.
+- Grup, pesan tanpa teks, dan pesan dari akun sendiri tidak pernah menyentuh AI.
+
+Node 274/274, PHP 13 suite / 906 assertion.
+
+### Validasi dengan mutation test
+
+Tiga fix di fitur ini dibuktikan dengan mematikan fix-nya dulu dan melihat test
+gagal:
+
+| Yang dimatikan | Test yang menangkap |
+|---|---|
+| `noteFailure()` di handler | `lima kegagalan AI membuka breaker` |
+| Penulisan cooldown (digeser mundur) | dua test cooldown |
+| `last_used_at` di `markUsed` | `markUsed mengisi last_used_at` |
+
+Yang pertama awalnya **tidak** tertangkap, dan itu yang memunculkan testnya: circuit
+breaker tidak punya test sama sekali di sisi handler. Test baru ditambahkan
+setelah itu. Versi pertama test-nya sendiri juga hijau untuk alasan yang salah
+- pesan pemeriksaan memakai nomor yang kebetulan sedang cooldown, bukan yang
+terkena breaker - lalu diperbaiki ke nomor baru.
+
+### Jebakan yang ditemukan di luar fitur ini
+
+- **Guard `ENUM` di migrasi Device ID pola `IF(COUNT(*)=0,1,0)` benar,
+  tapi disalin terbalik ke migrasi AI.** Yang dihitung adalah baris yang
+  perlu diubah, jadi rumusnya harus `> 0`. Akibatnya migrasi berjalan tanpa
+  error dan tanpa efek: jenis kegagalan yang paling mahal karena terlihat
+  berhasil.
+- **`isEligible` mengembalikan objek, bukan boolean.** `if
+  (!aiBot.isEligible(...))` selalu salah karena objeknya selalu truthy.
+  Guard tidak pernah bekerja, dan AI tetap dipanggil untuk device yang
+  AI-nya mati — lengkap dengan request ke Gemini memakai kunci yang memang
+  tidak boleh dipakai.
+- **`WA_TEST_DB_NAME` tidak mengarahkan koneksi.** Env var itu hanya dipakai
+  sebagai penjaga di `test_register.php`. Koneksi test tetap ke database yang
+  disebut `config.php`. Migrasi yang diterapkan ke `wa_gateway_test` tidak
+  akan terlihat oleh test.
+- **Menjalankan suite yang butuh login berulang kali menyisakan bucket rate
+  limit**, dan suite berikutnya di `run.php` ikut gagal karena itu. Kalau
+  lihat kegagalan misterius di `test_http`, jalankan suite itu sendiri dulu
+  sebelum mencari bug di produk.
 
 Dua bagian berbeda ada di project ini, dan keduanya sekarang sudah satu repo:
 
