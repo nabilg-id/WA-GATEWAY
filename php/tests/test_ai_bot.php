@@ -578,4 +578,25 @@ T::ok('user yang sedang login ada di daftar', $adaSendiri);
 
 $pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userA]);
 
+T::group('WA BOT AI - device uji tidak boleh tertinggal');
+
+/**
+ * Device uji yang dibuat suite ini di-Repo::devices()->delete() di akhir tiap
+ * bagian, jadi tidak boleh ada yang terlihat di dashboard.
+ *
+ * Assertion ini existed karena ada device uji yang benar-benar tertinggal dan
+ * muncul sebagai session kedua di dashboard operator: `test_aibot_6f04413a`,
+ * status `waiting_scan`, dibuat oleh suite yang berhenti di tengah jalan
+ * sebelum baris pembersihannya dieksekusi.
+ *
+ * Dua masalah sekaligus: operator melihat device asing yang tidak bisa
+ * dihapus dari UI, dan satu `AUTO_INCREMENT` terbuang setiap kali suite
+ * membuat device.
+ */
+$sisa = (int) Db::fetchValue(
+    "SELECT COUNT(*) FROM devices
+      WHERE deleted_at IS NULL AND device_code LIKE 'test\\_aibot\\_%'"
+);
+T::eq('tidak ada device uji yang tertinggal di dashboard', 0, $sisa);
+
 exit(T::summary());

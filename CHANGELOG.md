@@ -131,6 +131,33 @@ Test yang mengunci `ai_bots` di `schema.sql` sudah ditambahkan ke
 diperiksa bukan hanya tabelnya ada, tapi juga persis sama dengan yang dibuat
 migrasi: kolom, kunci unik, dan aturan foreign key.
 
+### Device uji yang tertinggal di dashboard
+
+Suite WA BOT sempat meninggalkan `test_aibot_6f04413a` sebagai device yang
+**masih terlihat** di dashboard: status `waiting_scan`, tanpa nomor HP, tidak
+bertuan. Jadi operator melihat dua session padahal hanya satu yang nyata, dan
+device asing itu tidak bisa dibedakannya dari device asli.
+
+Penyebabnya suite yang berhenti di tengah jalan sebelum baris pembersihannya
+dieksekusi — `Repo::devices()->delete()` ada di akhir tiap bagian, jadi begitu
+satu assertion gagal sebelum titik itu, device-nya tertinggal. Efek sampingnya
+setiap device uji membakar satu nomor `AUTO_INCREMENT`, dan sekarang ID yang
+terpakai meloncat ke jutaan.
+
+Dihapus lewat `Repo::devices()->delete()` supaya jalur resmi ikut jalan: antrean
+dibatalkan, `deleted_at` diisi, dan `delete_session` masuk antrean untuk Node -
+folder `sessions/test_aibot_6f04413a` pun hilang sendiri tanpa perlu dihapus
+manual.
+
+Tiga folder `sessions/zz_http_*` juga dibersihkan. Semuanya kosong dan sudah
+tidak punya baris di database; tidak ada kode di repo yang lagi menghasilkan
+nama itu, jadi itu sisa versi test yang lama.
+
+Assertion baru di `test_ai_bot.php` memeriksa tidak ada `test_aibot_%` yang
+masih `deleted_at IS NULL`. Diletakkan di bagian paling akhir dengan sengaja:
+kalau suite berhenti sebelum sections sebelumnya, device tertinggal akan
+ternyata sendiri pada suite berikutnya — jadi tidak bisa diam-diam lagi.
+
 ### Tombol Edit Device mati total
 
 `fillOwnerSelect()` meng-iterate `activeUsers()` dengan `for...of`, dan
