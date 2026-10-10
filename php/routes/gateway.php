@@ -566,3 +566,97 @@ $R->get('/api/v1/gateway/replies/{code}', function (array $p): void {
 
     ApiResponse::ok(Repo::replies()->activeForDevice((int) $device['id']));
 });
+
+/**
+ * Konfigurasi AI + kunci Gemini milik pemilik device.
+ *
+ * Dipisah dari /gateway/replies/{code} supaya bentuk responsnya tidak
+ * berubah: pemanggil yang sudah ada tidak boleh ikut ditulis ulang
+ * setiap kali jalur AI bertambah.
+ *
+ * Endpoint ini MEMBAWA API key. Itu sebabnya ia harus tetap di dalam zona
+ * /api/v1/gateway/* yang hanya bisa dipanggil Node dengan Bearer token -
+ * kalau bocor ke dashboard, satu request sudah cukup untuk mengambil
+ * seluruh kuota Gemini pemilik.
+ *
+ * Urutan pemeriksaan reason itu penting dan diuji persis. Cek no_owner
+ * dulu: device tanpa pemilik tidak bolehWgarten memakai kunci siapa pun,
+ * meskipun device itu punya rule AI yang sudah lengkap.
+ */
+$R->get('/api/v1/gateway/ai-bot/{code}', function (array $p): void {
+    $code = Validate::deviceCode((string) $p['code']);
+    if ($code === null) {
+        ApiResponse::validation(['fields' => ['code' => 'Format tidak valid.']]);
+    }
+
+    $device = Repo::devices()->findByCode($code);
+    if ($device === null) {
+        ApiResponse::ok([
+            'enabled' => false, 'instruction' => '', 'model' => AiBotRepo::DEFAULT_MODEL,
+            'api_key' => null, 'reason' => 'disabled',
+        ]);
+    }
+
+    $row = Repo::aiBots()->findByDevice((int) $device['id']);
+
+    $out = [
+        'enabled'     => false,
+        'instruction' => (string) ($row['ai_instruction'] ?? ''),
+        'model'       => (string) ($row['ai_model'] ?? AiBotRepo::DEFAULT_MODEL),
+        'api_key'     => null,
+        'reason'      => null,
+    ];
+
+    if ($row === null || (int) ($row['ai_enabled'] ?? 0) !== 1) {
+        $out['reason'] = 'disabled';
+        ApiResponse::ok($out);
+    }
+
+    if (trim($out['instruction']) === '') {
+        $out['reason'] = 'no_instruction';
+        ApiResponse::ok($out);
+    }
+
+    $ownerId = (int) ($device['created_by'] ?? 0);
+    if ($ownerId === 0) {
+        $out['reason'] = 'no_owner';
+        ApiResponse::ok($out);
+    }
+
+    $key = Auth::geminiKeyFor($ownerId);
+    if ($key === null) {
+        $out['reason'] = 'no_api_key';
+        ApiResponse::ok($out);
+    }
+
+    $out['enabled'] = true;
+    $out['api_key'] = $key;
+
+    ApiResponse::ok($out);
+});
+
+/**
+ * Catat satu balasan AI yang benar-benar terkirim.
+ *
+ * Terpisah dari laporan pesan biasa karena yang dihitung di sini bukan
+ * isi pesan, melainkan berapa kali AI menjawab untuk device ini.
+ */
+$R->post('/api/v1/gateway/ai-bot/{code}/hit', function (array $p): void {
+    $code = Validate::deviceCode((string) $p['code']);
+    if ($code === null) {
+        ApiResponse::validation(['fields' => ['code' => 'Format tidak valid.']]);
+    }
+
+    $device = Repo::devices()->findByCode($code);
+    $row    = $device === null ? null : Repo::aiBots()->findByDevice((int) $device['id']);
+
+    if ($row === null) {
+        // Tidak apa-apa: device bisa saja dinonaktifkan operator di antara
+        // AI menjawab dan Node melapor. Membalas error di sini hanya
+        // membuat Node mencatat kegagalan palsu.
+        ApiResponse::ok(['counted' => false]);
+    }
+
+    Repo::aiBots()->markUsed((int) $row['id']);
+    ApiResponse::ok(['counted' => true]);
+});

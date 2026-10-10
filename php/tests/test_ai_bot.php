@@ -251,4 +251,191 @@ T::eq('rule 8000 karakter ditolak', 422, $huge['code']);
 
 Repo::devices()->delete($devId);
 
+// ===========================================================================
+// 5. Endpoint gateway untuk Node
+// ===========================================================================
+
+T::group('WA BOT AI - endpoint gateway');
+
+/** Panggil zona gateway dengan Bearer token Node. */
+function gwReq(string $method, string $path, ?array $body, ?string $token): array
+{
+    $ch   = curl_init(Http::$base . $path);
+    $opts = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 20,
+        CURLOPT_CUSTOMREQUEST  => $method,
+    ];
+    $headers = ['Accept: application/json'];
+    if ($token !== null && $token !== '') {
+        $headers[] = 'Authorization: Bearer ' . $token;
+    }
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+        $opts[CURLOPT_POSTFIELDS] = json_encode($body);
+    }
+    $opts[CURLOPT_HTTPHEADER] = $headers;
+    curl_setopt_array($ch, $opts);
+    $text = (string) curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    return ['code' => $code, 'json' => json_decode($text, true), 'body' => $text];
+}
+
+$gwToken = '';
+$envFile = dirname(__DIR__, 2) . '/.env';
+if (is_readable($envFile)) {
+    foreach (explode("\n", (string) file_get_contents($envFile)) as $line) {
+        $line = trim($line);
+        if (strpos($line, 'GATEWAY_TOKEN=') === 0) {
+            $gwToken = trim(substr($line, strlen('GATEWAY_TOKEN=')));
+            break;
+        }
+    }
+}
+
+if ($gwToken === '') {
+    T::skip('test endpoint gateway AI', 'GATEWAY_TOKEN tidak ada di .env repo root');
+    exit(T::summary());
+}
+
+/** Nilai field yang boleh null, tanpa memakai ?? yang salah anggap null = tidak ada. */
+function fieldIsNull(array $json, string $key): bool
+{
+    return array_key_exists($key, $json) && $json[$key] === null;
+}
+
+/** Device uji dengan kondisi AI tertentu. */
+function makeDev(?array $ai, $ownerId = null): array
+{
+    $dev = Repo::devices()->create([
+        'device_code'  => 'test_aibot_gw_' . bin2hex(random_bytes(4)),
+        'name'         => 'Uji Gateway AI',
+        'phone_number' => null,
+        'created_by'   => $ownerId,
+    ]);
+    if ($ai !== null) {
+        Repo::aiBots()->upsert((int) $dev['id'], $ai);
+    }
+    return $dev;
+}
+
+// Dua pengguna dengan kunci berbeda. Device harus memakai kunci owner-nya
+// sendiri, bukan milik siapa pun yang kebetulan punya kunci terisi.
+$userA = (int) $me2['json']['data']['id'];
+$userB = (int) $pdo->query(
+    "SELECT id FROM users WHERE id <> {$userA} AND status = 'active' LIMIT 1"
+)->fetchColumn();
+
+// Database uji sering hanya punya satu akun, jadi user kedua dibuat di sini
+// lalu dihapus lagi. Password di-hash dengan acuan yang sama seperti
+// Auth::register, tapi user ini tidak pernah dipakai untuk login.
+$tempUserB = false;
+if ($userB === 0) {
+    $tempUserB = true;
+    $pdo->prepare(
+        "INSERT INTO users (username, password_hash, full_name, role, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'operator', 'active', NOW(), NOW())"
+    )->execute([
+        'uji_aibot_b_' . bin2hex(random_bytes(3)),
+        password_hash('tidak-dipakai-' . bin2hex(random_bytes(8)), PASSWORD_DEFAULT),
+        'User Uji AI B',
+    ]);
+    $userB = (int) $pdo->lastInsertId();
+}
+
+$KEY_A = 'AIzaSyKUNCI_PEMILIK_A_00000000000000';
+$KEY_B = 'AIzaSyKUNCI_PEMILIK_B_00000000000000';
+
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_A, $userA]);
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userB]);
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_B, $userB]);
+
+// (a) tidak ada baris ai_bots
+$d = makeDev(null, $userA);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('tanpa baris ai_bots -> disabled', 'disabled', $r['json']['data']['reason'] ?? null);
+T::eq('tanpa baris ai_bots -> enabled false', false, $r['json']['data']['enabled'] ?? null);
+T::eq('tanpa baris ai_bots -> api_key null', true, fieldIsNull($r['json']['data'] ?? [], 'api_key'));
+Repo::devices()->delete((int) $d['id']);
+
+// (b) nonaktif
+$d = makeDev(['ai_enabled' => false, 'ai_instruction' => 'Rule apa saja'], $userA);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('ai_enabled 0 -> disabled', 'disabled', $r['json']['data']['reason'] ?? null);
+Repo::devices()->delete((int) $d['id']);
+
+// (c) rule kosong
+$d = makeDev(['ai_enabled' => true, 'ai_instruction' => '   '], $userA);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('rule kosong -> no_instruction', 'no_instruction', $r['json']['data']['reason'] ?? null);
+Repo::devices()->delete((int) $d['id']);
+
+// (d) device tanpa pemilik
+$d = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Jawab singkat.'], null);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('tanpa pemilik -> no_owner', 'no_owner', $r['json']['data']['reason'] ?? null);
+T::eq('tanpa pemilik -> api_key null', true, fieldIsNull($r['json']['data'] ?? [], 'api_key'));
+Repo::devices()->delete((int) $d['id']);
+
+// (e) pemilik tanpa kunci
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userB]);
+$d = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Jawab singkat.'], $userB);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('pemilik tanpa kunci -> no_api_key', 'no_api_key', $r['json']['data']['reason'] ?? null);
+Repo::devices()->delete((int) $d['id']);
+
+// (f) semua lolos, DAN device milik B memakai kunci B - bukan kunci A
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_B, $userB]);
+$d = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Kamu admin toko.'], $userB);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('semua lolos -> enabled true', true, $r['json']['data']['enabled'] ?? null);
+T::eq('semua lolos -> reason null', true, fieldIsNull($r['json']['data'] ?? [], 'reason'));
+T::eq('device milik B memakai kunci B', $KEY_B, $r['json']['data']['api_key'] ?? null);
+T::ok('device milik B tidak memakai kunci A', strpos((string) $r['body'], $KEY_A) === false);
+T::eq('rule diteruskan utuh', 'Kamu admin toko.', (string) ($r['json']['data']['instruction'] ?? ''));
+T::eq('model diteruskan', 'gemini-2.5-flash', (string) ($r['json']['data']['model'] ?? ''));
+
+// Device milik A harus memakai kunci A.
+$dA = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Kamu admin toko.'], $userA);
+$rA = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $dA['device_code'], null, $gwToken);
+T::eq('device milik A memakai kunci A', $KEY_A, $rA['json']['data']['api_key'] ?? null);
+
+// Token salah harus ditolak: endpoint ini memegang kunci.
+$rBad = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $dA['device_code'], null, 'token-ngawu');
+T::ok('token bridge salah ditolak', $rBad['code'] >= 400);
+
+// (g) endpoint pencatat hit
+$hitDev = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Kamu admin toko.'], $userB);
+for ($i = 0; $i < 2; $i++) {
+    $h = gwReq('POST', '/api.php/api/v1/gateway/ai-bot/' . $hitDev['device_code'] . '/hit', null, $gwToken);
+    T::eq('hit ke-' . ($i + 1) . ' -> 200', 200, $h['code']);
+    T::eq('hit ke-' . ($i + 1) . ' tercatat', true, $h['json']['data']['counted'] ?? null);
+}
+$after = Repo::aiBots()->findByDevice((int) $hitDev['id']);
+T::eq('hit_count bertambah dua', 2, (int) ($after['hit_count'] ?? -1));
+T::ok('last_used_at terisi', !empty($after['last_used_at']));
+
+// Device yang konfigurasi AI-nya sudah dihapus harus dijawab dengan
+// counted=false, bukan error: operator bisa saja mematikan AI di antara
+// AI menjawab dan Node melapor, dan kegagalan di sini akan tercatat
+// sebagai kegagalan padahal balasan sudah terkirim.
+$gone = makeDev(null, $userB);
+$hGone = gwReq('POST', '/api.php/api/v1/gateway/ai-bot/' . $gone['device_code'] . '/hit', null, $gwToken);
+T::eq('hit tanpa konfigurasi -> 200', 200, $hGone['code']);
+T::eq('hit tanpa konfigurasi -> counted false', false, $hGone['json']['data']['counted'] ?? null);
+Repo::devices()->delete((int) $gone['id']);
+
+Repo::devices()->delete((int) $hitDev['id']);
+Repo::devices()->delete((int) $d['id']);
+Repo::devices()->delete((int) $dA['id']);
+
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userA]);
+$pdo->prepare('UPDATE users SET gemini_api_key = NULL WHERE id = ?')->execute([$userB]);
+
+if ($tempUserB) {
+    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userB]);
+}
+
 exit(T::summary());
