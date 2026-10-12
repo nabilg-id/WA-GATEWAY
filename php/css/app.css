@@ -1068,6 +1068,51 @@ td.actions .btn { margin-left: 5px; }
 
 .seg-btn:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 
+/* Picker tanggal/jam: ikon yang selalu terlihat di sebelah input.
+   Penanda bawaan browser (kalender kecil di kanan input) hanya muncul
+   saat hover atau fokus, jadi banyak operator mengira field itu teks
+   biasa yang harus diketik. */
+.picker-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.picker-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+  flex: none;
+}
+
+.picker-field input[type='date'],
+.picker-field input[type='time'] {
+  min-width: 158px;
+}
+
+.picker-field input:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 1px;
+}
+
+/* Penanda bawaan browser (::-webkit-calendar-picker-indicator) sengaja
+   TIDAK disembunyikan: kalender itu justru pintasan yang paling cepat
+   untuk memilih tanggal, jadi yang hilang di sebagian browser adalah
+   shortcut-nya, bukan ikonnya. */
+.picker-field input[type='date']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.picker-field input[type='date']:hover::-webkit-calendar-picker-indicator {
+  opacity: 1;
+}
+
+.picker-hint {
+  font-size: 0.76rem;
+  color: var(--text-3);
+}
+
 .scroll-y { overflow-y: auto; }
 
 .msg-item {

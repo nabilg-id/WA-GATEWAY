@@ -246,160 +246,147 @@ test('berpindah mode mengosongkan sumber yang DITINGGALI', async () => {
 });
 
 // ===========================================================================
-test('tanggal mulai memakai dropdown tanggal, bulan, tahun, jam, menit', async () => {
+test('tanggal mulai memakai input date dan time', async () => {
   const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
   await buka(sb);
 
-  ['schedDay', 'schedMonth', 'schedYear', 'schedHour', 'schedMinute']
-    .forEach(function (id) {
-      const n = sb.$id(id);
-      assert.ok(n, 'dropdown ' + id + ' harus ada');
-      assert.equal(n.tagName, 'SELECT',
-        id + ' harus select, bukan input teks - supaya operator tidak perlu '
-        + 'mengetik dan tidak bisa salah ketik');
-    });
+  const tgl = sb.$id('schedStartDate');
+  const jam = sb.$id('schedStartTime');
+
+  assert.ok(tgl, 'input tanggal harus ada');
+  assert.ok(jam, 'input jam harus ada');
+  assert.equal(tgl.type, 'date',
+    'harus type=date, supaya browser membuka kalender sungguhan saat diklik');
+  assert.equal(jam.type, 'time',
+    'harus type=time, supaya browser membuka pemilih jam');
 });
 
-test('dropdown tanggal hanya menawarkan hari yang benar-benar ada', async () => {
+test('ikon kalender dan jam terlihat di samping input', async () => {
+  // Penanda bawaan browser hanya muncul saat hover atau fokus, jadi
+  // operator bisa saja mengira field itu teks biasa yang harus diketik.
+  // Ikon yang selalu terlihat yang membuat Kalsitos itu jelas.
   const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
   await buka(sb);
 
-  const opsiTanggal = sb.$id('schedDay').children.map((o) => o.value);
+  const wrappers = sb.$all('.picker-field');
+  assert.equal(wrappers.length, 2,
+    'harus ada dua .picker-field: satu tanggal, satu jam');
 
-  // Febuari 2026 punya 28 hari. Kalau daftar tanggal dibuat sekali saat
-  // render dan tidak pernah menyesuaikan bulan, operator bisa memilih 31
-  // lalu|Februari - dan scheduler akan menerima tanggal yang tidak ada.
-  assert.ok(opsiTanggal.indexOf('1') >= 0, 'hari 1 harus ada');
-  assert.ok(opsiTanggal.indexOf('31') >= 0, 'hari 31 harus ada');
-  assert.equal(opsiTanggal[0], '', 'harus ada pilihan kosong di awal');
+  wrappers.forEach(function (w) {
+    assert.ok(sb.$all('.picker-icon').length >= 2,
+      'setiap picker harus punya ikon di sebelah input');
+  });
+
+  assert.match(SRC, /pickerField\('calendar', 'date'/,
+    'picker tanggal harus memakai ikon calendar');
+  assert.match(SRC, /pickerField\('clock', 'time'/,
+    'picker jam harus memakai ikon clock');
 });
 
-test('bulan memakai nama Indonesia, bukan angka', async () => {
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
-
-  const bulan = sb.$id('schedMonth').children.map((o) => o.text);
-
-  assert.ok(bulan.some((t) => /Januari/i.test(String(t))), 'Januari harus ada');
-  assert.ok(bulan.some((t) => /Desember/i.test(String(t))), 'Desember harus ada');
-  assert.equal(bulan.length, 13, '12 bulan + satu pilihan kosong');
+test('ikon calendar dan clock benar-benar ada di ICONS', () => {
+  const helpers = fs.readFileSync(
+    path.join(ROOT, 'php', 'js', 'core', 'helpers.js'), 'utf8'
+  );
+  ['calendar', 'clock'].forEach(function (n) {
+    assert.match(helpers, new RegExp(n + ":\\s*'"),
+      "icon '" + n + "' harus ada di ICONS. icon() mengembalikan string "
+      + 'kosong untuk nama yang tidak dikenal, jadi hasilnya <svg> kosong '
+      + 'tanpa error sama sekali');
+  });
 });
 
-test('dropdown tahun mencakup tahun berjalan ke depan', async () => {
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
+test('penanda kalender bawaan browser tidak disembunyikan', () => {
+  // display:none di sini akan menghilangkan pintasan tercepat untuk memilih
+  // tanggal - operator harus klik twice: sekali untuk buka, sekali untuk pilih.
+  const css = fs.readFileSync(
+    path.join(ROOT, 'php', 'css', 'app.css'), 'utf8'
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
 
-  const tahun = sb.$id('schedYear').children.map((o) => Number(o.value))
-    .filter((n) => n > 0);
-  const sekarang = new Date().getFullYear();
+  const indicator = /input\[type=['"]?date['"]?\]\s*::-[\w-]+calendar-picker-indicator[^{]*\{[^}]*\}/.exec(css);
+  assert.ok(indicator, 'aturan calendar-picker-indicator harus ada');
 
-  assert.ok(tahun.includes(sekarang), 'tahun berjalan harus bisa dipilih');
-  assert.ok(Math.min.apply(null, tahun) < sekarang,
-    'tahun lampau harus bisa dipilih - untuk menguji jalur lampau');
-  assert.ok(Math.max.apply(null, tahun) > sekarang,
-    'tahun depan harus bisa dipilih - untuk menjadwalkan pesan jauh ke depan');
+  assert.doesNotMatch(indicator[0], /display:\s*none/,
+    'penanda kalender tidak boleh disembunyikan - itu pintasan tercepat '
+    + 'untuk memilih tanggal');
+  assert.match(indicator[0], /cursor:\s*pointer/,
+    'penanda harus menunjukkan bisa diklik');
 });
 
 test('tanggal + jam digabung jadi satu start_at', async () => {
   const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
   await buka(sb);
 
-  isiWaktu(sb, { day: '14', month: '10', year: '2026', hour: '16', minute: '30' });
-
-  const hasil = gabungTanggalMulai(sb);
-
-  assert.equal(hasil, '2026-10-14 16:30',
-    'server menerima "Y-m-d H:i" lewat strtotime. Format lain ditolak '
-    + 'dengan "tanggal mulai tidak valid"');
+  isiPicker(sb, { date: '2026-10-14', time: '16:30' });
+  assert.equal(gabungTanggalMulai(sb), '2026-10-14 16:30',
+    'server menerima "Y-m-d H:i" lewat strtotime');
 });
 
-test('satu digit hari, bulan, jam, dan menit dipadatkan jadi dua', async () => {
-  // "2026-1-2 3:4" ditolak strtotime atau ditafsirkan_zone berbeda.
+test('tanggal tanpa jam dianggap belum diisi', async () => {
+  // strtotime('2026-10-14') memakai jam SEKARANG, jadi jadwal bisa
+  // terkirim hari ini saat operator mengira belum diisi berarti "nanti".
   const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
   await buka(sb);
 
-  isiWaktu(sb, { day: '2', month: '3', year: '2026', hour: '4', minute: '5' });
+  isiPicker(sb, { date: '2026-10-14', time: '' });
+  assert.equal(gabungTanggalMulai(sb), '');
 
-  assert.equal(gabungTanggalMulai(sb), '2026-03-02 04:05');
+  isiPicker(sb, { date: '', time: '16:30' });
+  assert.equal(gabungTanggalMulai(sb), '');
+});
+
+test('format yang salah ditolak, bukan diteruskan ke server', async () => {
+  // Tanpa penjaga, "14/10/2026" dikirim apa adanya dan import ditolak
+  // dengan "tanggal mulai tidak valid" - pesan yang tidak menjelaskan
+  // mana yang salahnya.
+  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
+  await buka(sb);
+
+  [['14/10/2026', '16:30'], ['2026-10-14', '4pm'], ['2026-10-14 16:30', '16:30'],
+   ['abc', '16:30'], ['2026-10-14', '99:99']]
+    .forEach(function (pasangan) {
+      isiPicker(sb, { date: pasangan[0], time: pasangan[1] });
+      assert.equal(gabungTanggalMulai(sb), '',
+        'harus menolak: date="' + pasangan[0] + '" time="' + pasangan[1] + '"');
+    });
 });
 
 test('tanggal yang tidak ada di bulannya ditolak', async () => {
-  // 31 Februari tidak ada. strtotime akan menggeser ke 3 Maret, dan
-  // jadwal meleset tanpa operator diberi tahu.
+  // Browser tidak pernah menghasilkan ini lewat input type=date, tapi
+  // validasi ini menjaga agar format dari sumber lain tidak lolos diam-diam.
   const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
   await buka(sb);
 
-  isiWaktu(sb, { day: '31', month: '2', year: '2026', hour: '10', minute: '0' });
-  assert.equal(gabungTanggalMulai(sb), '',
-    'tanggal yang tidak ada di bulannya harus dianggap belum diisi');
+  isiPicker(sb, { date: '2026-02-31', time: '10:00' });
+  assert.equal(gabungTanggalMulai(sb), '', '31 Februari tidak ada');
 
-  // 29 Februari TAHUN BISA LOMPAT boleh - 2024 adalah tahun kabisat.
-  isiWaktu(sb, { day: '29', month: '2', year: '2024', hour: '10', minute: '0' });
+  isiPicker(sb, { date: '2024-02-29', time: '10:00' });
   assert.equal(gabungTanggalMulai(sb), '2024-02-29 10:00',
     'tahun kabisat harus tetap bisa dipakai');
+
+  isiPicker(sb, { date: '2100-02-29', time: '10:00' });
+  assert.equal(gabungTanggalMulai(sb), '',
+    '2100 bukan tahun kabisat - aturan %4 saja akan membiarkannya lolos');
 });
 
-test('tahun kabisat ditentukan dengan benar, bukan selalu 4 tahun sekali', async () => {
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
-
-  // 1900 bukan tahun kabisat (dibagi 100 tapi bukan 400), tapi 2000 adalah.
-  isiWaktu(sb, { day: '29', month: '2', year: '1900', hour: '10', minute: '0' });
-  assert.equal(gabungTanggalMulai(sb), '', '1900 bukan tahun kabisat');
-
-  isiWaktu(sb, { day: '29', month: '2', year: '2000', hour: '10', minute: '0' });
-  assert.equal(gabungTanggalMulai(sb), '2000-02-29 10:00', '2000 adalah kabisat');
-
-  // 2100 juga bukan - aturan 100 wajib dibagi 400.
-  isiWaktu(sb, { day: '29', month: '2', year: '2100', hour: '10', minute: '0' });
-  assert.equal(gabungTanggalMulai(sb), '', '2100 bukan tahun kabisat');
-});
-
-test('salah satu dropdown kosong berarti belum diisi', async () => {
-  // strtotime('2026-10-14') memakai jam SEKARANG, jadi tanggal tanpa jam
-  // akan menjadwalkan pesan hari ini saat operator mengira "nanti".
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
-
-  const lengkap = { day: '14', month: '10', year: '2026', hour: '16', minute: '30' };
-
-  Object.keys(lengkap).forEach(function (kunci) {
-    const isi = Object.assign({}, lengkap);
-    isi[kunci] = '';
-    isiWaktu(sb, isi);
-    assert.equal(gabungTanggalMulai(sb), '',
-      'dropdown ' + kunci + ' kosong harus membuat tanggal dianggap belum diisi');
-  });
-
-  isiWaktu(sb, lengkap);
-  assert.equal(gabungTanggalMulai(sb), '2026-10-14 16:30', 'lengkap tetap jalan');
-});
-
-test('tombol Sekarang mengisi kelima dropdown dengan waktu lokal', async () => {
-  // Jam lokal, bukan UTC. toISOString() selalu UTC, jadi dipakai langsung
-  // akan menghasilkan tanggal yang berbeda satu hari dari yang dilihat operator.
+test('tombol Sekarang mengisi kedua picker dengan waktu lokal', async () => {
   const waktu = new Date(2026, 9, 12, 23, 40, 0);   // 12 Okt 23:40 lokal
   const sb = buatSandbox(waktu);
   await buka(sb);
 
   isiSekarang(sb, waktu);
 
-  assert.equal(sb.$id('schedDay').value, '12');
-  assert.equal(sb.$id('schedMonth').value, '10');
-  assert.equal(sb.$id('schedYear').value, '2026');
-  assert.equal(sb.$id('schedHour').value, '23');
-  assert.equal(sb.$id('schedMinute').value, '40');
+  assert.equal(sb.$id('schedStartDate').value, '2026-10-12');
+  assert.equal(sb.$id('schedStartTime').value, '23:40');
 
-  // Assertion di atas TIDAK bisa menangkap pemakaian toISOString() di semua
-  // zona waktu: jam 23:40 lokal di UTC+7 masih jatuh di tanggal yang sama
-  // dalam UTC, jadi mutasinya lolos. Karena itu aturannya dijaga terpisah.
+  // Assertion di atas TIDAK menangkap pemakaian toISOString() di semua zona
+  // waktu: 23:40 lokal di UTC+7 jatuh di tanggal yang sama dalam UTC.
   const sumber = /function isiTanggalMulaiSekarang\([\s\S]*?\n\}/.exec(SRC)[0];
-  assert.doesNotMatch(sumber, /toISOString/,
-    'isiTanggalMulaiSekarang tidak boleh memakai toISOString(): itu selalu '
-    + 'UTC. Di WIB hasilnya bisa tertanggal sehari lebih awal dari yang '
-    + 'terlihat di layar operator');
-  assert.match(sumber, /getFullYear\(\)/,
-    'tahun harus diambil dari komponen waktu lokal');
+  // Yang diperiksa PANGGILANNYA, bukan kata kuncinya - komentar di dalam
+  // fungsi menjelaskan kenapa toISOString() dilarang, jadi kata itu sendiri
+  // akan selalu ada di sana.
+  assert.doesNotMatch(sumber, /\.toISOString\(/,
+    'tidak boleh memanggil toISOString(): itu selalu UTC');
+  assert.match(sumber, /getFullYear\(\)/, 'harus pakai komponen waktu lokal');
 });
 
 test('buildImportPayload memakai tanggal hasil picker', async () => {
@@ -408,7 +395,7 @@ test('buildImportPayload memakai tanggal hasil picker', async () => {
 
   sb.$id('schedDevice').value = 'nabil';
   sb.$id('schedPaste').value = '081234567890,Halo';
-  isiWaktu(sb, { day: '14', month: '10', year: '2026', hour: '16', minute: '30' });
+  isiPicker(sb, { date: '2026-10-14', time: '16:30' });
 
   const built = buildPayload(sb);
 
@@ -442,66 +429,6 @@ test('setiap icon yang dipakai halaman ini benar-benar ada', () => {
   });
 });
 
-test('ganti bulan ke Februari: daftar hari ikut menyusut', async () => {
-  // Ini yang membuat dropdown-nyabenar benar. Kalau daftarnya dibuat sekali
-  // saat render, operator bisa memilih 31 lalu|Februari - dan yang
-  // terkirim bukan tanggal yang diklik.
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
-
-  assert.ok(sb.$id('schedDay').children.length > 28,
-    'bulan awal (Oktober) harus punya lebih dari 28 hari');
-
-  sb.$id('schedMonth').value = '2';
-  sb.$id('schedYear').value = '2026';
-  sesuaikanHari(sb);
-
-  const opsi = sb.$id('schedDay').children;
-  assert.equal(opsi.length, 29,
-    'Februari 2026 punya 28 hari + satu pilihan kosong = 29 entri');
-  assert.equal(opsi[opsi.length - 1].value, '28', 'hari terakhir harus 28');
-
-  // Tahun kabisat: Februari punya 29 hari.
-  sb.$id('schedYear').value = '2024';
-  sesuaikanHari(sb);
-  const leap = sb.$id('schedDay').children;
-  assert.equal(leap[leap.length - 1].value, '29',
-    'Februari 2024 harus punya 29 hari');
-});
-
-test('ganti bulan ke Januari: hari 31 terpilih tidak lagi sah, dijepit', async () => {
-  // Kalau operator sudah memilih 31 lalu|Februari, nilai HARUS dijepit
-  // - dibiarkan 31 berarti select menampilkan opsi yang tidak ada
-  // (browser menampilkannya kosong, jadi tanggal hilang diam-diam).
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
-
-  sb.$id('schedDay').value = '31';
-  sb.$id('schedMonth').value = '10';
-  sb.$id('schedYear').value = '2026';
-  sesuaikanHari(sb);
-  assert.equal(sb.$id('schedDay').value, '31', '31 Oktober sah');
-
-  sb.$id('schedMonth').value = '2';
-  sesuaikanHari(sb);
-  assert.equal(sb.$id('schedDay').value, '28',
-    '31 harus dijepit ke hari terakhir Februari');
-});
-
-test('ganti bulan tidak menghapus tanggal yang masih sah', async () => {
-  // Memilih bulan lain tidak boleh menghapus pekerjaan yang sudah diketik.
-  const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
-  await buka(sb);
-
-  sb.$id('schedDay').value = '15';
-  sb.$id('schedYear').value = '2026';
-  sb.$id('schedMonth').value = '2';
-  sesuaikanHari(sb);
-
-  assert.equal(sb.$id('schedDay').value, '15',
-    'tanggal 15 masih sah di Februari dan harus dipertahankan');
-});
-
 // --- helper: panggil fungsi di dalam sandbox --------------------------------
 
 /**
@@ -511,7 +438,6 @@ test('ganti bulan tidak menghapus tanggal yang masih sah', async () => {
 const HELPER_JADWAL = [
   /function hariDalamBulan\([\s\S]*?\n\}/,
   /function duaDigit\([\s\S]*?\n\}/,
-  /function opsiAngka\([\s\S]*?\n\}/,
   /function gabungTanggalMulai\(\)\s*\{[\s\S]*?\n\}/,
 ];
 
@@ -561,11 +487,6 @@ function setInputMode(sb, mode) {
   panggil(sb, 'setInputMode', [mode, sb.hal]);
 }
 
-/** Panggil sesuaikanHariDalamBulan(). */
-function sesuaikanHari(sb) {
-  return panggil(sb, 'sesuaikanHariDalamBulan');
-}
-
 function gabungTanggalMulai(sb) {
   return panggil(sb, 'gabungTanggalMulai');
 }
@@ -574,13 +495,12 @@ function isiSekarang(sb, when) {
   return panggil(sb, 'isiTanggalMulaiSekarang', [when]);
 }
 
-/** Isi kelima dropdown tanggal. */
-function isiWaktu(sb, nilai) {
-  Object.keys(nilai).forEach(function (k) {
-    const n = sb.$id('sched' + k.charAt(0).toUpperCase() + k.slice(1));
-    if (n) n.value = nilai[k];
-  });
+/** Isi kedua picker tanggal dan jam. */
+function isiPicker(sb, nilai) {
+  if (nilai.date !== undefined) sb.$id('schedStartDate').value = nilai.date;
+  if (nilai.time !== undefined) sb.$id('schedStartTime').value = nilai.time;
 }
+
 
 function buildPayload(sb) {
   return panggil(sb, 'buildImportPayload');

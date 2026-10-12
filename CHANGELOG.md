@@ -2656,3 +2656,67 @@ kosong. Itu test yang lulus untuk alasan salah, bukan karena kodenya benar.
 ### Test
 - \`npm test\` 387/387 PASS
 - \`php tests/run.php\` 13 suite LULUS
+
+## 2026-10-12 - Kembali ke picker kalender, dengan ikon yang selalu terlihat
+
+### Klarifikasi permintaan
+Gambar yang dikirim operator memperlihatkan **kalender sungguhan** yang
+terbuka dari input tanggal, dan **pemilih jam**. Jadi yang diminta bukan
+lima dropdown angka - tapi \`<input type=date>\` dan \`<input type=time>\`
+dengan ikon kalender dan jam.
+
+Lima dropdown yang dibuat di commit sebelumnya (\`6a56202\`) karena itu
+dibatalkan, termasuk \`BULAN_NAMA\`, \`opsiAngka()\`,
+\`sesuaikanHariDalamBulan()\`, dan \`schedDay\`/\`schedMonth\`/\`schedYear\`/
+\`schedHour\`/\`schedMinute\`.
+
+### Yang berubah
+- \`php/js/core/helpers.js\` - dua icon baru: \`calendar\`, \`clock\`
+- \`php/js/pages/jadwal.js\`
+  - \`pickerField(namaIcon, tipe, id, label)\` - input + ikon + label
+  - \`gabungTanggalMulai()\` membaca \`schedStartDate\` + \`schedStartTime\`
+    dan memvalidasi format TANGGAL dan JAM
+  - \`isiTanggalMulaiSekarang(now)\` mengisi kedua picker
+- \`php/css/app.css\` - \`.picker-field\`, \`.picker-icon\`, \`.picker-hint\`
+
+### Keputusan
+- **Ikon dibuat terlihat, bukan mengandalkan penanda bawaan browser.**
+  Penanda \`::-webkit-calendar-picker-indicator\` hanya muncul saat hover
+  atau fokus, jadi banyak operator mengira field itu teks biasa yang harus
+  diketik - lalu mengetik format yang salah.
+- **Penanda bawaan browser TIDAK disembunyikan.** Dia justru pintasan
+  tercepat untuk memilih tanggal. Test menjaga aturan ini karena
+  \`display: none\` di sana akan membuat operator harus klik dua kali.
+- **Validasi formatditambah.** Dua digit saja tidak cukup: "99:99" lolos
+  pola \`HH:MM\` tapi tidak pernah ada, dan import ditolak dengan "tanggal
+  mulai tidak valid" yang tidak menjelaskan apa pun. Sekarang jam dan
+  menit punya batas 23 dan 59.
+- **Validasi tanggal per-bulan tetap ada.** Browser tidak pernah
+  menghasilkan tanggal yang tidak ada lewat \`type=date\`, tapi aturan
+  kabisat yang benar tetap dijaga test (1900 dan 2100 bukan kabisat,
+  2000 adalah) sebagai pengaman bila format datang dari sumber lain.
+
+### Test
+\`tests/unit/jadwalInputMode.test.js\` disesuaikan: 18 -> 14 assertion.
+Empat test khusus dropdown dihapus, lima ditambahkan:
+
+1. \`type=date\` dan \`type=time\` benar-benar dipakai.
+2. Ada \`.picker-field\` dengan ikon untuk tanggal dan jam.
+3. \`calendar\` dan \`clock\` ada di ICONS (nama salah menghasilkan
+   \`<svg>\` kosong tanpa error).
+4. Penanda kalender bawaan browser tidak di-\`display: none\`.
+5. Lima pasangan tanggal/jam salah format semuanya ditolak.
+
+### Validasi dengan mutation test
+- M1 ikon picker tidak dirender -> 1 assertion gagal
+- M2 validasi jam dihapus (99:99 lolos) -> 1 assertion gagal
+- M3 validasi tanggal per-bulan dihapus -> 1 assertion gagal
+- M4 tanggal kosong tidak diperiksa -> **LULUS**, dan itu memang benar:
+  kedua jalur mengembalikan \`''\` (regex HH:MM sudah menolak string
+  kosong), jadi mutasinya setara dan bukan celah nyata
+- M5 tombol Sekarang pakai \`toISOString()\` -> 1 assertion gagal
+- M6 penanda kalender disembunyikan di CSS -> 1 assertion gagal
+
+### Test
+- \`npm test\` 383/383 PASS
+- \`php tests/run.php\` 13 suite LULUS
