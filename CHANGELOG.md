@@ -188,6 +188,45 @@ masih `deleted_at IS NULL`. Diletakkan di bagian paling akhir dengan sengaja:
 kalau suite berhenti sebelum sections sebelumnya, device tertinggal akan
 ternyata sendiri pada suite berikutnya — jadi tidak bisa diam-diam lagi.
 
+### API Key Gemini dihapus oleh test suite
+
+**`php tests\run.php` menghapus API key Gemini asli operator.** Setiap kali
+suite dijalankan, `test_ai_bot.php` menulis dan meng-`NULL`-kan
+`gemini_api_key` milik user yang sedang login — yaitu akun admin asli,
+karena endpoint kunci Gemini diuji lewat HTTP dan ikut session.
+
+Gejalanya persis seperti yang dilaporkan: key "selalu ter-reset sendiri"
+tepat setelah test dijalankan, padahal tidak ada yang menyentuh
+dashboard.
+
+Penyebabnya tidak bisa dihindari dengan memakai user khusus uji: endpoint
+itu membaca kunci dari session, jadi mengujinya berarti memakai akun
+sungguhan. Yang bisa dilakukan adalah **menyimpan nilai asli sebelum
+suite berjalan dan memulihkannya selalu** — lewat
+`register_shutdown_function`, yang jalan baik untuk `exit()` maupun fatal
+error. Suite yang berhenti di tengah jalan tidak lagi meninggalkan kunci
+owner dalam keadaan kosong.
+
+Validasi: kunci palsu dipasang di user id 3, lalu seluruh 13 suite
+dijalankan. Kunci tetap utuh setelah selesai, dan nilai simulasi itu
+selesai dikosongkan supaya tidak ada data palsu tertinggal.
+
+### Placeholder kunci masih menyebut format lama
+
+Placeholder di Pengaturan > Akun menulis `'AIza...'`. Itu format key
+lama: Google sudah pindah ke Auth key berawalan `AQ.` pada 2026, dan key
+baru dari AI Studio keluar seperti itu. Placeholder yang menyebut format
+lama membuat operator mengira kuncinya salah padahal kuncinya benar
+saja, cuma berbeda awalan.
+
+Placeholder sekarang tidak menyebut format apa pun — hanya "Tempel dari
+Google AI Studio". Format kunci akan berubah lagi; asal kuncinya tidak.
+
+Test memeriksa **nilai placeholder**, bukan seluruh isi file. Kalau yang
+dicari string `AIza` di seluruh file, komentar penjelas pun ikut membuat
+test gagal — dan itu mendorong orang commenting format basi supaya tidak
+dibersihkan.
+
 ### Model AI diganti ke `gemini-3.5-flash-lite`
 
 Model default diubah dari `gemini-2.5-flash` ke `gemini-3.5-flash-lite`

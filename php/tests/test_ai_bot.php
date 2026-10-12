@@ -120,6 +120,38 @@ T::group('WA BOT AI - AiBotRepo');
 
 Db::connect($CFG['db']);
 
+/**
+ * Backup SEMUA kunci Gemini yang ada, lalu pulihkan di akhir - termasuk
+ * kalau suite ini berhenti di tengah jalan.
+ *
+ * Bug yang dicegah: test ini menguji endpoint kunci Gemini lewat HTTP, dan
+ * endpoint itu memakai session user yang sedang login - yaitu akun admin
+ * asli. Suite ini menulis dan meng-NULL-kan `gemini_api_key` milik user itu
+ * seperti milik sendiri, jadi SETIAP kali `php tests\run.php` menghapus API
+ * key asli operator. Gejalanya: "API key selalu ter-reset sendiri" tepat
+ * setelah test dijalankan.
+ *
+ * Memakai user khusus uji tidak cukup, karena endpoint-nya mengikutkan
+ * session - tidak ada cara mengujinya tanpa memakai akun sungguhan.
+ * Jadi yang dipulihkan adalah nilai aslinya, dipulihkan selalu.
+ */
+$kunciAsli = Db::fetchAll('SELECT id, gemini_api_key FROM users');
+
+register_shutdown_function(static function () use ($kunciAsli): void {
+    try {
+        $p = Db::pdo();
+        $upd = $p->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?');
+        foreach ($kunciAsli as $row) {
+            $upd->execute([$row['gemini_api_key'], $row['id']]);
+        }
+    } catch (Throwable $e) {
+        // Gagal memulihkan kunci owner lebih baik dilaporkan daripada
+        // membuat seluruh suite gagal tanpa penjelasan.
+        fwrite(STDERR, "[PERINGATAN] gagal memulihkan gemini_api_key: "
+            . $e->getMessage() . "\n");
+    }
+});
+
 // Device sementara, supaya test ini tidak pernah menyentuh device asli
 // yang sedang dipakai dashboard.
 $device = Repo::devices()->create([
@@ -670,10 +702,44 @@ T::eq(
 $aiBotJs = (string) @file_get_contents(dirname(__DIR__, 2) . '/src/whatsapp/aiBot.js');
 if ($aiBotJs !== '') {
     preg_match("/cfg\.model \|\| '([^']+)'/", $aiBotJs, $js);
-    T::eq(
-        'aiBot.js fallback model sama dengan DEFAULT_MODEL',
-        AiBotRepo::DEFAULT_MODEL,
-        isset($js[1]) ? $js[1] : '(tidak ketemu)'
+T::eq(
+    'aiBot.js fallback model sama dengan DEFAULT_MODEL',
+    AiBotRepo::DEFAULT_MODEL,
+    isset($js[1]) ? $js[1] : '(tidak ketemu)'
+);
+}
+
+// ---------------------------------------------------------------------------
+// Placeholder di halaman Pengaturan
+//
+// Placeholder pernah menulis 'AIza...'. Itu format key lama: Google sudah
+// pindah ke Auth key berawalan 'AQ.' pada 2026, dan key baru dari AI
+// Studio sekarang keluar seperti itu. Placeholder yang menyebut format
+// lama membuat operator mengira kuncinya salah - padahal kuncinya benar
+// saja, cuma berbeda awalan.
+//
+// Placeholder juga tidak boleh menyebut format apa pun. Format akan berubah
+// lagi; yang perlu diketahui operator adalah key itu datang dari mana.
+// ---------------------------------------------------------------------------
+$pengaturan = (string) @file_get_contents(dirname(__DIR__) . '/js/pages/pengaturan.js');
+if ($pengaturan !== '') {
+    // Hanya NILAI placeholder yang diperiksa, bukan seluruh isi file.
+    // Kalau yang dicari 'AIza' di seluruh file, komentar penjelas pun akan
+    // membuat test gagal - dan itu Encourages orang commenting format
+    // basi supaya tidak dibersihkan.
+    $ph = preg_match("/placeholder:\s*sudah\s*\?[^:]*:\s*'([^']*)'/", $pengaturan, $m2)
+        ? $m2[1]
+        : '(tidak ketemu)';
+
+    T::ok(
+        'nilai placeholder kunci tidak menyebut format apa pun',
+        stripos($ph, 'AIza') === false && stripos($ph, 'AQ.') === false,
+        'placeholder = "' . $ph . '" - sebaiknya menjelaskan asalnya, bukan format kuncinya'
+    );
+    T::ok(
+        'halaman Pengaturan menjelaskan kunci diambil dari mana',
+        stripos($pengaturan, 'AI Studio') !== false,
+        'operator perlu tahu kuncinya diambil dari Google AI Studio'
     );
 }
 

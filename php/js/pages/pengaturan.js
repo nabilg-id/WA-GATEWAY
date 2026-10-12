@@ -15,12 +15,21 @@
    request, siapa pun yang punya sesi dashboard punya akses ke kuota itu.
    ------------------------------------------------------------------------ */
 
+/**
+   Placeholder TIDAK menyebut format kunci.
+   Format kunci Google sudah berubah sekali (Standard 'AIza...' -> Auth
+   'AQ.Ab...'), dan bisa berubah lagi. Kalau placeholder menyebut format
+   tertentu, setiap kali format berubah operator mengira kuncinya salah -
+   padahal kuncinya benar saja, cuma berbeda awalan.
+
+   Yang ditampilkan asal kuncinya, bukan bentuk kuncinya.
+   -------------------------------------------------------------------- */
 function geminiKeyBlock(me) {
   const sudah = !!(me && me.gemini_key_set);
 
   const input = el('input', {
     type: 'password', id: 'gemKey', autocomplete: 'off',
-    placeholder: sudah ? 'Sudah diisi - ketik untuk mengganti' : 'AIza...'
+    placeholder: sudah ? 'Sudah diisi - ketik untuk mengganti' : 'Tempel dari Google AI Studio'
   });
 
   return el('div', { style: 'margin-top:14px;padding-top:14px;border-top:1px solid var(--border)' }, [
