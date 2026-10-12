@@ -433,7 +433,19 @@ a:hover { text-decoration: underline; }
 
 .head-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 
-.menu-toggle { display: none; }
+/* Tombol hamburger hanya untuk layar kecil.
+   Selector-nya DUA kelas, bukan satu. Alasannya bukan gaya, tapi cascade:
+   `.menu-toggle` sendirian punya specificity sama dengan `.btn`, dan
+   `.btn { display: inline-flex }` ditulis ~90 baris LEBIH BELAKANG di file
+   ini - jadi tombolnya menang dan selalu tampil di desktop. Efeknya: yang
+   diklik bukan sidebar yang terbuka, tapi overlay gelap yang menutup layar.
+
+   Dengan `.main-head .menu-toggle`, specificity-nya jadi 0,2,0 dan menang
+   dari `.btn` tanpa bergantung pada urutan file. Media query di bawah
+   memakai selector yang SAMA persis, jadi yang menentukan hanya urutan
+   cascade - bukan tebak-tebakan specificity.
+*/
+.main-head .menu-toggle { display: none; }
 
 .content {
   flex: 1;
@@ -1029,7 +1041,9 @@ td.actions .btn { margin-left: 5px; }
     box-shadow: var(--shadow-lg);
   }
   .sidebar.open { transform: translateX(0); }
-  .menu-toggle { display: inline-flex; }
+  /* Selector sama persis dengan rule hide di atas. Kalau berbeda, urutan
+     cascade yang menentukan hasilnya dan bisa terbalik diam-diam. */
+  .main-head .menu-toggle { display: inline-flex; }
   .content { padding: 16px 14px 40px; }
   .main-head { padding: 0 14px; }
   .main-head .head-sub { display: none; }

@@ -188,6 +188,57 @@ masih `deleted_at IS NULL`. Diletakkan di bagian paling akhir dengan sengaja:
 kalau suite berhenti sebelum sections sebelumnya, device tertinggal akan
 ternyata sendiri pada suite berikutnya — jadi tidak bisa diam-diam lagi.
 
+### Tombol menu salah di desktop: layar jadi hitam
+
+Tombol hamburger **muncul di desktop**, dan diklik hasilnya bukan sidebar
+terbuka tapi **seluruh layar jadi hitam**. Di HP semuanya normal, jadi tidak
+ketahuan kalau hanya diuji di layar kecil.
+
+Penyebabnya urutan cascade, bukan salah ketik. Di `app.css`:
+
+```
+baris 436   .menu-toggle { display: none; }
+baris 527   .btn        { display: inline-flex; }
+```
+
+Kedua selector punya specificity sama-sama **0,1,0** — satu kelas. Specificity
+sama berarti yang menang adalah yang ditulis **terakhir**, dan `.btn` ditulis
+90 baris kemudian. Jadi tombolnya selalu tampil di desktop.
+
+Setelah itu, klik-nya berefek di tempat yang salah:
+
+| Yang di-toggle | Kenapa kelihatan |
+|---|---|
+| `sidebar.classList.toggle('open')` | Rules `.sidebar.open` **hanya ada di dalam** `@media (max-width: 900px)` → di desktop tidak ada efek sama sekali |
+| `backdrop.classList.toggle('open')` | `.overlay-backdrop.open` **tidak** dibatasi media query → overlay gelap menutup layar |
+
+Jadi yang tampil cuma bagian yang tidak berguna: sidebar tidak bergerak, layar
+jadi hitam.
+
+**Perbaikan CSS.** Selector hide jadi `.main-head .menu-toggle` —
+specificity 0,2,0, menang dari `.btn` tanpa bergantung pada urutan file.
+Media query memakai selector yang **sama persis**, jadi yang menentukan hanya
+urutan cascade, bukan tebak-tebakan specificity.
+
+**Perbaikan kedua, di JS.** Tombol sekarang menolak bekerja di lebar > 900px,
+dan `resize` menutup sidebar saat jendela melewati batas dari HP ke desktop.
+Tanpa itu, sidebar yang dibuka di HP lalu jendela diperlebar akan meninggalkan
+`.overlay-backdrop.open`: `.sidebar.open` memang tidak berlaku lagi, tapi
+overlay gelap tetap menutup layar — dan satu-satunya jalan keluar adalah
+resize sekali lagi.
+
+**Test.** `tests/unit/sidebarDesktop.test.js`, sembilan test. Empat memeriksa
+CSS (specificity rule hide harus lebih tinggi dari `.btn`, selector hide dan
+show harus sama, `.sidebar.open` harus di dalam media query, overlay hidden
+secara default), lima menjalankan `initSidebar()` sungguhan di `new Function`
+dengan DOM dan window palsu: klik di desktop tidak memunculkan overlay, klik di
+HP tetap membuka, resize menutup overlay, resize biasa tidak berpengaruh,
+`hashchange` di desktop tidak menyentuh apa pun.
+
+Validasi dengan mutation test: selector dikembalikan ke `.menu-toggle` yang
+satu kelas, dan test specificity gagal dengan pesan yang menyebut kedua nilai
+specificity-nya.
+
 ### Tombol Edit Device mati total
 
 `fillOwnerSelect()` meng-iterate `activeUsers()` dengan `for...of`, dan

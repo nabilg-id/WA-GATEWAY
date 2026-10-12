@@ -27,12 +27,19 @@
     const toggle = $id('menuToggle');
     if (!sidebar || !toggle) return;
 
+    const isRingkas = function () { return window.innerWidth <= 900; };
+
     function close() {
       sidebar.classList.remove('open');
       if (backdrop) backdrop.classList.remove('open');
     }
 
     toggle.addEventListener('click', function () {
+      // Backdrop HANYA untuk layar kecil. Di desktop sidebar selalu
+      // terlihat, jadi tidak ada yang perlu dibuka - dan overlay gelap di
+      // sana hanya membuat layar jadi hitam tanpa memberi manfaat apa pun.
+      if (!isRingkas()) return;
+
       const open = sidebar.classList.toggle('open');
       if (backdrop) backdrop.classList.toggle('open', open);
     });
@@ -40,11 +47,23 @@
     if (backdrop) backdrop.addEventListener('click', close);
     $all('.nav-item').forEach(function (a) {
       a.addEventListener('click', function () {
-        if (window.innerWidth <= 900) close();
+        if (isRingkas()) close();
       });
     });
 
-    window.addEventListener('hashchange', close);
+    window.addEventListener('hashchange', function () { if (isRingkas()) close(); });
+
+    // Jendela yang diperbesar dari ukuran HP ke desktop akan meninggalkan
+    // .overlay-backdrop.open kalau tidak ditutup di sini. Rules
+    // .sidebar.open memang tidak berlaku di desktop, jadi tidak ada yang
+    // terlihat bergerak - tapi overlay gelap tetap menutup layar, dan satu
+    // satu-satunya jalan keluar adalah resize lagi.
+    let ringkasLalu = isRingkas();
+    window.addEventListener('resize', function () {
+      const sekarang = isRingkas();
+      if (ringkasLalu && !sekarang) close();
+      ringkasLalu = sekarang;
+    });
   }
 
   function renderUser(u) {
