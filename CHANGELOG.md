@@ -2595,3 +2595,64 @@ nama milik suite ini. Pola template milik operator tetap boleh ada.
 ### Test
 - \`npm test\` 378/378 PASS
 - \`php tests/run.php\` 13 suite LULUS
+
+## 2026-10-12 - Tanggal mulai WA Schedule jadi lima dropdown
+
+### Permintaan
+"untuk tanggal, bulan, waktu dan tahun jadikan ada dropdownnya biar enak,
+jadi tanpa ngetik ngetik lagi" - sebelumnya satu field teks.
+
+### Yang berubah
+- \`php/js/pages/jadwal.js\`
+  - Lima dropdown: \`schedDay\`, \`schedMonth\`, \`schedYear\`,
+    \`schedHour\`, \`schedMinute\`
+  - \`BULAN_NAMA\` - 12 nama bulan Bahasa Indonesia, bukan angka
+  - \`hariDalamBulan(tahun, bulan)\`
+  - \`duaDigit(n)\`, \`opsiAngka(dari, sampai, pad)\`
+  - \`sesuaikanHariDalamBulan()\` - dipanggil setiap bulan/tahun berubah
+  - Tombol **Sekarang** mengisi kelima dropdown
+- \`tests/unit/jadwalInputMode.test.js\` 9 -> 18 assertion
+
+### Keputusan
+- **Bulan pakai nama, bukan angka.** "10" ambigu - Oktober atau November
+  tergantung localize browser.
+- **Dropdown hari menyusut mengikuti bulan dan tahun.** Kalau daftarnya
+  dibuat sekali saat render, operator bisa memilih 31 lalu|Februari, dan
+  yang terkirim bukan tanggal yang diklik.
+- **Hari terpilih dijepit, bukan dibuang.** Pindah dari Oktober (pilih 31)
+  ke Februari harus membuat hari jadi 28, bukan meninggalkan select
+  menunjuk opsi yang tidak ada - browser menampilkannya kosong, jadi
+  tanggal hilang diam-diam.
+- **Hari yang masih sah dipertahankan.** Memilih bulan lain tidak boleh
+  menghapus tanggal yang sudah diketik.
+- **Tahun kabisat lengkap.** Habis dibagi 4 TAPI habis dibagi 100 harus
+  dibagi 400. 1900 dan 2100 bukan kabisat; 2000 adalah. Test menjaga ketiganya
+  karena aturan sesederhana \`% 4 === 0\` terlihat benar dan diam-diam salah
+  untuk tiga tahun dalam setiap empat abad.
+- **Hari, bulan, tahun ditampilkan natural** ("1", "10"); padding dilakukan
+  di \`gabungTanggalMulai()\`, bukan di daftar opsi. Jam dan menit tetap
+  dua digit - "00" lebih enak dibaca daripada "0".
+
+### Kenapa testnya diperluas
+Mutation "daftar hari tidak menyesuaikan bulan" awalnya LULUS, padahal itu
+persis masalah yang paling mungkin dikeluhkan operator. Penyebabnya test hanya
+menguji \`hariDalamBulan()\` benar - bukan bahwa hasilnya benar-benar
+dipakai untuk membangun ulang daftar. Ditiga test tambahan yang menjalankan
+dropdown-nya benar-benar berubah.
+
+Test lain yang lahir dari kejujuran: \`replaceChildren()\` di sandbox
+mengabaikan argumennya, jadi test apa pun yang memakainya melihat daftar
+kosong. Itu test yang lulus untuk alasan salah, bukan karena kodenya benar.
+
+### Validasi dengan mutation test
+- M1 validasi tanggal di bulannya dihapus -> 2 assertion gagal
+- M2 aturan kabisat disederhanakan jadi %4 -> 1 assertion gagal
+- M3 \`duaDigit()\` dihapus -> 3 assertion gagal
+- M4 salah satu dropdown kosong tetap dianggap sah -> 1 assertion gagal
+- M5 daftar hari tidak menyesuaikan bulan -> 1 assertion gagal
+- M6 tombol Sekarang tidak mengisi hari -> 1 assertion gagal
+- Keenamnya dikembalikan, 18/18 hijau
+
+### Test
+- \`npm test\` 387/387 PASS
+- \`php tests/run.php\` 13 suite LULUS

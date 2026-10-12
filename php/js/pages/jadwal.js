@@ -68,24 +68,81 @@ function setInputMode(mode, hal) {
     'Mode input diganti. Periksa file lagi untuk melihat pratinjau yang benar.'));
 }
 
+/** Nama bulan dalam Bahasa Indonesia, indeks 1-12. */
+const BULAN_NAMA = [
+  '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
 /**
- * Tanggal + jam dari picker digabung jadi satu string "Y-m-d H:i".
+ * Berapa hari dalam satu bulan.
  *
- * Keduanya WAJIB ada. Kalau hanya tanggal, strtotime('2026-10-14') akan
- * memakai jam SEKARANG - jadi jadwal bisa terkirim hari ini mesmo saat
- * operator mengira "nanti" berarti besok.
+ * Dipakai untuk memvalidasi tanggal sebelum dikirim. Tanpa ini,
+ * strtotime('2026-02-31') tidak menolak - dia menggeser ke 3 Maret, dan
+ * jadwal meleset tanpa operator diberi tahu.
  *
- * @returns {string} '' kalau salah satu belum diisi
+ * Aturan kabisat lengkap: habis dibagi 4 TAPI habis dibagi 100 harus
+ * dibagi 400. 1900 dan 2100 bukan tahun kabisat; 2000 adalah.
+ *
+ * @param {number} tahun 2026
+ * @param {number} bulan 1-12
+ * @returns {number}
  */
-function gabungTanggalMulai() {
-  const d = (val('schedStartDate') || '').trim();
-  const t = (val('schedStartTime') || '').trim();
-  if (!d || !t) return '';
-  return d + ' ' + t;
+function hariDalamBulan(tahun, bulan) {
+  const hari = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (bulan !== 2) return hari[bulan - 1];
+
+  const kabisat = (tahun % 4 === 0 && tahun % 100 !== 0) || tahun % 400 === 0;
+  return kabisat ? 29 : 28;
+}
+
+/** Padatkan ke dua digit: 2 -> "02", 14 -> "14". */
+function duaDigit(n) {
+  return String(n).padStart(2, '0');
 }
 
 /**
- * Isi picker dengan waktu sekarang.
+ * Bangun start_at "Y-m-d H:i" dari lima dropdown.
+ *
+ * Semua lima WAJIB terisi. Kalau hanya tanggal, strtotime('2026-10-14')
+ * memakai jam SEKARANG - jadi jadwal bisa terkirim hari ini saat operator
+ * mengira belum diisi berarti "nanti".
+ *
+ * @returns {string} '' kalau ada yang kosong atau tanggalnya tidak ada
+ */
+function gabungTanggalMulai() {
+  const d = Number(val('schedDay'));
+  const bln = Number(val('schedMonth'));
+  const thn = Number(val('schedYear'));
+  const jam = val('schedHour');
+  const mnt = val('schedMinute');
+
+  if (!d || !bln || !thn || jam === '' || jam === null || jam === undefined
+      || mnt === '' || mnt === null || mnt === undefined) {
+    return '';
+  }
+
+  if (d < 1 || d > hariDalamBulan(thn, bln)) return '';
+
+  return thn + '-' + duaDigit(bln) + '-' + duaDigit(d)
+    + ' ' + duaDigit(jam) + ':' + duaDigit(mnt);
+}
+
+/** Opsi angka 0..n, dengan pilihan kosong di depan. */
+function opsiAngka(dari, sampai, pad) {
+  const out = [el('option', { value: '', text: '-' })];
+  for (let i = dari; i <= sampai; i++) {
+    const v = String(i);
+    out.push(el('option', {
+      value: pad ? duaDigit(i) : v,
+      text: pad ? v : v
+    }));
+  }
+  return out;
+}
+
+/**
+ * Isi dropdown dengan waktu sekarang.
  *
  * `now` hanya dipakai test. Sengaja memakai komponen getFullYear/getMonth/
  * getDate dan bukan toISOString(): toISOString() selalu UTC, jadi di zona
@@ -97,17 +154,50 @@ function gabungTanggalMulai() {
  */
 function isiTanggalMulaiSekarang(now) {
   const d = now || new Date();
-  const tanggal = d.getFullYear() + '-'
-    + String(d.getMonth() + 1).padStart(2, '0') + '-'
-    + String(d.getDate()).padStart(2, '0');
-  const jam = String(d.getHours()).padStart(2, '0') + ':'
-    + String(d.getMinutes()).padStart(2, '0');
+  const tahun = d.getFullYear();
+  const bulan = d.getMonth() + 1;
 
-  const inDate = $id('schedStartDate');
-  const inTime = $id('schedStartTime');
-  if (inDate) inDate.value = tanggal;
-  if (inTime) inTime.value = jam;
-  return tanggal + ' ' + jam;
+  const isi = {
+    schedDay: String(d.getDate()),
+    schedMonth: String(bulan),
+    schedYear: String(tahun),
+    schedHour: duaDigit(d.getHours()),
+    schedMinute: duaDigit(d.getMinutes()),
+  };
+
+  Object.keys(isi).forEach(function (id) {
+    const n = $id(id);
+    if (n) n.value = isi[id];
+  });
+
+  return gabungTanggalMulai();
+}
+
+/**
+ * Sesuaikan daftar hari dengan bulan dan tahun yang dipilih.
+ *
+ * Dipanggil setiap kali bulan/tahun berubah. Tanpa ini, operator bisa
+ * memilih 31 lalu|Februari - dan yang terkirim bukan tanggal yang mereka
+ * klik.
+ */
+function sesuaikanHariDalamBulan() {
+  const selHari = $id('schedDay');
+  if (!selHari) return;
+
+  const bln = Number(val('schedMonth'));
+  const thn = Number(val('schedYear')) || new Date().getFullYear();
+  if (!bln) return;
+
+  const maks = hariDalamBulan(thn, bln);
+  const lama = selHari.value;
+
+  // Keep the placeholder option, replace the rest.
+  selHari.replaceChildren.apply(selHari, opsiAngka(1, maks, true));
+
+  // Nilai lama dipertahankan kalau masih valid (memilih bulan lain tidak
+  // boleh menghapus tanggal yang sudah diketik).
+  if (lama && Number(lama) <= maks) selHari.value = lama;
+  else if (Number(lama) > maks) selHari.value = String(maks);
 }
 
 /**
@@ -225,17 +315,29 @@ const PageJadwal = {
     // tanggal sendiri, kolom itu yang dipakai. Kalau tidak, semua baris
     // dihitung dari titik ini memakai jarak antar pesan.
     //
-    // Dipisah jadi picker tanggal dan jam, bukan satu field teks. Field
-    // teksnya jadi tempat salah ketik yang paling sering: formatnya beda
-    // sendiri dari yang server/file pakai, dan tidak ada yang mengarahkan.
-    // Input type=date/type=time sudah dipakai di halaman lain repo ini
-    // (Riwayat dan WA Bot), jadi tidak ada gaya baru di sini.
-    const startDate = el('input', {
-      type: 'date', id: 'schedStartDate', autocomplete: 'off'
-    });
-    const startTime = el('input', {
-      type: 'time', id: 'schedStartTime', autocomplete: 'off'
-    });
+    // Lima dropdown, bukan satu field teks.
+    //
+    // Field teksnya jadi tempat salah ketik yang paling sering: formatnya
+    // beda sendiri dari yang server/file pakai, dan tidak ada yang
+    // mengarahkan. Operator juga harus tahu bulan ke berapa -
+    // "10" bisa berarti Oktober atau November tergantung localize.
+    const tahunSekarang = new Date().getFullYear();
+
+    const selHari = el('select', { id: 'schedDay', onchange: sesuaikanHariDalamBulan },
+      opsiAngka(1, hariDalamBulan(tahunSekarang, 10)));
+
+    const selBulan = el('select', { id: 'schedMonth', onchange: sesuaikanHariDalamBulan },
+      [el('option', { value: '', text: '-' })].concat(BULAN_NAMA.slice(1)
+        .map(function (nama, i) {
+          return el('option', { value: String(i + 1), text: nama });
+        })));
+
+    const selTahun = el('select', { id: 'schedYear', onchange: sesuaikanHariDalamBulan },
+      [el('option', { value: '', text: '-' })].concat(
+        opsiAngka(tahunSekarang - 2, tahunSekarang + 5).slice(1)));
+
+    const selJam = el('select', { id: 'schedHour' }, opsiAngka(0, 23, true));
+    const selMenit = el('select', { id: 'schedMinute' }, opsiAngka(0, 59, true));
 
     const node = el('div', {}, [
       /* ---- ringkasan ---- */
@@ -277,8 +379,8 @@ const PageJadwal = {
 
         el('div', { class: 'form-row' }, [
           el('label', { text: 'Tanggal Mulai' }),
-          el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center' }, [
-            startDate, startTime,
+          el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, [
+            selHari, selBulan, selTahun, selJam, selMenit,
             el('button', {
               class: 'btn btn-sm', type: 'button', onclick: function () { isiTanggalMulaiSekarang(); }
             }, [icon('schedule', 13), 'Sekarang'])
