@@ -234,7 +234,7 @@ final class Schedule
      *   - pesan berikutnya = sebelumnya + gap acak dalam [min, max]
      *   - gap tidak pernah 0, jadi dua pesan tidak pernah pada detik sama
      *   - hanya baris yang valid ikut dihitung; baris yang ditolak tidak
-     *    消费 satu slot jeda pun
+     *    mengonsumsi satu slot jeda pun
      *
      * @param array<int,array> $items hasil itemsFromCsv()/itemsFromRows()
      * @param string            $base  'Y-m-d H:i:s'
@@ -1011,7 +1011,11 @@ final class Schedule
      * @param array<string,?int> $mapped
      * @param bool               $requireDate false = boleh tanpa kolom tanggal
      */
-    private static function missingColumns(array $mapped, bool $requireDate = true): string
+    private static function missingColumns(
+        array $mapped,
+        bool $requireDate = true,
+        bool $requireMessage = true
+    ): string
     {
         $labels = [
             'phone'   => 'nomor',
@@ -1020,6 +1024,9 @@ final class Schedule
 
         $missing = [];
         foreach ($labels as $field => $label) {
+            if ($field === 'message' && !$requireMessage) {
+                continue;
+            }
             if ($mapped[$field] === null) {
                 $missing[] = $label;
             }
@@ -1044,8 +1051,34 @@ final class Schedule
                  . 'Contoh header yang bisa dibaca: nomor,pesan,tanggal,jam';
         }
 
+        // Kolom pesan tidak ada tapi operator memilih template: sebutkan
+        // itu sebagai jalan keluar yang sudah dipakai, supaya pesan error
+        // tidak terasa seperti "!tidak bisa".
+        if (!$requireMessage) {
+            return 'Kolom wajib tidak ditemukan di file: ' . implode(', ', $missing)
+                 . '. Contoh header yang bisa dibaca: nomor,pesan,tanggal,jam';
+        }
+
         return 'Kolom wajib tidak ditemukan di file: ' . implode(', ', $missing)
              . '. Contoh header yang bisa dibaca: nomor,pesan,tanggal,jam';
+    }
+
+    /**
+     * Apakah kolom PESAN masih wajib untuk import ini.
+     *
+     * Kalau operator memilih satu template pesan di form WA Schedule, setiap
+     * baris yang pesannya kosong akan memakai template itu. Menuntut kolom
+     * PESAN dalam keadaan itu memaksa mengisi N kali isinya sama - dan
+     * membuat file yang isinya nomor saja tidak bisa dipakai sama sekali.
+     *
+     * Baris yang sudah punya pesan sendiri tetap memakai pesan sendiri, jadi
+     * meng-longgar relaxation ini tidak bisa menimpa pesan yang diketik manual.
+     *
+     * @param array<string,mixed> $defaults
+     */
+    private static function needsMessageColumn(array $defaults): bool
+    {
+        return trim((string) ($defaults['message'] ?? '')) === '';
     }
 
     /**
@@ -1212,7 +1245,11 @@ final class Schedule
         // nomor di baris pertama, seluruh file tidak bisa dipakai dan
         // lebih baik diselesaikan sekarang daripada menolak 400 baris.
         $mapped = self::mapHeader($header);
-        $missing = self::missingColumns($mapped, self::needsDateColumn($defaults));
+        $missing = self::missingColumns(
+            $mapped,
+            self::needsDateColumn($defaults),
+            self::needsMessageColumn($defaults)
+        );
         if ($missing !== '') {
             $out          = self::emptyResult();
             $out['header'] = $header;
@@ -1313,7 +1350,11 @@ final class Schedule
     private static function itemsFromCells(array $header, array $dataRows, array $defaults, ?string $now): array
     {
         $mapped  = self::mapHeader($header);
-        $missing = self::missingColumns($mapped, self::needsDateColumn($defaults));
+        $missing = self::missingColumns(
+            $mapped,
+            self::needsDateColumn($defaults),
+            self::needsMessageColumn($defaults)
+        );
 
         if ($missing !== '') {
             $out          = self::emptyResult();

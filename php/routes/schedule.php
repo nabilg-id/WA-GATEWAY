@@ -57,7 +57,9 @@ $R->post('/api/v1/schedules/preview', function (array $p): void {
         $body,
         ['device_code', 'device_id', 'rows', 'csv', 'file_base64',
          'delay_min_sec', 'delay_max_sec',
-         'default_time', 'message', 'start_at']
+         'default_time', 'message', 'start_at',
+         // Template diselesaikan server, bukan dikirim dari browser.
+         'template_id']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
@@ -102,7 +104,9 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
         $body,
         ['device_code', 'device_id', 'rows', 'csv', 'file_base64',
          'delay_min_sec', 'delay_max_sec',
-         'default_time', 'message', 'start_at']
+         'default_time', 'message', 'start_at',
+         // Template diselesaikan server, bukan dikirim dari browser.
+         'template_id']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
@@ -703,6 +707,49 @@ function sched_parse(array $body): array
     if ($dt !== '') {
         $defaults['default_time'] = $dt;
     }
+
+    // --- template pesan -------------------------------------------------
+    // Template diselesaikan DI SERVER, bukan dikirim dari browser.
+    //
+    // Endpoint /templates/picker sengaja hanya mengembalikan id + nama,
+    // supaya daftar template tidak ikut meng-download seluruh isi pesan ke
+    // browser. Kalau dropdown ini mengambil body-nya dari sisi client,
+    // keputusan itu jadi tidak ada artinya.
+    $tplIdRaw = Validate::int($body, 'template_id', 0);
+    if ($tplIdRaw > 0) {
+        $tpl = Repo::templates()->findById($tplIdRaw);
+        if ($tpl === null) {
+            ApiResponse::validation([
+                'fields' => ['template_id' => 'Template pesan tidak ditemukan.'],
+            ]);
+        }
+        if ((int) ($tpl['is_active'] ?? 0) !== 1) {
+            ApiResponse::validation([
+                'fields' => ['template_id' => 'Template "' . $tpl['name']
+                    . '" sedang nonaktif. Aktifkan dulu di halaman Template Pesan.'],
+            ]);
+        }
+
+        // Placeholder butuh nilai PER PENERIMA. Broadcast ke banyak nomor
+        // tidak punya data seperti itu, jadi mengisinya dengan kosong
+        // menghasilkan kalimat rusak ("Promo:  Special"), dan mengirimnya
+        // mentah("{promo}") lebih buruk lagi - pelanggan membaca kurung
+        // kurawal. Menolak lebih jujur daripada menebak.
+        $adaPlaceholder = Template::placeholders((string) $tpl['body']);
+        if (!empty($adaPlaceholder['found'])) {
+            ApiResponse::validation([
+                'fields' => ['template_id' => 'Template "'
+                    . $tpl['name'] . '" punya placeholder: {'
+                    . implode('}, {', $adaPlaceholder['found'])
+                    . '}. Placeholder butuh data per penerima, dan jadwal '
+                    . 'mengirim ke banyak nomor sekaligus. Buat template '
+                    . 'tanpa placeholder untuk dikirim lewat WA Schedule.'],
+            ]);
+        }
+
+        $defaults['message'] = (string) $tpl['body'];
+    }
+
     $msg = Validate::str($body, 'message', '');
     if ($msg !== '') {
         $defaults['message'] = $msg;

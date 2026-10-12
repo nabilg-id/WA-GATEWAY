@@ -47,11 +47,24 @@ const PageJadwal = {
   pickedFile: null,
 
   async render() {
-    const [devices, stats, settings] = await Promise.all([
+    const [devices, stats, settings, templates] = await Promise.all([
       loadDevices(true),
       Api.scheduleStats().catch(function () { return {}; }),
-      Api.settings().catch(function () { return {}; })
+      Api.settings().catch(function () { return {}; }),
+      // Template dipakai sebagai isi SEMUA baris yang pesannya kosong, jadi
+      // file yang isinya kolom nomor saja jadi bisa dipakai.
+      //
+      // Endpoint picker hanya mengirim id + nama, bukan isi template. Itu
+      // disengaja: seluruh isi template milik semua user tidak ikut ter-
+      // download ke browser hanya karena daftar ini dibuka.
+      Api.templatePicker().catch(function () { return []; })
     ]);
+
+    const tplSel = el('select', { id: 'schedTemplate' }, [
+      el('option', { value: '', text: 'Pakai kolom PESAN dari file' })
+    ].concat((templates || []).map(function (t) {
+      return el('option', { value: String(t.id), text: t.name });
+    })));
 
     const sel = el('select', { id: 'schedDevice' });
     if (!devices.length) {
@@ -136,6 +149,18 @@ const PageJadwal = {
             'mulai dari waktu ini, lalu berikutnya dijaraki di atas. Boleh tulis ' +
             '"besok 09:00". Kalau file sudah punya kolom tanggal, kolom itu ' +
             'yang dipakai dan isian ini diabaikan.')
+        ]),
+
+        el('div', { class: 'form-row' }, [
+          el('label', { text: 'Pesan (opsional)' }),
+          tplSel,
+          el('div', { class: 'help' },
+            'Pilih template kalau semua nomor harus dapat pesan yang sama. '
+            + 'Baris yang sudah punya pesan sendiri di file tetap memakai '
+            + 'pesan itu - template hanya mengisi yang kosong. Kalau dipilih, '
+            + 'file boleh cuma punya kolom nomor. Template untuk jadwal tidak '
+            + 'boleh pakai placeholder seperti {nama}, karena tidak ada data '
+            + 'per penerima di jadwal.')
         ]),
 
         el('div', { class: 'form-row' }, [
@@ -456,6 +481,7 @@ function buildImportPayload() {
   if (!device) return { ok: false, payload: null, error: 'Pilih device dulu.' };
 
   const startAt = val('schedStartAt');
+  const templateId = val('schedTemplate') || '';
 
   // --- Jalur .xlsx -----------------------------------------------------
   if (PageJadwal.pickedFile) {
@@ -471,16 +497,19 @@ function buildImportPayload() {
       };
     }
 
-    return {
-      ok: true, error: '',
-      payload: {
-        device_code: device,
-        file_base64: PageJadwal.pickedFile.base64,
-        delay_min_sec: val('schedGapMin') || '30',
-        delay_max_sec: val('schedGapMax') || '90',
-        start_at: startAt
-      }
+    const payload = {
+      device_code: device,
+      file_base64: PageJadwal.pickedFile.base64,
+      delay_min_sec: val('schedGapMin') || '30',
+      delay_max_sec: val('schedGapMax') || '90',
+      start_at: startAt
     };
+
+    // Hanya dikirim kalau dipilih. Mengirim 0 yang berarti "tidak ada" akan
+    // membuat server ikut mencari template yang tidak ada.
+    if (templateId) payload.template_id = templateId;
+
+    return { ok: true, error: '', payload: payload };
   }
 
   const raw = $id('schedPaste').value.trim();
@@ -488,7 +517,8 @@ function buildImportPayload() {
     return { ok: false, payload: null, error: 'Pilih file atau tempel data dulu.' };
   }
 
-  const parsed = Sheet.toRows(raw);
+  // Kalau pesan berasal dari template, kolom PESAN tidak wajib di file.
+  const parsed = Sheet.toRows(raw, { requireMessage: !templateId });
   if (parsed.error) {
     return { ok: false, payload: null, error: parsed.error };
   }
@@ -514,6 +544,7 @@ function buildImportPayload() {
     delay_max_sec: val('schedGapMax') || '90'
   };
   if (!hasDateCol) payload.start_at = startAt;
+  if (templateId) payload.template_id = templateId;
 
   return { ok: true, error: '', payload: payload };
 }

@@ -226,9 +226,13 @@ const Sheet = {
    * punya 20 kolom	            data.
    *
    * @param {string} raw
+   * @param {{requireMessage?: boolean}} [opts] requireMessage=false berarti
+   *        pesan boleh datang dari template yang dipilih di form WA Schedule,
+   *        sehingga file yang isinya kolom nomor saja jadi sah.
    * @returns {{rows:Array<object>, header:Array<string>, mapped:object, error:string}}
    */
-  toRows: function (raw) {
+  toRows: function (raw, opts) {
+    const requireMessage = !opts || opts.requireMessage !== false;
     const all = Sheet.parse(raw);
 
     if (!all.length) {
@@ -243,9 +247,13 @@ const Sheet = {
     // satu tanggal mulai di form, waktu tiap baris dihitung server dari
     // titik itu memakai jarak antar pesan. Menuntut kolom tanggal di
     // semua baris hanya memaksa mengisi kolom yang isinya sama N kali.
+    //
+    // Kolom PESAN boleh tidak ada kalau pesannya sudah ditentukan di luar
+    // file - yaitu lewat template. Tanpa opsi ini, operator yang memakai
+    // template masih dipaksa menulis kolom PESAN kosong 300 kali.
     const missing = [];
     if (mapped.phone === null) missing.push('nomor');
-    if (mapped.message === null) missing.push('pesan');
+    if (requireMessage && mapped.message === null) missing.push('pesan');
 
     if (missing.length) {
       return {

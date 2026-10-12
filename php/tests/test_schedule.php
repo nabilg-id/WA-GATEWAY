@@ -1033,4 +1033,85 @@ T::eq('waktu pertama dari start_at', '2099-01-01 08:00:00',
     (string) ($res['items'][0]['data']['scheduled_at'] ?? ''));
 
 // ===========================================================================
+// TEMPLATE PESAN sebagai pesan bawaan import jadwal
+//
+// Alur: operator memilih satu template di form WA Schedule, lalu mengimpor
+// file yang isinya nomor saja. Setiap baris memakai teks template itu.
+//
+// Aturan yang dijaga di sini:
+//  1. Kalau ada pesan bawaan, kolom PESAN tidak lagi wajib --buyang tadinya
+//     membuat file nomor-saja ditolak sebelum bisa dipakai.
+//  2. Baris yang MEMANG sudah punya pesan tetap memakai pesan sendiri.
+//     Ini yang membuat fitur ini aman: memilih template tidak bisa diam-diam
+//     menimpa pesan yang sudah diketik per nomor di Excel.
+//  3. Tanpa pesan bawaan, validasi lama tidak boleh berubah sama sekali.
+// ===========================================================================
+
+$defsTemplate = ['message' => 'Halo dari template', 'start_at' => '2099-01-01 08:00:00'];
+
+$res = Schedule::itemsFromRows([
+    ['nomor' => '081234567890'],
+    ['nomor' => '081298765432'],
+], $defsTemplate, $now);
+
+T::eq('template: file tanpa kolom pesan diterima', 2, count($res['items']));
+T::eq('template: baris pertama dapat isi template', 'Halo dari template',
+    (string) ($res['items'][0]['data']['text'] ?? ''));
+T::eq('template: baris kedua dapat isi template', 'Halo dari template',
+    (string) ($res['items'][1]['data']['text'] ?? ''));
+
+$res = Schedule::itemsFromRows([
+    ['nomor' => '081234567890', 'pesan' => 'pesan sendiri'],
+    ['nomor' => '081298765432'],
+], $defsTemplate, $now);
+
+T::eq('template: pesan di baris TIDAK ditimpa template', 'pesan sendiri',
+    (string) ($res['items'][0]['data']['text'] ?? ''));
+T::eq('template: baris kosong tetap dapat template', 'Halo dari template',
+    (string) ($res['items'][1]['data']['text'] ?? ''));
+
+// Tanpa pesan bawaan, kolom PESAN tetap wajib seperti sebelumnya.
+$res = Schedule::itemsFromRows(
+    [['nomor' => '081234567890']],
+    ['start_at' => '2099-01-01 08:00:00'],
+    $now
+);
+T::ok('tanpa template, kolom pesan tetap wajib',
+    $res['items'] === [] && stripos((string) $res['error'], 'pesan') !== false,
+    (string) $res['error']);
+
+// .xlsx tanpa kolom pesan + template
+$res = Schedule::itemsFromXlsx(
+    Xlsx::write(['S' => [['nomor'], ['081234567890'], ['081298765432']]]),
+    $defsTemplate,
+    $now
+);
+T::eq('template: xlsx tanpa kolom pesan diterima', 2, count($res['items']));
+T::eq('template: xlsx dapat isi template', 'Halo dari template',
+    (string) ($res['items'][0]['data']['text'] ?? ''));
+
+// CSV tanpa kolom pesan + template
+$res = Schedule::itemsFromCsv("nomor\n081234567890\n081298765432", $defsTemplate, $now);
+T::eq('template: csv tanpa kolom pesan diterima', 2, count($res['items']));
+T::eq('template: csv dapat isi template', 'Halo dari template',
+    (string) ($res['items'][0]['data']['text'] ?? ''));
+
+// Pesan bawaan terlalu panjang harus ditolak, bukan dipotong diam-diam.
+$res = Schedule::itemsFromRows(
+    [['nomor' => '081234567890']],
+    ['message' => str_repeat('a', 5000), 'start_at' => '2099-01-01 08:00:00'],
+    $now
+);
+// Pesan bawaan terlalu panjang harus ditolak, bukan dipotong diam-diam.
+// Dilaporkan lewat daftar rejected per baris, bukan error global - supaya
+// operator tahu baris mana yang bermasalah.
+$alasan = '';
+foreach ((array) ($res['rejected'] ?? []) as $r) {
+    foreach ((array) ($r['errors'] ?? []) as $e) { $alasan .= ' ' . $e; }
+}
+T::eq('template: pesan bawaan kepanjangan ditolak', 0, count($res['items']));
+T::ok('template: alasannya menyebut batas panjang pesan',
+    stripos($alasan, 'pesan') !== false, $alasan);
+
+// ===========================================================================
 exit(T::summary());

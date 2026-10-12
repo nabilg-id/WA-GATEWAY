@@ -576,7 +576,7 @@ T::group('Jadwal - nomor duplikat HARUS dilaporkan');
 // Dua baris dengan nomor sama. Baris kedua dibuang (sah: jangan kirim dua
 // pesan ke orang yang sama), TAPI tidak boleh hilang tanpa penjelasan.
 //
-// Ini случарий yang nyata: daftar broadcast sering punya nomor yang dobel.
+// Ini kasus yang nyata: daftar broadcast sering punya nomor yang dobel.
 // Kalau baris itu hilang diam-diam, user mengira semua baris dijadwalkan
 // padahal satu hilang - dan tidak akan pernah tahu karena tidak ada laporan.
 
@@ -639,6 +639,123 @@ T::eq('preview juga bilang 2 valid', 2, (int) ($pvDup['valid'] ?? -1),
 T::eq('preview juga melaporkan 1 ditolak', 1, count((array) ($pvDup['rejected'] ?? [])));
 
 $pdo->prepare('DELETE FROM scheduled_messages WHERE batch_code = ?')->execute([$dupBatch]);
+
+// ===========================================================================
+T::group('Jadwal - TEMPLATE PESAN dipakai sebagai isi semua baris');
+
+// Cara yang dipakai operator: pilih satu template di form, lalu import file
+// yang isinya nomor saja. Setiap baris dapat teks template itu.
+//
+// Yang diuji di sini bukan cuma "dipakai" - tapi juga bahwa template
+// diselesaikan DI SERVER. Endpoint /templates/picker sengaja hanya
+// mengirim id + nama ke browser; kalau ini nanti diubah jadi mengirim body
+// dari sisi client, keputusan itu jadi tidak ada artinya dan isi template
+// semua user ikut terunduh ke browser.
+
+
+$noPesanCsv = "nomor\n081234567890\n081298765432";
+
+// 1. File tanpa kolom PESAN + template_id -> semua baris dapat template.
+$r = Http::req('POST', '/api.php/api/v1/templates', $jar, [
+    'name' => 'Uji Template Jadwal ' . $DEV,
+    'body' => 'Halo kak, ini pesan dari template.',
+], $csrf);
+T::eq('buat template uji -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 200));
+$tplId = (int) ($r['json']['data']['id'] ?? 0);
+T::ok('template uji punya id', $tplId > 0, json_encode($r['json']['data'] ?? null));
+
+$countBefore = schedCount($pdo, $DEV);
+
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $noPesanCsv,
+    'start_at'    => '2099-06-01 10:00',
+    'template_id' => $tplId,
+], $csrf);
+T::eq('import tanpa kolom pesan + template -> 201', 201, $r['code'],
+    'body=' . substr($r['body'], 0, 240));
+
+$isiTemplate = $pdo->prepare(
+    'SELECT text FROM scheduled_messages WHERE batch_code = ? ORDER BY id'
+);
+$isiTemplate->execute([(string) ($r['json']['data']['batch_code'] ?? '')]);
+$teksTersimpan = array_map(static function ($x) { return (string) $x['text']; },
+    $isiTemplate->fetchAll(PDO::FETCH_ASSOC));
+
+T::eq('kedua baris memakai teks template', 2, count($teksTersimpan));
+T::eq('baris pertama berisi template', 'Halo kak, ini pesan dari template.',
+    (string) ($teksTersimpan[0] ?? ''));
+T::eq('baris kedua berisi template', 'Halo kak, ini pesan dari template.',
+    (string) ($teksTersimpan[1] ?? ''));
+
+// 2. Baris yang punya pesan sendiri TIDAK boleh ditimpa template.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'rows'        => [
+        ['nomor' => '081234567890', 'pesan' => 'pesan sendiri'],
+        ['nomor' => '081298765432'],
+    ],
+    'start_at'    => '2099-06-01 10:00',
+    'template_id' => $tplId,
+], $csrf);
+T::eq('import campur -> 201', 201, $r['code'], 'body=' . substr($r['body'], 0, 200));
+
+$isiTemplate->execute([(string) ($r['json']['data']['batch_code'] ?? '')]);
+$campuran = array_map(static function ($x) { return (string) $x['text']; },
+    $isiTemplate->fetchAll(PDO::FETCH_ASSOC));
+
+T::eq('pesan di baris tetap dipakai sendiri', 'pesan sendiri', (string) ($campuran[0] ?? ''));
+T::eq('baris kosong dapat template', 'Halo kak, ini pesan dari template.',
+    (string) ($campuran[1] ?? ''));
+
+// 3. Template yang tidak ada ditolak dengan alasan yang menyebutnya.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $noPesanCsv,
+    'start_at'    => '2099-06-01 10:00',
+    'template_id' => 999999999,
+], $csrf);
+T::ok('template_id ngawur ditolak', $r['code'] >= 400,
+    'code=' . $r['code'] . ' body=' . substr($r['body'], 0, 200));
+
+// 4. Template berplaceholder ditolak. Broadcast ke banyak nomor tidak punya
+//    data per penerima, jadi placeholder tidak bisa diisi dengan jujur.
+$r = Http::req('POST', '/api.php/api/v1/templates', $jar, [
+    'name' => 'Uji Template Placeholder ' . $DEV,
+    'body' => 'Halo {nama}, promo {promo} hari ini!',
+], $csrf);
+$tplPh = (int) ($r['json']['data']['id'] ?? 0);
+T::ok('template berplaceholder dibuat', $tplPh > 0, 'body=' . substr($r['body'], 0, 200));
+
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $noPesanCsv,
+    'start_at'    => '2099-06-01 10:00',
+    'template_id' => $tplPh,
+], $csrf);
+T::ok('template berplaceholder ditolak', $r['code'] >= 400,
+    'code=' . $r['code'] . ' body=' . substr($r['body'], 0, 260));
+T::ok('alasannya menyebut nama placeholdernya',
+    stripos((string) $r['body'], 'nama') !== false
+    || stripos((string) $r['body'], 'promo') !== false,
+    substr((string) $r['body'], 0, 260));
+
+// 5. Import tanpa template sama sekali tidak boleh berubah: kolom PESAN
+//    tetap wajib. Ini yang menjaga fitur lama tidak ikut longgar.
+$r = Http::req('POST', '/api.php/api/v1/schedules/import', $jar, [
+    'device_code' => $DEV,
+    'csv'         => $noPesanCsv,
+    'start_at'    => '2099-06-01 10:00',
+], $csrf);
+T::ok('tanpa template, kolom pesan tetap wajib', $r['code'] >= 400,
+    'code=' . $r['code'] . ' body=' . substr($r['body'], 0, 200));
+
+// Bersihkan template uji.
+foreach ([$tplId, $tplPh] as $tid) {
+    if ($tid > 0) {
+        Http::req('DELETE', '/api.php/api/v1/templates/' . $tid, $jar, null, $csrf);
+    }
+}
 
 // ===========================================================================
 T::group('Jadwal - hasil pengiriman sampai ke jadwal');

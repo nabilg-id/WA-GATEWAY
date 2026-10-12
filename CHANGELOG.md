@@ -2402,3 +2402,64 @@ fungsi - bug yang paling mungkin terjadi dan paling mungkin lolos - tidak
 bisa dilihat oleh test yang tidak mengeksekusi halaman.
 
 Test ketiga harus menjalankan halaman sungguhan sejak awal.
+
+## 2026-10-12 - Template pesan dipakai di WA Schedule
+
+### Masalah
+- \`Api.templatePicker()\` dan \`GET /api/v1/templates/picker\` sudah ada
+  sejak awal, tapi TIDAK ADA satu pun halaman yang memanggilnya. Daftar
+  template tidak pernah muncul di mana pun - bukan di WA Schedule, bukan di
+  Kirim.
+- \`itemFromRow()\` sudah menerima \`defaults['message']\` untuk baris yang
+  pesannya kosong, tapi tidak ada cara mengisinya dari UI. Jalur pembawaan
+  pesan tanpa kolom PESAN sudah ada di server dan tidak pernah terpakai.
+
+### Yang berubah
+- \`php/routes/schedule.php\`
+  - Import/preview menerima \`template_id\`,diselesaikan di SERVER.
+  - Template nonaktif ditolak; template dengan placeholder ditolak dengan
+    pesan yang menyebut nama placeholdernya.
+  - \`template_id\` masuk whitelist \`rejectUnknown\` di dua endpoint.
+- \`php/lib/schedule.php\`
+  - \`missingColumns()\` punya argumen ketiga \`$requireMessage\`.
+  - \`needsMessageColumn()\`: kolom PESAN tidak wajib kalau ada pesan bawaan.
+  - Tiga call site (xlsx, csv, rows) ikut aturan yang sama.
+- \`php/js/core/sheet.js\` - \`toRows(raw, {requireMessage})\`
+- \`php/js/pages/jadwal.js\`
+  - Dropdown **Pesan (opsional)** diisi dari \`Api.templatePicker()\`
+  - \`template_id\` dikirim di kedua jalur (.xlsx dan tempel)
+  - Help text menyebut aturan placeholder
+
+### Keputusan
+- **Template diselesaikan di server.** Endpoint picker sengaja hanya
+  mengirim id + nama, supaya daftar template tidak mengunduh seluruh isi
+  pesan milik semua user ke browser. Kalau dropdown ini mengambil body dari
+  sisi client, keputusan itu jadi tidak ada artinya.
+- **Baris yang sudah punya pesan TIDAK ditimpa template.** Mengganti
+  template diam-diam menimpa pesan yang sudah diketik per nomor di Excel
+  adalah cara paling cepat membuat operator salah kirim broadcast. Baris
+  kosong yang dapat template.
+- **Template ber-placeholder DITOLAK, bukan diisi kosong.** Broadcast ke
+  banyak nomor tidak punya data per penerima. Mengisi placeholder dengan
+  kosong menghasilkan kalimat rusak ("Promo:  Special"), dan mengirim
+  \`{promo}\` mentah lebih buruk lagi - pelanggan membaca kurung kurawal.
+  Menolak lebih jujur daripada menebak.
+- **Kolom NOMOR tetap wajib.** Relaxation hanya untuk kolom PESAN; kalau
+  nomor ikut jadi opsional, file yang isinya cuma tanggal lolos ke server
+  lalu ditolak di sana dengan pesan yang jauh lebih membingungkan.
+
+### Test
+- \`php/tests/test_schedule.php\` +10 assertion
+- \`php/tests/test_schedule_http.php\` +14 assertion (buat template, import
+  dengan dan tanpa kolom pesan, campuran, template ngawur, placeholder,
+  dan cleanup)
+- \`tests/unit/scheduleTemplate.test.js\` baru (7 assertion), menjalankan
+  \`Sheet.toRows\` sungguhan lewat sandbox vm
+- \`npm test\` 366/366 PASS
+- \`php tests/run.php\` 13 suite LULUS
+
+### Validasi dengan mutation test
+- M1 \`template_id\` tidak dikirim di jalur .xlsx -> 1 assertion gagal
+- M2 kolom nomor ikut dilonggarkan saat `requireMessage:false\` -> 1 gagal
+- M3 kolom pesan tetap wajib walau ada pesan bawaan (PHP) -> 8 gagal
+- Ketiganya dikembalikan, semua hijau
