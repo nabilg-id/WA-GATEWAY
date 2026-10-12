@@ -288,42 +288,6 @@ const scheduleFields = [
     help: 'Baris melebihi batas dibuang dan dilaporkan, bukan dipotong diam-diam.' }
 ];
 
-/* --- preset interval ------------------------------------------------------
- * Yang di bawah disimpan dalam MENIT, bukan detik.
- *
- * Alasannya praktis, bukan soal gaya: form ini satu-satunya tempat operator
- * mengatakan "kirim tiap 5 menit", dan menulis 300 di situ tidak berarti apa
- * pun tanpa konversi di kepala. Kalau daftar presetnya juga detik, operator
- * tidak punya cara memastikan angka yang ia isi sudah benar kecuali menghitung
- * ulang sendiri.
- *
- * Preset 1 menit tetap ada karena berguna untuk sedikit penerima - tapi pola
- * tetap sependek itu justru yang paling gampang dideteksi WhatsApp dibanding
- * jeda acak. Karena itu ada peringatan di bawah, dan karena itu preset kedua
- * naik ke 3 menit.
- * ------------------------------------------------------------------------ */
-const SCHEDULE_PRESET_MENIT = [1, 3, 5, 10, 30];
-
-/**
- * Isi kedua field jarak sekaligus dari satu nilai detik.
- *
- * Minimum dan maksimum sengaja diisi nilai yang sama supaya jeda jadi
- * tetap persis, bukan acak. Kalau hanya minimum yang terisi, batas atas
- * tetap nilai lama - hasil akhirnya rentang acak, dan operator menekan
- * preset lalu tidak melihat perubahan apa pun.
- *
- * @param {number} sec jeda dalam detik
- * @returns {boolean} false kalau fieldnya tidak ada di markup
- */
-function applySchedulePreset(sec) {
-  const min = $id('set_SCHEDULE_GAP_MIN_SEC');
-  const max = $id('set_SCHEDULE_GAP_MAX_SEC');
-  if (!min || !max) return false;
-  min.value = String(sec);
-  max.value = String(sec);
-  return true;
-}
-
 const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, [
   el('span', { class: 'preset-label', text: 'Preset interval' }),
   // WAJIB spread. el() hanya meratakan satu level, dan anak yang berupa
@@ -430,22 +394,71 @@ el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
       opsCard, auditCard,
     ]);
 
-    if (!PagePengaturan._wired) {
-      wirePengaturan();
-      PagePengaturan._wired = true;
-    }
-
-    // loadAudit() dipanggil dari mount() di bawah, bukan di sini.
-
+    // Tidak ada flag "sekali saja" di sini.
+    //
+    // Router memanggil render() pada SETIAP navigasi lalu mengganti isi
+    // outlet dengan node yang baru, jadi semua tombol di bawah dibangun
+    // ulang setiap kali halaman dibuka. Kalau wirePengaturan() dijaga
+    // flag supaya hanya jalan sekali, listener-nya akan menempel ke
+    // element dari kunjungan pertama - yang sudah lepas dari DOM. Gejalanya
+    // klik tidak mengubah apa-apa, dan hanya muncul setelah pindah halaman
+    // sekali, sehingga sulit dikaitkan ke perubahan yang baru dibuat.
+    //
+    // devices.js boleh pakai pola itu karena modalnya ada di app.html,
+    // di luar node halaman. Yang ditambai di sini semuanya hidup di dalam
+    // node halaman, jadi harus ditambai ulang tiap render.
     return {
       node: node,
       ctx: {},
       mount: function () {
+        // Dipanggil router SETELAH node masuk DOM - syarat $id() bisa
+        // menemukan element yang benar.
+        wirePengaturan();
         loadAudit();
       }
     };
   }
 };
+
+/* --- preset interval ------------------------------------------------------
+ * WAJIB DI LUAR render().
+ *
+ * applySchedulePreset() dipanggil dari wirePengaturan(), yang berada di
+ * level modul. Kalau deklarasi ini diletakkan di dalam render(), browser
+ * melempar "ReferenceError: applySchedulePreset is not defined" saat preset
+ * diklik - dan karena listener-nya sudah terpasang, kliknya terlihat berhasil
+ * tanpa mengubah apa-apa. Persis gejala yang dilaporkan operator.
+ *
+ * Yang di bawah disimpan dalam MENIT, bukan detik. Alasannya praktis:
+ * form ini satu-satunya tempat operator mengatakan "kirim tiap 5 menit",
+ * dan menulis 300 di situ tidak berarti apa pun tanpa konversi di kepala.
+ *
+ * Preset 1 menit tetap ada karena berguna untuk sedikit penerima - tapi pola
+ * tetap sependek itu justru yang paling gampang dideteksi WhatsApp dibanding
+ * jeda acak. Karena itu ada peringatan di bawah, dan karena itu preset kedua
+ * naik ke 3 menit.
+ * ------------------------------------------------------------------------ */
+const SCHEDULE_PRESET_MENIT = [1, 3, 5, 10, 30];
+
+/**
+ * Isi kedua field jarak sekaligus dari satu nilai detik.
+ *
+ * Minimum dan maksimum sengaja diisi nilai yang sama supaya jeda jadi
+ * tetap persis, bukan acak. Kalau hanya minimum yang terisi, batas atas
+ * tetap nilai lama - hasil akhirnya rentang acak, dan operator menekan
+ * preset lalu tidak melihat perubahan apa pun.
+ *
+ * @param {number} sec jeda dalam detik
+ * @returns {boolean} false kalau fieldnya tidak ada di markup
+ */
+function applySchedulePreset(sec) {
+  const min = $id('set_SCHEDULE_GAP_MIN_SEC');
+  const max = $id('set_SCHEDULE_GAP_MAX_SEC');
+  if (!min || !max) return false;
+  min.value = String(sec);
+  max.value = String(sec);
+  return true;
+}
 
 /* ---------------------------------------------------------------- aksi --- */
 

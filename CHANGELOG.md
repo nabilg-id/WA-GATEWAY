@@ -2326,3 +2326,79 @@ di bawah 1 detik. Sekarang suite itu 0,3 detik.
 Pelajaran: \`sleep` yang tidak disuntik ke test akan menjadi biaya diam
 yang tidak terlihat. Modul yang menambah waktu harus selalu punya
 \`deps.sleep\` yang bisa dipalsukan.
+
+## 2026-10-12 - Fix: preset WA Schedule tidak mengubah apa-apa saat diklik
+
+### Gejala
+Operator melaporkan: "Preset menit untuk wa schedule di pengaturan,
+masih bug kalo di pencet presetnya tidak mengubah apa apa."
+
+### Penyebab 1 (akar sebenarnya)
+\`applySchedulePreset()\` dideklarasikan DI DALAM \`PagePengaturan.render()\`,
+padahal dipanggil dari \`wirePengaturan()\` yang berada di level modul.
+
+Saat preset diklik, browser melempar:
+
+    ReferenceError: applySchedulePreset is not defined
+
+Karena listener-nya sudah terpasang, kliknya terlihat berhasil tanpa error
+yang terlihat - padahal tidak ada yang terjadi. Persis gejala yang
+dilaporkan: "tidak mengubah apa-apa".
+
+Yang membuat ini lolos commit sebelumnya: \`schedulePreset.test.js\`
+memanggil \`applySchedulePreset\` dengan cara mengekstrak fungsi itu
+langsung dari teks file. Fungsi diekstrak sebagai kode mandiri, jadi
+PENEMPATANNYA sama sekali tidak ikut diuji. Semua assertion hijau sementara
+halaman benar-benar tidak bisa memakai fiturnya sendiri.
+
+**Perbaikan:** blok \`SCHEDULE_PRESET_MENIT\` dan
+\`applySchedulePreset()\` dipindahkan ke level modul, dengan komentar
+yang menjelaskan kenapa tidak boleh ditaruh di dalam \`render()\`.
+
+### Penyebab 2 (baru ketahuan saat Investigasi)
+\`wirePengaturan()\` dijaga flag \`_wired\` supaya hanya jalan sekali:
+
+    if (!PagePengaturan._wired) { wirePengaturan(); PagePengaturan._wired = true; }
+
+Router memanggil \`page.render()\` pada SETIAP navigasi lalu mengganti isi
+outlet dengan node baru. Semua tombol dibangun ulang setiap kali halaman
+dibuka, jadi listener yang terpasang menunjuk ke element dari kunjungan
+pertama yang sudah lepas dari DOM. Efeknya: setelah pindah halaman sekali,
+SEMUA tombol Simpan di halaman ini mati - bukan cuma preset.
+
+Tombol Simpan Kunci Gemini tetap berfungsi karena memakai \`onclick:\`
+di dalam \`el()\`, yang menempel ke element-nya sendiri. Perilaku campuran seperti itu membuat gejalanya jauh lebih membingungkan.
+
+**Perbaikan:** \`wirePengaturan()\` dipanggil dari \`mount()\`, yang
+dipanggil router SETELAH node masuk DOM. Flag \`_wired\` dihapus.
+
+**Kenapa \`devices.js\` tidak kena** dan boleh tetap memakai flag:
+\`wireDeviceModals()\` menambai modal yang ada di \`app.html\`, DI LUAR node
+halaman. Element itu tidak pernah dibangun ulang, jadi wiring sekali
+memang benar di sana.
+
+### Test
+\`tests/unit/pengaturanWiring.test.js\` (baru, 5 assertion). Bukan test
+statis: halaman \`pengaturan.js\` dijalankan di sandbox \`vm\` dengan
+\`$id()\`/\`$all()\` yang mengembalikan element BARU setiap dipanggil -
+persis meniru router yang membangun ulang DOM. Yang diperiksa:
+
+1. Tombol preset punya listener di setiap kunjungan halaman.
+2. Semua tombol Simpan punya listener di kunjungan kedua.
+3. Tidak ada listener ganda pada satu element.
+4. Klik preset mengisi kedua field jarak (menangkap ReferenceError di atas).
+5. \`wirePengaturan()\` dipanggil dari \`mount()\`, tanpa flag sekali-saat.
+
+### Validasi dengan mutation test
+- M1 blok preset dikembalikan ke dalam \`render()\` -> 1 assertion gagal
+  (klik preset mengisi kedua field)
+- M2 flag \`_wired\` dipulihkan -> 4 assertion gagal
+- Keduanya dikembalikan, 5/5 hijau
+
+### Pelajaran
+Dua test yang saya tulis untuk preset ini semuanya membaca TEKS file atau
+mengekstrak kode, tidak satu pun MENJALANKAN halaman. Kesalahan penempatan
+fungsi - bug yang paling mungkin terjadi dan paling mungkin lolos - tidak
+bisa dilihat oleh test yang tidak mengeksekusi halaman.
+
+Test ketiga harus menjalankan halaman sungguhan sejak awal.
