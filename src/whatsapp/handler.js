@@ -22,6 +22,7 @@
 const { Gateway } = require('../gateway/client');
 const aiBot = require('./aiBot');
 const menuFlow = require('./menuFlow');
+const humanTyping = require('./humanTyping');
 
 /**
  * @param {string} deviceCode
@@ -129,7 +130,7 @@ async function handleMessage(deviceCode, sock, msg, gw) {
 
   // 6. Balas
   try {
-    await sock.sendMessage(jid, { text: matched.reply_text });
+    await balasViaHuman(deviceCode, sock, jid, matched.reply_text, api);
 
     // Lapor sebagai pesan keluar + is_reply (relasi ke matched rule)
     await api.reportMessage(deviceCode, {
@@ -154,6 +155,34 @@ async function handleMessage(deviceCode, sock, msg, gw) {
 }
 
 /**
+ * Kirim balasan dengan gaya mengetik manusia.
+ *
+ * Semua jalur keluar WAJIB lewat sini - rule manual, menu flow, dan AI.
+ * Kalau hanya AI yang memakai, rule manual dan menu (yang justru paling
+ * sering dikirim) tetap tiba dalam ~80 milidetik, dan perbedaan kecepatan
+ * antar jalur lebih mencurigakan daripada semuanya konsisten.
+ *
+ * Setting diambil dari api.php dengan cache TTL, jadi tidak ada request
+ * tambahan per pesan. Kalau settings gagal dibaca, fungsi ini tetap jalan
+ * dengan default - tidak ada jalur yang boleh berhenti hanya karena
+ * konfigurasi tidak terbaca.
+ *
+ * @param {string} deviceCode
+ * @param {object} sock
+ * @param {string} jid
+ * @param {string} text
+ * @param {object} api
+ */
+async function balasViaHuman(deviceCode, sock, jid, text, api) {
+  const cfg = await humanTyping.loadConfig(api);
+  const hasil = await humanTyping.sendHumanLike(sock, jid, text, cfg);
+
+  if (hasil.waitedMs > 0) {
+    console.log(`[${deviceCode}] ketik-manusia: tunggu ${Math.round(hasil.waitedMs / 100) / 10}s sebelum kirim`);
+  }
+}
+
+/**
  * Coba menjawab pesan dengan alur interactive menu flow.
  *
  * @returns {Promise<boolean>} true jika ditangani oleh flow menu, false jika diabaikan.
@@ -163,7 +192,7 @@ async function replyWithMenu(deviceCode, sock, jid, text, api) {
   if (!result.handled || !result.reply) return false;
 
   try {
-    await sock.sendMessage(jid, { text: result.reply });
+    await balasViaHuman(deviceCode, sock, jid, result.reply, api);
 
     await api.reportMessage(deviceCode, {
       direction: 'out',
@@ -229,7 +258,7 @@ async function replyWithAi(deviceCode, sock, jid, text, api) {
     // Kirim dulu, lapor kemudian. Urutan yang sama dengan rule manual di
     // bawah: kalau dibalik, Riwayat mencatat pesan keluar yang
     // sebenarnya gagal terkirim.
-    await sock.sendMessage(jid, { text: r.text });
+    await balasViaHuman(deviceCode, sock, jid, r.text, api);
 
     await api.reportMessage(deviceCode, {
       direction: 'out',

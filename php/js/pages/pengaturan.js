@@ -224,6 +224,54 @@ const PagePengaturan = {
       }))
     ]);
 
+    /* ---------- ketik manusia ---------- */
+    // Kartu terpisah dari Batas Anti-Ban, bukan digabung. Batas Anti-Ban
+    // mengatur SEBERAPA SERING boleh mengirim; kartu ini mengatur SEBERAPA
+    // LAMA menunggu sebelum membalas. Nama menunya mirip, tapi angka yang
+    // mengaturnya sangat berbeda - menaikkan satu tidak menaikkan yang
+    // lain, dan mencampur keduanya bikin operator salah baca.
+    const humanTypingFields = [
+      { key: 'HUMAN_TYPING', label: 'Aktifkan ketik manusia', help: '0 = langsung kirim seperti sebelumnya. 1 = Indikator "sedang mengetik" plus jeda sebelum kirim.' },
+      { key: 'HUMAN_REACTION_MIN_MS', label: 'Jeda reaksi min (ms)', help: 'Waktu baca pesan sebelum "mengetik" dimulai.' },
+      { key: 'HUMAN_REACTION_MAX_MS', label: 'Jeda reaksi maks (ms)', help: 'Dipilih acak di antara min dan maks.' },
+      { key: 'HUMAN_TYPING_MIN_MS', label: 'Lama "mengetik" min (ms)', help: 'Lantai. Balasan pendek pun tetap perlu waktu.' },
+      { key: 'HUMAN_TYPING_MAX_MS', label: 'Lama "mengetik" maks (ms)', help: 'Plafon. WhatsApp menghapus indikator sekitar 25 detik - jangan lebih dari itu.' },
+      { key: 'HUMAN_TYPING_CHAR_MS_MIN', label: 'Kecepatan ketik min (ms/karakter)', help: 'Orang mengetik sekitar 40-70 ms per karakter.' },
+      { key: 'HUMAN_TYPING_CHAR_MS_MAX', label: 'Kecepatan ketik maks (ms/karakter)', help: 'Dipilih acak per balasan.' }
+    ];
+
+    const humanTypingCard = el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('div', {}, [
+          el('h3', { text: 'Ketik Manusia' }),
+          el('div', { class: 'sub', text: 'Indikator "sedang mengetik" dan jeda sebelum kirim balasan' })
+        ]),
+        el('div', { class: 'spacer' }),
+        el('button', {
+          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveHumanTyping'
+        }, [icon('check', 13), 'Simpan'])
+      ]),
+      el('div', { class: 'alert alert-info' },
+        ['Berlaku untuk SEMUA balasan: AI Gemini, menu flow, dan rule manual. '
+         + 'Yang paling menurunkan risiko ban adalah jeda sebelum kirim - '
+         + 'balasan yang tiba seketika adalah sinyal bot paling mencolok. '
+         + 'Indikator "sedang mengetik" sendiri hanya terlihat di layar '
+         + 'lawan bicara, jadi jangan dianggapESSION sempurna.']),
+      el('div', { class: 'form-grid' }, humanTypingFields.map(function (f) {
+        return el('div', { class: 'form-row' }, [
+          el('label', { text: f.label, for: 'set_' + f.key }),
+          el('input', {
+            type: 'number', id: 'set_' + f.key, min: '0',
+            value: settings[f.key] === undefined ? '' : settings[f.key]
+          }),
+          el('div', { class: 'help', text: f.help })
+        ]);
+      })),
+      el('div', { class: 'help', text:
+        'Perubahan berlaku paling lama 60 detik. Node.js menyimpan setting '
+        + 'ini di cache supaya tidak ada request ke server untuk setiap pesan.' })
+    ]);
+
     /* ---------- WA SCHEDULE ---------- */
     // Di card sendiri, bukan di Operasional: jarak antar pesan untuk pesan
     // terjadwal BUKAN hal yang sama dengan jeda saat kirim. Menyamakan
@@ -378,7 +426,8 @@ el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
     ]);
 
     const node = el('div', {}, [
-      accountCard, tokenCard, antiBanCard, scheduleCard, opsCard, auditCard,
+      accountCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
+      opsCard, auditCard,
     ]);
 
     if (!PagePengaturan._wired) {
@@ -402,7 +451,7 @@ el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
 
 function wirePengaturan() {
   const need = ['btnSaveAntiBan', 'btnSaveSchedule', 'btnSaveOps',
-                'mPwSubmit', 'mTkCopy', 'mTkRotate']
+                'btnSaveHumanTyping', 'mPwSubmit', 'mTkCopy', 'mTkRotate']
     .map(function (id) { return $id(id); });
   if (need.some(function (n) { return !n; })) {
     console.warn('[pengaturan] markup kontrol tidak ditemukan, handler dilewati');
@@ -440,6 +489,15 @@ function wirePengaturan() {
     const keys = ['ADMIN_RATE_LIMIT', 'GATEWAY_RATE_LIMIT', 'RETENTION_DAYS',
                   'OFFLINE_AFTER_SEC', 'CLAIM_TIMEOUT_SEC'];
     saveSettings(keys, this);
+  });
+
+  $id('btnSaveHumanTyping').addEventListener('click', function () {
+    const keys = ['HUMAN_TYPING', 'HUMAN_REACTION_MIN_MS', 'HUMAN_REACTION_MAX_MS',
+                  'HUMAN_TYPING_MIN_MS', 'HUMAN_TYPING_MAX_MS',
+                  'HUMAN_TYPING_CHAR_MS_MIN', 'HUMAN_TYPING_CHAR_MS_MAX'];
+    // min 0, bukan 1: HUMAN_TYPING yang di-nol-kan itu switch MATI, dan
+    // operator harus bisa mematikan lewat form ini - itu gunanya.
+    saveSettings(keys, this, 0);
   });
 
   $id('mPwSubmit').addEventListener('click', function () {

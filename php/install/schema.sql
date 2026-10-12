@@ -412,7 +412,26 @@ INSERT IGNORE INTO `settings` (`skey`, `svalue`) VALUES
   -- WA SCHEDULE: jarak antar pesan (detik) untuk pesan terjadwal.
   -- Dipakai kalau form import tidak diisi.
   ('SCHEDULE_GAP_MIN_SEC',       '30'),
-  ('SCHEDULE_GAP_MAX_SEC',       '90'),
+  ('SCHEDULE_GAP_MAX_SEC',       '90'),
+  -- KETIK-MANUSIA: indikator "sedang mengetik" + jeda sebelum kirim.
+  --
+  -- Yang benar-benar menurunkan risiko ban adalah JEDA SEBELUM KIRIM.
+  -- Balasan yang tiba dalam ~80 milidetik adalah sinyal bot paling keras
+  -- yang ada, dan jeda antar pesan di worker tidak menolong di sini.
+  -- Indikator composing sendiri hanya dilihat lawan bicara di layarnya.
+  --
+  -- Reaksi = waktu baca pesan lalu memutuskan membalas.
+  -- Ketik  = durasi "sedang mengetik", mengikuti panjang balasan
+  --          (ms per karakter), dijepit antara MIN dan MAX.
+  -- MAX 25 detik karena WhatsApp menghapus indikator sekitar itu - lewat
+  -- dari situ jeda panjangnya terlihat tanpa alasan yang terlihat.
+  ('HUMAN_TYPING',               '1'),
+  ('HUMAN_REACTION_MIN_MS',      '800'),
+  ('HUMAN_REACTION_MAX_MS',      '2500'),
+  ('HUMAN_TYPING_MIN_MS',        '1200'),
+  ('HUMAN_TYPING_MAX_MS',        '25000'),
+  ('HUMAN_TYPING_CHAR_MS_MIN',   '40'),
+  ('HUMAN_TYPING_CHAR_MS_MAX',   '70'),
   -- Seberapa sering Node.js menanyakan jadwal yang sudah waktunya tiba.
   ('SCHEDULE_POLL_INTERVAL_SEC', '15'),
   -- Batas baris per sekali import (nilai atas Schedule::MAX_BATCH).

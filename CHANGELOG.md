@@ -2248,3 +2248,81 @@ saja melaporkannya.
 ### Test
 - `npm test` 330/330 PASS (naik dari 325)
 - `php tests/run.php` 13 suite LULUS
+
+## 2026-10-12 - Ketik manusia: indikator "sedang mengetik" + jeda sebelum kirim
+
+### Masalah
+- Ketiga jalur balasan mengirim pesan dengan \`await sock.sendMessage(...)\`
+  tepat setelah pesan masuk diproses. Balasan tiba dalam ~80 milidetik.
+- Balasan instan adalah sinyal bot paling mencolok yang ada - lebih keras
+  daripada jumlah pesan per jam, dan tidak bisa disembunyikan oleh jeda antar
+  pesan yang sudah ada di worker (itu jeda antar pesan broadcast, bukan jeda
+  sebelum membalas).
+
+### Yang berubah
+- \`src/whatsapp/humanTyping.js\` (baru)
+  - \`resolveConfig\`, \`pickReactionMs\`, \`pickTypingMs\`, \`sendHumanLike\`,
+    \`loadConfig\`.
+  - Urutan: jeda reaksi -> \`composing\` -> jeda ketik -> kirim -> \`available\`.
+- \`src/whatsapp/handler.js\`
+  - \`balasViaHuman()\` membungkus \`sendMessage\` di ketiga jalur: rule manual,
+    menu flow, dan AI. Tidak ada \`sock.sendMessage\` langsung yang tersisa.
+- \`php/js/pages/pengaturan.js\` - kartu baru **Ketik Manusia** dengan 7 field.
+- \`php/lib/settings.php\` - 7 kunci masuk \`Settings::writableKeys\`.
+- \`php/install/schema.sql\` - 7 kunci di-seed.
+
+### Keputusan
+- **Berlaku untuk semua jalur, bukan AI saja.** Kalau hanya AI yang memakai,
+  rule manual dan menu - yang justru paling sering dikirim - tetap instan.
+  Perbedaan kecepatan antar jalur lebih mencurigakan daripada semuanya
+  konsisten.
+- **Kecepatan ketik mengikuti panjang balasan** (40-70 ms per karakter),
+  bukan angka tetap. Balasan 300 karakter yang terkirim dalam 1 detik sama
+  saja terlihat seperti bot.
+- **Plafon 25 detik.** WhatsApp menghapus indikator composing sekitar itu.
+  Setelahnya jeda panjang terlihat tanpa indikator, dan justru lebih
+  mencurigakan.
+- **Kegagalan presence tidak boleh menggagalkan pengiriman.** Presence tidak
+  didukung untuk chat \`@lid\` dan sebagian grup; operator tidak boleh
+  kehilangan balasan hanya karena indikatornya tidak bisa ditampilkan.
+- **Cache settings 60 detik.** Tanpa cache, setiap pesan masuk memanggil
+  \`/settings\` ke api.php. Hasil GAGAL sengaja tidak di-cache, supaya
+  pemulihannya terjadi di pesan berikutnya, bukan setelah 60 detik diam.
+- **Default aktif.** Kalau modul gagal total, perilaku lama (balasan instan)
+  yang muncul - dan itu justru yang tidak diinginkan.
+
+### Catatan jujur soal "anti ban"
+Yang benar-benar menurunkan risiko adalah **jeda sebelum kirim**. Indikator
+"sedang mengetik" hanya dilihat lawan bicara di layarnya; tidak ada yang
+dikirim ke server WhatsApp untuk keperluan itu. Modul ini mengurangi satu
+sinyal bot yang paling keras, bukan menghilangkannya.
+
+### Validasi dengan mutation test
+- M1 kartu tidak masuk daftar render -> gagal 1 assertion
+- M2 \`btnSaveHumanTyping\` tidak ada di daftar \`need\` -> gagal 1 assertion
+- M3 satu kunci tidak dikirim saat simpan -> gagal 1 assertion
+- M4 batas bawah simpan 1 (switch tidak bisa dimatikan) -> gagal 1 assertion
+- Keempatnya dikembalikan, 9/9 hijau
+
+### Test
+- \`tests/unit/humanTyping.test.js\` (baru, 14 assertion) - menjalankan
+  \`sendHumanLike\` sungguhan dengan socket palsu dan sleep palsu
+- \`tests/unit/humanTypingDashboard.test.js\` (baru, 9 assertion) - kontrak
+  antara Node, dashboard, dan schema
+- \`tests/unit/handlerAiFlow.test.js\` - \`fakeGateway\` dapat
+  \`getAllSettings\` yang mematikan ketik-manusia + penjaga durasi
+- \`npm test\` 354/354 PASS
+- \`php tests/run.php\` 13 suite LULUS
+
+### Regresi yang sempat muncul tanpa terdeteksi
+Menyambungkan handler ke jeda nyata membuat \`handlerAiFlow.test.js\` berjalan
+**24,9 detik** dengan semua assertion hijau. Lambatnya tidak muncul di
+test mana pun - hanya di \`duration_ms\`, yang tidak pernah dibaca.
+
+Diperbaiki dengan \`getAllSettings()` yang mengembalikan \`HUMAN_TYPING: '0'\`
+di fakeGateway, plus test penjaga yang mengukur satu balasan dan menuntut
+di bawah 1 detik. Sekarang suite itu 0,3 detik.
+
+Pelajaran: \`sleep` yang tidak disuntik ke test akan menjadi biaya diam
+yang tidak terlihat. Modul yang menambah waktu harus selalu punya
+\`deps.sleep\` yang bisa dipalsukan.

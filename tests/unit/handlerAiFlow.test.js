@@ -25,7 +25,9 @@ const menuFlow = require('../../src/whatsapp/menuFlow');
 /** Gateway palsu yang mencatat semua panggilan dan mengembalikan hasil tetap. */
 function fakeGateway(opts) {
   const o = opts || {};
-  const calls = { getAiBot: 0, getReplies: 0, reportMessage: [], noteAiHit: 0 };
+  const calls = {
+    getAiBot: 0, getReplies: 0, reportMessage: [], noteAiHit: 0, settings: 0,
+  };
   return {
     calls,
     async getAiBot() {
@@ -36,6 +38,21 @@ function fakeGateway(opts) {
     async getReplies() {
       calls.getReplies += 1;
       return o.replies || [];
+    },
+    /**
+     * Ketik-manusia DIMATIKAN di sini dengan sengaja.
+     *
+     * Semua balasan di handler sekarang lewat balasViaHuman, yang menambah
+     * jeda reaksi + ketik beberapa detik. Tanpa baris ini, suite ini
+     * berjalan 25 detik dengan semua test tetap hijau - lambatnya tidak
+     * terlihat di assertion, hanya di duration_ms.
+     *
+     * Jalur ketik-manusia sendiri diuji di humanTyping.test.js dengan
+     * sleep palsu, jadi tidak ada yang hilang dengan mematikan di sini.
+     */
+    async getAllSettings() {
+      calls.settings += 1;
+      return { HUMAN_TYPING: '0' };
     },
     async reportMessage(code, payload) {
       calls.reportMessage.push(payload);
@@ -93,6 +110,35 @@ const RULE_MANUAL = [{ id: 7, keyword: 'ping', reply_text: 'pong', match_type: '
 test.beforeEach(() => { aiBot.resetForTest(); menuFlow.resetSessionsForTest(); });
 
 // ===========================================================================
+// ===========================================================================
+test('suite ini tidak boleh menunggu jeda humansimuasi sungguhan', async () => {
+  // Penjaga regresi untuk jeda yang muncul tiba-tiba.
+  //
+  // Semua balasan di handler sudah lewat balasViaHuman, yang menambah
+  // beberapa detik jeda nyata. Suite ini pernah berjalan 25 detik dengan
+  // SEMUA assertion hijau - tidak ada yang gagal, cuma lambat. Regresi
+  // seperti itu lolos karena tidak ada assertion tentang waktu.
+  //
+  // Test ini tidak mengukur durasi (itu rapuh di CI lambat). Yang diuji
+  // adalah penyebabnya: setting ketik-manusia harus mati di fakeGateway.
+  const humanTyping = require('../../src/whatsapp/humanTyping');
+  humanTyping.resetCache();
+
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const awal = Date.now();
+
+  await handleMessage('dev1', fakeSock(), personalMsg('ping'), gw);
+
+  const elapsed = Date.now() - awal;
+  assert.equal(gw.calls.settings > 0, true,
+    'fakeGateway harus punya getAllSettings, kalau tidak balasViaHuman '
+    + 'memakai default dan suite ini diam beberapa detik per balasan');
+
+  assert.ok(elapsed < 1000,
+    'satu balasan tidak boleh memakan ' + elapsed + ' ms di test. '
+    + 'Kalau ini gagal, HUMAN_TYPING di fakeGateway menyala lagi');
+});
+
 test('grup tidak pernah mencoba AI', async () => {
   const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
   const sock = fakeSock();

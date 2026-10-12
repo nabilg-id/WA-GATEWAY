@@ -117,6 +117,15 @@ final class Settings
             'SCHEDULE_GAP_MAX_SEC',
             'SCHEDULE_POLL_INTERVAL_SEC',
             'SCHEDULE_MAX_BATCH',
+            // KETIK-MANUSIA: jeda + indikator "sedang mengetik" sebelum
+            // mengirim balasan. Berlaku untuk AI, menu flow, dan rule manual.
+            'HUMAN_TYPING',
+            'HUMAN_REACTION_MIN_MS',
+            'HUMAN_REACTION_MAX_MS',
+            'HUMAN_TYPING_MIN_MS',
+            'HUMAN_TYPING_MAX_MS',
+            'HUMAN_TYPING_CHAR_MS_MIN',
+            'HUMAN_TYPING_CHAR_MS_MAX',
         ];
     }
 
