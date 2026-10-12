@@ -24,6 +24,37 @@
    tidak perlu menebak nama kolom.
    ========================================================================== */
 
+/**
+ * Opsi untuk dropdown template di form WA Schedule.
+ *
+ * Bentuk respons picker adalah {items: [...]}, BUKAN array langsung.
+ * Api.request() hanya membongkar envelope {success, data}, jadi yang sampai
+ * ke sini tetap objek - menulis (templates || []).map(...) melempar
+ * "templates.map is not a function" dan seluruh halaman gagal render,
+ * bukan cuma dropdownnya yang kosong.
+ *
+ * Function ini diuji langsung di scheduleTemplate.test.js karena itu
+ * bentuk respons yang paling sering berubah diam-diam.
+ *
+ * @param {{items?: Array}|Array|null} payload
+ * @returns {Array} daftar anak <option>
+ */
+function templateOptions(payload) {
+  const daftar = payload && Array.isArray(payload.items)
+    ? payload.items
+    : (Array.isArray(payload) ? payload : []);
+
+  return [el('option', { value: '', text: 'Pakai kolom PESAN dari file' })]
+    .concat(daftar
+      // Template tanpa id harus DILEWATI, bukan dibuatkan option dengan
+      // value "undefined". Value itu terkirim ke server sebagai id, dan
+      // operator akan mendapat penolakan yang tidak menjelaskan apa pun.
+      .filter(function (t) { return t && t.id !== undefined && t.id !== null && t.id !== ''; })
+      .map(function (t) {
+        return el('option', { value: String(t.id), text: String(t.name || '(tanpa nama)') });
+      }));
+}
+
 const PageJadwal = {
   title: 'WA Schedule',
   sub: 'Jadwalkan pesan dari file Excel, dikirim nanti dengan jeda aman',
@@ -57,14 +88,10 @@ const PageJadwal = {
       // Endpoint picker hanya mengirim id + nama, bukan isi template. Itu
       // disengaja: seluruh isi template milik semua user tidak ikut ter-
       // download ke browser hanya karena daftar ini dibuka.
-      Api.templatePicker().catch(function () { return []; })
+      Api.templatePicker().catch(function () { return { items: [] }; })
     ]);
 
-    const tplSel = el('select', { id: 'schedTemplate' }, [
-      el('option', { value: '', text: 'Pakai kolom PESAN dari file' })
-    ].concat((templates || []).map(function (t) {
-      return el('option', { value: String(t.id), text: t.name });
-    })));
+    const tplSel = el('select', { id: 'schedTemplate' }, templateOptions(templates));
 
     const sel = el('select', { id: 'schedDevice' });
     if (!devices.length) {

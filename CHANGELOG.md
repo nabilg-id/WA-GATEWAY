@@ -2463,3 +2463,50 @@ Test ketiga harus menjalankan halaman sungguhan sejak awal.
 - M2 kolom nomor ikut dilonggarkan saat `requireMessage:false\` -> 1 gagal
 - M3 kolom pesan tetap wajib walau ada pesan bawaan (PHP) -> 8 gagal
 - Ketiganya dikembalikan, semua hijau
+
+### Bug: WA Schedule gagal render - "templates.map is not a function"
+
+**Gejala:** \`(templates || []).map is not a function\`. Halaman WA Schedule
+tidak muncul sama sekali.
+
+**Penyebab:** endpoint \`/templates/picker\` membalas
+\`{success, data:{items:[...]}}\`. \`Api.request()\` hanya membongkar
+envelope sampai \`data\`, jadi yang sampai ke halaman adalah
+**objek** \`{items: [...]}\` - bukan array. Menulis
+\`(templates || []).map(...)\` memanggil \`.map()\` pada objek, dan
+itu langsung melempar.
+
+Yang membuatnya tidak ketahuan: \`|| []\` terlihat seperti penjaga
+keamanan, padahal justru menipu - nilainya truthy, jadi penjaganya tidak
+aktif dan error terjadi di baris berikutnya.
+
+**Perbaikan:** \`templateOptions()\` di jadwal.js menormalkan bentuk
+respons (objek \`{items}\`, array polos, null, atau bentuk rusak) sebelum
+dipetakan. Entri tanpa id dilewati, bukan dibuatkan option ber-value
+\`"undefined"\` - nilai itu akan terkirim ke server sebagai id template
+dan ditolak dengan pesan yang tidak menjelaskan apa pun.
+
+### Test
+\`tests/unit/scheduleTemplate.test.js\` +3 assertion yang MENJALANKAN
+\`templateOptions()\`:
+
+1. Bentuk resmi \`{items:[...]}\` menghasilkan opsi bawaan + N template.
+2. Enam bentuk respons lain (array, null, undefined, \`{}\`, string,
+   \`{items:'ngawur'}\`) tetap menghasilkan opsi bawaan - bentuk respons
+   akan berubah suatu saat, dan tidak boleh menjatuhkan halaman.
+3. Entri tanpa id tidak menghasilkan \`value="undefined"\`.
+
+### Validasi dengan mutation test
+- M1 \`payload.items\` tidak dibaca (bug aslinya) -> 2 assertion gagal
+- M2 entri tanpa id tidak dilewati -> 1 assertion gagal
+- Keduanya dikembalikan, 10/10 hijau
+
+### Pelajaran
+Ini bug keempat berturut-turut yang lolos dari test. Bedanya dengan yang
+lalu: test kali ini MEMANG MENJALANKAN kodenya dengan \`el()\` palsu,
+bukan hanya membaca teks file. Assertion \`Api.templatePicker()\` ada di
+commit sebelumnya sudah hijau selama ini karena hanya membuktikan
+endpoint-nya dipanggil - bukan bentuk apa yang dikembalikannya.
+
+Bentuk respons adalah kontrak, dan kontrak itu harus diuji, bukan
+diasumsikan.

@@ -91,6 +91,75 @@ test('kolom nomor tetap wajib walau pesan boleh dari template', () => {
 });
 
 // ===========================================================================
+// ===========================================================================
+/** Muat templateOptions() dari jadwal.js dengan el() palsu. */
+function muatTemplateOptions() {
+  const m = /function templateOptions\([\s\S]*?\n\}/.exec(JADWAL_SRC);
+  assert.ok(m, 'fungsi templateOptions tidak ditemukan di jadwal.js');
+
+  const factory = new Function('el', m[0] + '\nreturn templateOptions;');
+  return factory(function (tag, attrs, children) {
+    return {
+      tag, attrs: attrs || {},
+      children: (Array.isArray(children) ? children : (children ? [children] : [])),
+    };
+  });
+}
+
+// ===========================================================================
+test('picker membalas {items: [...]}, dan itu yang harus dibaca', () => {
+  // Ini bug yang sudah terjadi: Api.request() membongkar envelope
+  // {success, data}, jadi yang sampai ke halaman adalah {items: [...]}.
+  // Menulis (templates || []).map(...) melempar
+  // "templates.map is not a function" dan SELURUH halaman gagal render.
+  const build = muatTemplateOptions();
+
+  const opsi = build({ items: [{ id: 3, name: 'Promo Librari' }] });
+
+  assert.equal(opsi.length, 2,
+    'harus ada opsi bawaan + satu template. Panjang salah berarti isinya '
+    + 'bukan objek .items');
+  assert.equal(opsi[0].attrs.value, '',
+    'opsi pertama selalu "pakai kolom PESAN dari file"');
+  assert.equal(opsi[1].attrs.value, '3', 'value harus id template');
+  assert.equal(opsi[1].attrs.text, 'Promo Librari', 'label harus nama template');
+});
+
+// ===========================================================================
+test('dropdown tetap jalan untuk bentuk respons lain', () => {
+  // Bentuk respons berubah adalah hal yang terjadi, dan tidak boleh
+  // menjatuhkan seluruh halaman. Yang penting: selalu ada opsi bawaan.
+  const build = muatTemplateOptions();
+
+  [[], { items: [] }, null, undefined, {}, 'bukan json', { items: 'ngawur' }]
+    .forEach(function (bentuk) {
+      const opsi = build(bentuk);
+      assert.equal(opsi.length, 1,
+        'selalu harus ada minimal opsi bawaan untuk bentuk '
+        + JSON.stringify(bentuk));
+      assert.equal(opsi[0].attrs.value, '');
+    });
+});
+
+// ===========================================================================
+test('template tanpa id dilewati, bukan jadi value "undefined"', () => {
+  // Value "undefined" terkirim ke server sebagai id, dan server akan
+  // mencari template dengan id itu lalu menolaknya dengan pesan yang
+  // tidak menjelaskan apa pun.
+  const build = muatTemplateOptions();
+  const opsi = build({ items: [{ name: 'Tanpa Id' }, null, { id: 7, name: 'Ada Id' }] });
+
+  assert.equal(opsi.length, 2,
+    'opsi bawaan + satu template yang valid. Entri tanpa id harus dilewati');
+  assert.equal(opsi[1].attrs.value, '7');
+
+  opsi.forEach(function (o) {
+    assert.doesNotMatch(String(o.attrs.value), /undefined|null|NaN/,
+      'value option tidak boleh berisi nilai sampah');
+  });
+});
+
+// ===========================================================================
 test('dropdown template ada di form WA Schedule', () => {
   assert.match(JADWAL_SRC, /schedTemplate/,
     'form harus punya kontrol template');
