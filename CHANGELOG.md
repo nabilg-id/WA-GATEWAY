@@ -2129,3 +2129,59 @@ terpisah, karena `TestDb` membaca `config.php`. Konsekuensinya test
 `test_device_id.php` butuh FK sudah CASCADE; kalau dijalankan di instalasi
 yang migration-nya belum di-import, assertion FK akan gagal dengan pesan
 yang memang menjelaskan apa yang harus dilakukan.
+
+## 2026-10-12 - Preset interval WA Schedule di Pengaturan
+
+### Masalah
+- Operator ingin "kirim ke nomor-nomor tiap 5 menit". Satu-satunya cara
+  adalah mengisi dua field berlabel "Jarak minimum terjadwal (detik)" dan
+  "Jarak maksimum terjadwal (detik)" dengan angka 300. Tidak ada apa pun
+  di layar yang memberitahu bahwa 300 = 5 menit, jadi operator harus
+  menghitung sendiri di kepalanya dan tidak punya cara memeriksa apakah
+  angka yang ia ketik sudah benar.
+- Setting-nya sendiri sudah ada sejak awal (`SCHEDULE_GAP_MIN_SEC` /
+  `SCHEDULE_GAP_MAX_SEC`) dan sudah dibaca form WA Schedule sebagai
+  bawaan. Yang hilang adalah cara memakainya tanpa konversi mental.
+
+### Yang berubah
+- `php/js/pages/pengaturan.js`
+  - `SCHEDULE_PRESET_MENIT = [1, 3, 5, 10, 30]` - daftar dalam MENIT,
+    bukan detik, supaya labelnya yang dibaca operator bukan angkanya.
+  - `applySchedulePreset(sec)` mengisi minimum DAN maksimum sekaligus
+    dari satu nilai. Kalau hanya minimum yang terisi, batas atas tetap
+    nilai lama dan hasilnya tetap rentang acak.
+  - Tombol preset `chip-btn` di bawah form jarak, dengan
+    `data-sec` dihitung `menit * 60`.
+  - Peringatan di bawah preset: jeda tetap (min = maks) berbeda dari
+    jeda acak, dan preset 1 menit hanya untuk sedikit penerima.
+- `php/css/app.css`
+  - `.chip-btn` (tombol pill yang bisa diklik) dan `.preset-row` /
+    `.preset-label`. Warna diambil dari custom property yang sama dengan
+    `.chip`, bukan ditulis ulang per kelas.
+
+### Keputusan
+- **Preset, bukan mode "satu field".** Mode satu field ("isi 5 menit")
+  terlihat lebih sederhana, tapi ia menyembunyikan nilai yang benar-benar
+  dipakai gateway. Dua angka yang sama masih bisa diperiksa operator,
+  satu angka tidak bisa.
+- **Tidak ikut menyimpan.** Klik preset hanya mengisi field. Operator
+  tetap menekan Simpan seperti biasa - kalau preset ikut menyimpan, satu
+  klik tidak sengaja bisa menimpa pengaturan yang sudah benar.
+- **Preset 1 menit tetap ada**, dengan peringatan. Ia berguna untuk
+sedikit penerima; yang berbahaya adalah dipakai diam-diam ke banyak nomor.
+
+### Validasi dengan mutation test
+- Baris `max.value = String(sec);` sengaja dihapus dari
+  `applySchedulePreset()`. `schedulePreset.test.js` gagal pada 2
+  assertion dengan pesan "maksimum HARUS ikut terisi". Baris dipasang
+  lagi, 9/9 hijau.
+
+### Test
+- `tests/unit/schedulePreset.test.js` (baru, 9 assertion)
+- `npm test` 325/325 PASS
+- `php tests/run.php` 13 suite LULUS
+
+### Catatan
+- Dua koreksi yang saya lakukan sendiri selama pengerjaan: labelnya
+  sebenarnya sudah menyebut "(detik)", dan setting-nya sebenarnya sudah
+  terhubung ke form. Yang hilang hanya preset dan petunjuk konversinya.

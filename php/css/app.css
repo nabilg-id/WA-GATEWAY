@@ -995,6 +995,42 @@ td.actions .btn { margin-left: 5px; }
 
 .chip-off { background: rgba(var(--tint-rgb), 0.03); color: var(--text-3); text-decoration: line-through; }
 
+/* Chip yang bisa diklik (preset interval WA Schedule).
+   Warna diambil dari .chip, bukan ditulis ulang, supaya tema tetap
+   ganti di satu tempat. */
+.preset-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.preset-label {
+  font-size: 0.78rem;
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.chip-btn {
+  background: rgba(var(--tint-rgb), 0.06);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chip-btn:hover { background: rgba(var(--tint-rgb), 0.13); border-color: var(--tint); }
+
+.chip-btn:active { background: rgba(var(--tint-rgb), 0.2); }
+
+.chip-btn:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+
 .scroll-y { overflow-y: auto; }
 
 .msg-item {

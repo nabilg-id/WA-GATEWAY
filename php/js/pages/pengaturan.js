@@ -229,16 +229,63 @@ const PagePengaturan = {
     // terjadwal BUKAN hal yang sama dengan jeda saat kirim. Menyamakan
     // keduanya di satu daftar bikin operator menaikkan satu angka dan
     // mengira yang lain ikut aman.
-    const scheduleFields = [
-      { key: 'SCHEDULE_GAP_MIN_SEC', label: 'Jarak minimum terjadwal (detik)',
-        help: 'Bawaan untuk pesan terjadwal yang form importnya kosong.' },
-      { key: 'SCHEDULE_GAP_MAX_SEC', label: 'Jarak maksimum terjadwal (detik)',
-        help: 'Batas atas 3600 detik (1 jam).' },
-      { key: 'SCHEDULE_POLL_INTERVAL_SEC', label: 'Cek jadwal tiap (detik)',
-        help: 'Seberapa sering Node.js menanyakan jadwal yang sudah waktunya tiba.' },
-      { key: 'SCHEDULE_MAX_BATCH', label: 'Maks baris per import',
-        help: 'Baris melebihi batas dibuang dan dilaporkan, bukan dipotong diam-diam.' }
-    ];
+const scheduleFields = [
+  { key: 'SCHEDULE_GAP_MIN_SEC', label: 'Jarak minimum terjadwal (detik)',
+    help: 'Bawaan untuk pesan terjadwal yang form importnya kosong.' },
+  { key: 'SCHEDULE_GAP_MAX_SEC', label: 'Jarak maksimum terjadwal (detik)',
+    help: 'Batas atas 3600 detik (1 jam).' },
+  { key: 'SCHEDULE_POLL_INTERVAL_SEC', label: 'Cek jadwal tiap (detik)',
+    help: 'Seberapa sering Node.js menanyakan jadwal yang sudah waktunya tiba.' },
+  { key: 'SCHEDULE_MAX_BATCH', label: 'Maks baris per import',
+    help: 'Baris melebihi batas dibuang dan dilaporkan, bukan dipotong diam-diam.' }
+];
+
+/* --- preset interval ------------------------------------------------------
+ * Yang di bawah disimpan dalam MENIT, bukan detik.
+ *
+ * Alasannya praktis, bukan soal gaya: form ini satu-satunya tempat operator
+ * mengatakan "kirim tiap 5 menit", dan menulis 300 di situ tidak berarti apa
+ * pun tanpa konversi di kepala. Kalau daftar presetnya juga detik, operator
+ * tidak punya cara memastikan angka yang ia isi sudah benar kecuali menghitung
+ * ulang sendiri.
+ *
+ * Preset 1 menit tetap ada karena berguna untuk sedikit penerima - tapi pola
+ * tetap sependek itu justru yang paling gampang dideteksi WhatsApp dibanding
+ * jeda acak. Karena itu ada peringatan di bawah, dan karena itu preset kedua
+ * naik ke 3 menit.
+ * ------------------------------------------------------------------------ */
+const SCHEDULE_PRESET_MENIT = [1, 3, 5, 10, 30];
+
+/**
+ * Isi kedua field jarak sekaligus dari satu nilai detik.
+ *
+ * Minimum dan maksimum sengaja diisi nilai yang sama supaya jeda jadi
+ * tetap persis, bukan acak. Kalau hanya minimum yang terisi, batas atas
+ * tetap nilai lama - hasil akhirnya rentang acak, dan operator menekan
+ * preset lalu tidak melihat perubahan apa pun.
+ *
+ * @param {number} sec jeda dalam detik
+ * @returns {boolean} false kalau fieldnya tidak ada di markup
+ */
+function applySchedulePreset(sec) {
+  const min = $id('set_SCHEDULE_GAP_MIN_SEC');
+  const max = $id('set_SCHEDULE_GAP_MAX_SEC');
+  if (!min || !max) return false;
+  min.value = String(sec);
+  max.value = String(sec);
+  return true;
+}
+
+const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, [
+  el('span', { class: 'preset-label', text: 'Preset interval' }),
+  SCHEDULE_PRESET_MENIT.map(function (menit) {
+    return el('button', {
+      type: 'button',
+      class: 'chip-btn',
+      'data-sec': String(menit * 60)
+    }, [el('span', { text: menit + ' menit' })]);
+  })
+]);
 
     const scheduleCard = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
@@ -251,13 +298,19 @@ const PagePengaturan = {
           class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveSchedule'
         }, [icon('check', 13), 'Simpan'])
       ]),
-      el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
-        return el('div', { class: 'form-row' }, [
-          el('label', { text: f.label, for: 'set_' + f.key }),
-          el('input', { type: 'number', id: 'set_' + f.key, min: '1', value: settings[f.key] || '0' }),
-          el('div', { class: 'help', text: f.help })
-        ]);
-      }))
+el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
+      return el('div', { class: 'form-row' }, [
+        el('label', { text: f.label, for: 'set_' + f.key }),
+        el('input', { type: 'number', id: 'set_' + f.key, min: '1', value: settings[f.key] || '0' }),
+        el('div', { class: 'help', text: f.help })
+      ]);
+    })),
+    schedulePresetRow,
+    el('div', { class: 'help', text:
+      'Preset mengisi jarak minimum dan maksimum sekaligus, jadi jeda jadi '
+      + 'tetap. Berbeda = acak, dan acak lebih sulit dideteksi WhatsApp. '
+      + 'Preset 1 menit hanya untuk sedikit penerima - pola tetap sependek '
+      + 'itu tidak disarankan untuk banyak nomor.' })
     ]);
 
     /* ---------- rate limit & retensi ---------- */
@@ -367,6 +420,18 @@ function wirePengaturan() {
     // import membaca setting ini sebagai jeda 0.
     saveSettings(keys, this, 1);
   });
+
+  // Preset baru mengisi field; belum disimpan. Operator masih menekan
+  // Simpan seperti biasa - kalau preset ikut menyimpan, satu klik tidak
+  // sengaja bisa menimpa pengaturan yang sudah benar.
+  const preset = $id('schedPreset');
+  if (preset) {
+    $all('#schedPreset .chip-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        applySchedulePreset(Number(this.getAttribute('data-sec')));
+      });
+    });
+  }
 
   $id('btnSaveOps').addEventListener('click', function () {
     const keys = ['ADMIN_RATE_LIMIT', 'GATEWAY_RATE_LIMIT', 'RETENTION_DAYS',
