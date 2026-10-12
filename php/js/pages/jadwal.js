@@ -25,6 +25,92 @@
    ========================================================================== */
 
 /**
+ * Pindah mode input.
+ *
+ * Sumber yang ditinggali DIKOSONGKAN, bukan disembunyikan saja. Kalau
+ * tidak, memilih "Manual" setelah mengunggah file akan membuat operator
+ * lupa bahwa file lama masih tersimpan - dan preview berikutnya bisa
+ * membaca sumber yang salah.
+ *
+ * @param {'file'|'manual'} mode
+ * @param {object} hal PageJadwal
+ */
+function setInputMode(mode, hal) {
+  hal.inputMode = mode;
+
+  const file = $id('schedFileWrap');
+  const manual = $id('schedPasteWrap');
+  if (file) file.style.display = mode === 'file' ? '' : 'none';
+  if (manual) manual.style.display = mode === 'manual' ? '' : 'none';
+
+  const btnFile = $id('inputModeFile');
+  const btnManual = $id('inputModeManual');
+  if (btnFile) btnFile.classList.toggle('is-active', mode === 'file');
+  if (btnManual) btnManual.classList.toggle('is-active', mode === 'manual');
+
+  if (mode === 'manual') {
+    hal.pickedFile = null;
+    const input = $id('schedFile');
+    if (input) input.value = '';
+    const box = $id('schedFileNote');
+    if (box) renderInto(box, el('div', { class: 'help' }, 'Mode manual aktif.'));
+  } else {
+    const ta = $id('schedPaste');
+    if (ta) ta.value = '';
+  }
+
+  // Draft hasil preview lama tidak boleh dipakai lagi: isinya dihitung
+  // dari sumber input yang sekarang sudah tidak berlaku.
+  hal.draft = null;
+  if (typeof lockSaveButton === 'function') lockSaveButton(false);
+  const prev = $id('schedPreview');
+  if (prev) renderInto(prev, el('div', { class: 'help' },
+    'Mode input diganti. Periksa file lagi untuk melihat pratinjau yang benar.'));
+}
+
+/**
+ * Tanggal + jam dari picker digabung jadi satu string "Y-m-d H:i".
+ *
+ * Keduanya WAJIB ada. Kalau hanya tanggal, strtotime('2026-10-14') akan
+ * memakai jam SEKARANG - jadi jadwal bisa terkirim hari ini mesmo saat
+ * operator mengira "nanti" berarti besok.
+ *
+ * @returns {string} '' kalau salah satu belum diisi
+ */
+function gabungTanggalMulai() {
+  const d = (val('schedStartDate') || '').trim();
+  const t = (val('schedStartTime') || '').trim();
+  if (!d || !t) return '';
+  return d + ' ' + t;
+}
+
+/**
+ * Isi picker dengan waktu sekarang.
+ *
+ * `now` hanya dipakai test. Sengaja memakai komponen getFullYear/getMonth/
+ * getDate dan bukan toISOString(): toISOString() selalu UTC, jadi di zona
+ * WIB hasilnya bisa tertanggal sehari dan satu jam lebih mundur dari yang
+ * terlihat di layar operator.
+ *
+ * @param {Date} [now]
+ * @returns {string} "Y-m-d H:i" yang terisi
+ */
+function isiTanggalMulaiSekarang(now) {
+  const d = now || new Date();
+  const tanggal = d.getFullYear() + '-'
+    + String(d.getMonth() + 1).padStart(2, '0') + '-'
+    + String(d.getDate()).padStart(2, '0');
+  const jam = String(d.getHours()).padStart(2, '0') + ':'
+    + String(d.getMinutes()).padStart(2, '0');
+
+  const inDate = $id('schedStartDate');
+  const inTime = $id('schedStartTime');
+  if (inDate) inDate.value = tanggal;
+  if (inTime) inTime.value = jam;
+  return tanggal + ' ' + jam;
+}
+
+/**
  * Opsi untuk dropdown template di form WA Schedule.
  *
  * Bentuk respons picker adalah {items: [...]}, BUKAN array langsung.
@@ -63,6 +149,19 @@ const PageJadwal = {
 
   /** File yang sudah dibaca, siap dikirim ke server. */
   draft: null,
+
+  /**
+   * Sumber input yang sedang dipakai: 'file' atau 'manual'.
+   *
+   * Dulu keduanya ditumpuk dalam satu form dan operator harus memilih salah
+   * satu. Masalahnya memilih file MENGHAPUS isi textarea tanpa pemberitahuan,
+   * dan sebaliknya - jadi operator bisa mengira datanya masih utuh padahal
+   * yang terkirim yang lain. Sekarang keduanya mode yang eksplisit.
+   *
+   * Di sini, BUKAN sebagai baris di atas:: PageJadwal belum ada saat
+   * baris top-level dieksekusi.
+   */
+  inputMode: 'file',
 
   /**
    * File .xlsx yang dipilih, sudah jadi base64.
@@ -125,9 +224,17 @@ const PageJadwal = {
     // Tanggal mulai SATU KALI untuk seluruh file. Kalau file punya kolom
     // tanggal sendiri, kolom itu yang dipakai. Kalau tidak, semua baris
     // dihitung dari titik ini memakai jarak antar pesan.
-    const startInput = el('input', {
-      type: 'text', id: 'schedStartAt', autocomplete: 'off',
-      placeholder: '09/10/2026 14:30'
+    //
+    // Dipisah jadi picker tanggal dan jam, bukan satu field teks. Field
+    // teksnya jadi tempat salah ketik yang paling sering: formatnya beda
+    // sendiri dari yang server/file pakai, dan tidak ada yang mengarahkan.
+    // Input type=date/type=time sudah dipakai di halaman lain repo ini
+    // (Riwayat dan WA Bot), jadi tidak ada gaya baru di sini.
+    const startDate = el('input', {
+      type: 'date', id: 'schedStartDate', autocomplete: 'off'
+    });
+    const startTime = el('input', {
+      type: 'time', id: 'schedStartTime', autocomplete: 'off'
     });
 
     const node = el('div', {}, [
@@ -140,7 +247,7 @@ const PageJadwal = {
         el('div', { class: 'card-head' }, [
           el('div', {}, [
             el('h3', { text: 'Jadwalkan dari File' }),
-            el('div', { class: 'sub', text: 'File Excel (.xlsx). Wajib: nomor, pesan. Tanggal/jam opsional.' })
+            el('div', { class: 'sub', text: 'Jadwalkan pesan ke banyak nomor sekaligus, dikirim nanti dengan jeda aman.' })
           ]),
           el('div', { class: 'spacer' }),
           el('button', {
@@ -170,12 +277,17 @@ const PageJadwal = {
 
         el('div', { class: 'form-row' }, [
           el('label', { text: 'Tanggal Mulai' }),
-          startInput,
+          el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center' }, [
+            startDate, startTime,
+            el('button', {
+              class: 'btn btn-sm', type: 'button', onclick: function () { isiTanggalMulaiSekarang(); }
+            }, [icon('schedule', 13), 'Sekarang'])
+          ]),
           el('div', { class: 'help' },
-            'Isi kalau file tidak punya kolom tanggal/jam. Semua pesan dikirim ' +
-            'mulai dari waktu ini, lalu berikutnya dijaraki di atas. Boleh tulis ' +
-            '"besok 09:00". Kalau file sudah punya kolom tanggal, kolom itu ' +
-            'yang dipakai dan isian ini diabaikan.')
+            'Isi kalau file tidak punya kolom tanggal/jam. Semua pesan dikirim '
+            + 'mulai dari waktu ini, lalu berikutnya dijaraki di atas. Kalau '
+            + 'file sudah punya kolom tanggal, kolom itu yang dipakai dan '
+            + 'isian ini diabaikan.')
         ]),
 
         el('div', { class: 'form-row' }, [
@@ -191,23 +303,49 @@ const PageJadwal = {
         ]),
 
         el('div', { class: 'form-row' }, [
-          el('label', { text: 'File (.xlsx / .csv) atau Tempel Teks' }),
-          fileInput,
-          el('div', { class: 'help' },
-            'Pilih file .xlsx langsung dari Excel. File CSV/TSV dan salin-tempel '
-            + 'dari Excel tetap bisa dipakai.'),
-          el('div', { class: 'help', style: 'margin-top:4px' },
-            'Saran: format kolom nomor dan tanggal sebagai Teks di Excel '
-            + '(Format Cells > Text). Kalau tidak, Excel menyimpan keduanya '
-            + 'sebagai angka dan tanggal bisa terbaca sebagai angka serial.')
+          el('label', { text: 'Sumber Data' }),
+          el('div', { class: 'seg' }, [
+            el('button', {
+              type: 'button', class: 'seg-btn is-active', id: 'inputModeFile',
+              onclick: function () { setInputMode('file', PageJadwal); }
+            }, 'Upload File'),
+            el('button', {
+              type: 'button', class: 'seg-btn', id: 'inputModeManual',
+              onclick: function () { setInputMode('manual', PageJadwal); }
+            }, 'Isi Manual')
+          ]),
+          el('div', { class: 'help',
+            text: 'Dua mode terpisah. Berpindah mode menghapus isi mode '
+              + 'sebelumnya supaya tidak ada data lama yang ikut terkirim '
+              + 'tanpa terlihat.' })
         ]),
 
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Tempel Data (alternatif file)' }),
+        el('div', { class: 'form-row', id: 'schedFileWrap' }, [
+          el('label', { text: 'File (.xlsx / .csv)' }),
+          fileInput,
+          el('div', { id: 'schedFileNote' }, [
+            el('div', { class: 'help' },
+              'Pilih file .xlsx langsung dari Excel. File CSV/TSV dan '
+              + 'salin-tempel dari Excel tetap bisa dipakai.'),
+            el('div', { class: 'help', style: 'margin-top:4px' },
+              'Saran: format kolom nomor dan tanggal sebagai Teks di Excel '
+              + '(Format Cells > Text). Kalau tidak, Excel menyimpan keduanya '
+              + 'sebagai angka dan tanggal bisa terbaca sebagai angka serial.')
+          ])
+        ]),
+
+        el('div', { class: 'form-row', id: 'schedPasteWrap', style: 'display:none' }, [
+          el('label', { text: 'Data Manual' }),
           el('textarea', {
-            id: 'schedPaste', style: 'min-height:120px',
-            placeholder: 'nomor,pesan\n081234567890,Halo kak, promo hari ini\n081298765432,Halo kak juga'
-          })
+            id: 'schedPaste', style: 'min-height:140px',
+            placeholder: '081234567890\n081298765432'
+          }),
+          el('div', { class: 'help' },
+            'Satu nomor per baris. Kalau "Pesan (opsional)" di atas dikosongkan, '
+            + 'satu baris berisi dua kolom: nomor, lalu pesan. Kalau template '
+            + 'dipilih, kolom pesan boleh tidak ada dan otomatis terisi dari '
+            + 'template. Baris yang dipisah tab juga terbaca, jadi menyalin '
+            + 'langsung dari Excel tetap bisa.')
         ]),
 
         el('div', { class: 'chips' }, [
@@ -277,6 +415,11 @@ const PageJadwal = {
     return {
       node: node,
       mount: function () {
+        // Mode input disinkronkan dari render(), supaya wadah yang
+        // disembunyikan sesuai tombol yang aktif. Dilakukan lewat mount
+        // karena node baru masuk DOM di sini.
+        setInputMode(PageJadwal.inputMode, PageJadwal);
+
         PageJadwal.load();
 
         return startPolling(function () {
@@ -507,7 +650,7 @@ function buildImportPayload() {
   const device = val('schedDevice');
   if (!device) return { ok: false, payload: null, error: 'Pilih device dulu.' };
 
-  const startAt = val('schedStartAt');
+  const startAt = gabungTanggalMulai();
   const templateId = val('schedTemplate') || '';
 
   // --- Jalur .xlsx -----------------------------------------------------
@@ -550,9 +693,12 @@ function buildImportPayload() {
     return { ok: false, payload: null, error: parsed.error };
   }
 
-  const hasDateCol = parsed.mapped.date !== null
-    || parsed.mapped.time !== null
-    || parsed.mapped.when !== null;
+  // Pakai != null, bukan !== null. mapHeader() selalu mengisi kunci dengan
+  // null atau angka, tapi kalau mapped kosong atau null, undefined !== null
+  // bernilai true - dan itu membuat start_at diam-diam tidak ikut terkirim.
+  const hasDateCol = parsed.mapped.date != null
+    || parsed.mapped.time != null
+    || parsed.mapped.when != null;
 
   // start_at hanya relevan kalau file tidak punya waktu sendiri. Kalau
   // dikirim bareng file bertanggal, server mengabaikannya - tapi lebih baik

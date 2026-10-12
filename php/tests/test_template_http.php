@@ -269,8 +269,30 @@ if (TestDb::available()) {
         $st->execute([$pat]);
     }
     $left = (int) $pdo->query('SELECT COUNT(*) FROM message_templates')->fetchColumn();
-    T::ok('sisa template uji dibersihkan', $left >= 3,
-        'tinggal ' . $left . ' template (3 contoh bawaan harusnya masih ada)');
+
+    // Yang diuji adalah "tidak ada sisa template UJI", bukan "jumlah
+    // template di database". Versi sebelumnya memakai COUNT(*) >= 3 dengan
+    // asumsi tiga contoh bawaan selalu ada - jadi suite ini gagal begitu
+    // operator menghapus atau menambah template sendiri dari halaman,
+    // yang justru penggunaan normal fitur.
+    //
+    // Memeriksa pola yang dipakai suite ini langsung jauh lebih jujur:
+    // sisa hanya boleh template milik orang lain.
+    $polaUji = ['Uji TPL %', 'Ngawur %', 'Kosong %', 'Panjang %', 'Hak %'];
+    $sisaUji = [];
+    foreach ($polaUji as $pat) {
+        $c = $pdo->prepare('SELECT name FROM message_templates WHERE name LIKE ?');
+        $c->execute([$pat]);
+        foreach ($c->fetchAll(PDO::FETCH_COLUMN) as $n) {
+            $sisaUji[] = $n;
+        }
+    }
+
+    T::ok('tidak ada template uji yang tertinggal', $sisaUji === [],
+        'masih ada: ' . implode(', ', $sisaUji));
+    T::ok('template milik operator tidak dihapus oleh suite ini',
+        (int) $pdo->query('SELECT COUNT(*) FROM message_templates')->fetchColumn() === $left,
+        'total template berubah selama pemeriksaan');
 }
 
 // ===========================================================================

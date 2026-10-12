@@ -2510,3 +2510,88 @@ endpoint-nya dipanggil - bukan bentuk apa yang dikembalikannya.
 
 Bentuk respons adalah kontrak, dan kontrak itu harus diuji, bukan
 diasumsikan.
+
+## 2026-10-12 - WA Schedule: mode input terpisah + picker tanggal dan jam
+
+### Permintaan
+1. "buat terpisah ... bisa menggunakan file dan kita juga bisa mengisi
+   manual" - dua sumber input ditumpuk dalam satu form.
+2. "untuk tanggal mulai kasih pilihan yang biasa, jadi kita tinggal pilih
+   tanggal berapa, bulan apa, dan jam berapa" - sebelumnya satu field teks
+   dengan placeholder "09/10/2026 14:30".
+
+### Yang berubah
+- \`php/js/pages/jadwal.js\`
+  - Mode **Upload File** / **Isi Manual** dengan wadah terpisah.
+    Berpindah mode mengosongkan SUMBER YANG DITINGGALI - bukan yang baru
+    dipilih, supaya pekerjaan yang sedang diketik tidak ikut terhapus.
+  - \`schedStartDate\` (\`type=date\`) + \`schedStartTime\`
+    (\`type=time\`) menggantikan field teks, plus tombol **Sekarang**.
+  - \`gabungTanggalMulai()\`, \`isiTanggalMulaiSekarang(now)\`
+  - \`setInputMode(mode, hal)\` disinkronkan dari \`mount()\`
+  - \`hasDateCol\` memakai \`!= null\`, bukan \`!== null\`
+- \`php/css/app.css\` - \`.seg\` / \`.seg-btn\` / \`.seg-btn.is-active\`
+
+### Keputusan
+- **Native \`<input type=date>\` dan \`type=time\`**, bukan komponen kalender
+  sendiri. Repo ini sudah memakainya di Riwayat dan WA Bot, jadi tidak ada
+  gaya baru. Konsekuensinya: teks "besok 09:00" yang dulu diterima
+  \`strtotime()\` tidak bisa diketik lagi - tapi justru inilah yang diminta,
+  dan picker tidak bisa salah ketik format.
+- **Tanggal saja dianggap belum diisi.** \`strtotime('2026-10-14')\` memakai
+  jam SEKARANG, jadi jadwal bisa terkirim hari ini saat operator mengira
+  belum diisi berarti "nanti".
+- **Tombol Sekarang memakai komponen waktu lokal**, bukan \`toISOString()\`
+  yang selalu UTC - di WIB hasilnya bisa tertanggal sehari lebih awal dari
+  yang terlihat di layar operator.
+- **Berkas yang ditinggali dibuang, yang baru dipilih dipertahankan.**
+  Menghapus textarea saat operator baru berpindah ke mode Manual berarti
+  memdestroy pekerjaan yang sedang diketik.
+- **Judul kartu tidak lagi menyebut "Wajib: nomor, pesan"** - itu tidak lagi
+  selalu benar begitu template dipilih.
+
+### Test
+\`tests/unit/jadwalInputMode.test.js\` (baru, 9 assertion) yang
+MENJALANKAN \`jadwal.js\` di sandbox \`vm\`, merender, lalu menekan
+tombolnya.
+
+Test ini langsung menangkap satu bug yang saya buat sendiri: \`inputMode\`
+semula ditulis sebagai \`PageJadwal.inputMode = 'file'\` di baris top-level
+SEBELUM \`const PageJadwal\` ada - ReferenceError, halaman mati total.
+Kelas bug yang sama seperti \`applySchedulePreset\` dulu.
+
+Assertion tambahan yang lahir dari kejujuran test:
+- \`M3\` (ubah ke \`toISOString()\`)awalnya LULUS, karena jam 23:40 lokal
+  di UTC+7 jatuh di tanggal yang sama dalam UTC. Mutasinya tidak
+  terdeteksi di jam mesin. Ditambahkan assertion terpisah yang memeriksa
+  fungsi tidak memakai \`toISOString()\`, tanpa bergantung zona waktu.
+- **Nama icon salah tidak pernah ketahuan.** `icon()\` mengembalikan
+  \`ICONS[name] || ''\` - icon yang tidak ada menghasilkan `<svg>\` kosong
+  tanpa error. `icon('upload')\` dan `icon('clock')\` tidak ada; keduanya
+  diganti `schedule\` (yang memang gambar jam) dan tanpa ikon. Test
+  sekarang memeriksa SETIUP nama icon yang dipakai halaman ini benar-benar
+  ada di ICONS.
+
+### Validasi dengan mutation test
+- M1 sumber yang ditinggali tidak dikosongkan -> 1 assertion gagal
+- M2 tanggal saja dianggap cukup -> 1 assertion gagal
+- M3 jam pakai \`toISOString()\` (UTC) -> 1 assertion gagal
+- M4 input tanggal bukan \`type=date\` -> 1 assertion gagal
+- Keempatnya dikembalikan, 9/9 hijau
+
+### Test yang diperbaiki (bukan regresi)
+\`test_template_http.php\` gagal dengan "sisa template uji dibersihkan
+(tinggal 2 template)". itu BUKAN dari perubahan hari ini: di database
+hanya ada \`Salam Pembuka\` dan \`Pengetesan\`, sementara \`Promo Harian\`
+dan \`Pengingat Bayar\` sudah tidak ada -ada yang menghapus lewat halaman
+Template Pesan saat sesi ini berjalan.
+
+Assertion lamanya \`COUNT(*) >= 3\` mengasumsikan tiga contoh bawaan selalu
+ada, jadi suite ini akan gagal setiap kali operator mengelola template
+sendiri - yaitu penggunaan normal fitur itu. Sekarang yang diperiksa
+adalah benar-benar niatnya: tidak ada baris yang cocok dengan pola
+nama milik suite ini. Pola template milik operator tetap boleh ada.
+
+### Test
+- \`npm test\` 378/378 PASS
+- \`php tests/run.php\` 13 suite LULUS
