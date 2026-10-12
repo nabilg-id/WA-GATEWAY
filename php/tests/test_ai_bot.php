@@ -141,7 +141,7 @@ $first = $repo->upsert($deviceId, [
 ]);
 T::ok('upsert membuat baris pertama', is_array($first) && (int) $first['id'] > 0);
 T::eq('baris pertama nonaktif', 0, (int) $first['ai_enabled']);
-T::eq('model default gemini-2.5-flash', 'gemini-2.5-flash', (string) $first['ai_model']);
+T::eq('model default', AiBotRepo::DEFAULT_MODEL, (string) $first['ai_model']);
 
 // Dipanggil dua kali: harus memperbarui baris yang sama, bukan menambah.
 $second = $repo->upsert($deviceId, [
@@ -280,7 +280,7 @@ $get = Http::req('GET', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR);
 T::eq('GET ai-bot -> 200', 200, $get['code']);
 T::eq('device tanpa baris: ai_enabled false', false, $get['json']['data']['ai_enabled'] ?? null);
 T::eq('device tanpa baris: rule kosong', '', (string) ($get['json']['data']['ai_instruction'] ?? null));
-T::eq('device tanpa baris: model default', 'gemini-2.5-flash', (string) ($get['json']['data']['ai_model'] ?? null));
+T::eq('device tanpa baris: model default', AiBotRepo::DEFAULT_MODEL, (string) ($get['json']['data']['ai_model'] ?? null));
 T::eq('device tanpa baris: hit_count 0', 0, (int) ($get['json']['data']['hit_count'] ?? -1));
 
 $put = Http::req('PUT', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR, [
@@ -486,7 +486,7 @@ T::eq('semua lolos -> reason null', true, fieldIsNull($r['json']['data'] ?? [], 
 T::eq('device milik B memakai kunci B', $KEY_B, $r['json']['data']['api_key'] ?? null);
 T::ok('device milik B tidak memakai kunci A', strpos((string) $r['body'], $KEY_A) === false);
 T::eq('rule diteruskan utuh', 'Kamu admin toko.', (string) ($r['json']['data']['instruction'] ?? ''));
-T::eq('model diteruskan', 'gemini-2.5-flash', (string) ($r['json']['data']['model'] ?? ''));
+T::eq('model diteruskan', AiBotRepo::DEFAULT_MODEL, (string) ($r['json']['data']['model'] ?? ''));
 
 // Device milik A harus memakai kunci A.
 $dA = makeDev(['ai_enabled' => true, 'ai_instruction' => 'Kamu admin toko.'], $userA);
@@ -645,5 +645,36 @@ $sisaUser = (int) Db::fetchValue(
          OR full_name = 'User Uji AI B'"
 );
 T::eq('tidak ada user uji yang tertinggal di daftar user', 0, $sisaUser);
+
+T::group('WA BOT AI - model default harus sama di mana-mana');
+
+/**
+ * Model default ada di DUA tempat: konstanta AiBotRepo::DEFAULT_MODEL dan
+ * DEFAULT kolom di schema.sql. Kalau keduanya berbeda, instalasi baru
+ * diam-diam memakai model yang berbeda dari yang dipakai development -
+ * dan itu baru ketahuan kalau AI tiba-tiba tidak jalan atau biayanya naik.
+ *
+ * Model diganti dari gemini-2.5-flash ke gemini-3.5-flash-lite, dan
+ * schema.sql tertinggal. Test ini yang akan menangkapnya.
+ */
+require_once dirname(__DIR__) . '/lib/repository.php';
+T::eq(
+    'schema.sql memakai model yang sama dengan AiBotRepo::DEFAULT_MODEL',
+    AiBotRepo::DEFAULT_MODEL,
+    preg_match("/DEFAULT '(gemini-[a-z0-9.\-]+)'/", $schema, $m) ? $m[1] : '(tidak ketemu)'
+);
+
+// Fallback di aiBot.js juga harus sama. Kalau Node jatuh ke default karena
+// config tidak punya ai_model, dia akan memakai model yang berbeda dari
+// yang disimpan database.
+$aiBotJs = (string) @file_get_contents(dirname(__DIR__, 2) . '/src/whatsapp/aiBot.js');
+if ($aiBotJs !== '') {
+    preg_match("/cfg\.model \|\| '([^']+)'/", $aiBotJs, $js);
+    T::eq(
+        'aiBot.js fallback model sama dengan DEFAULT_MODEL',
+        AiBotRepo::DEFAULT_MODEL,
+        isset($js[1]) ? $js[1] : '(tidak ketemu)'
+    );
+}
 
 exit(T::summary());

@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS `ai_bots` (
   `device_id`      INT UNSIGNED NOT NULL,
   `ai_enabled`     TINYINT(1)   NOT NULL DEFAULT 0,
   `ai_instruction` TEXT         NULL,
-  `ai_model`       VARCHAR(64)  NOT NULL DEFAULT 'gemini-2.5-flash',
+  `ai_model`       VARCHAR(64)  NOT NULL DEFAULT 'gemini-3.5-flash-lite',
   `hit_count`      INT UNSIGNED NOT NULL DEFAULT 0,
   `last_used_at`   DATETIME     NULL,
   `created_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

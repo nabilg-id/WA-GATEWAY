@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 
 const { handleMessage } = require('../../src/whatsapp/handler');
 const aiBot = require('../../src/whatsapp/aiBot');
+const menuFlow = require('../../src/whatsapp/menuFlow');
 
 /** Gateway palsu yang mencatat semua panggilan dan mengembalikan hasil tetap. */
 function fakeGateway(opts) {
@@ -87,7 +88,9 @@ const RULE_MANUAL = [{ id: 7, keyword: 'ping', reply_text: 'pong', match_type: '
 // Cooldown dan breaker aiBot menyimpan state antar pesan. Kalau tidak
 // dibersihkan di antara test, satu test bisa membuat test berikutnya gagal
 // karena pesan kedua ke chat yang sama masih terkunci.
-test.beforeEach(() => { aiBot.resetForTest(); });
+// menuFlow juga harus direset agar pesan 'halo'/'ping' tidak tertangkap
+// oleh sesi menu yang tersisa dari test sebelumnya.
+test.beforeEach(() => { aiBot.resetForTest(); menuFlow.resetSessionsForTest(); });
 
 // ===========================================================================
 test('grup tidak pernah mencoba AI', async () => {
@@ -250,7 +253,7 @@ test('lima kegagalan AI membuka breaker dan AI berhenti dipanggil', async () => 
   for (let i = 0; i < aiBot.BREAKER_FAILS; i++) {
     const gw = fakeGateway({ ai: AI_OK, replies: [] });
     const sock = fakeSock();
-    const msg = personalMsg('halo');
+    const msg = personalMsg('apa kabar');
     msg.key.remoteJid = nomor[i];
     await handleMessage('dev1', sock, msg, gw);
   }
@@ -282,7 +285,7 @@ test('pesan masuk tetap tercatat walau AI tidak dipakai', async () => {
   const asli = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ candidates: [] }) });
   try {
-    await handleMessage('dev1', sock, personalMsg('halo'), gw);
+    await handleMessage('dev1', sock, personalMsg('apa kabar'), gw);
   } finally {
     globalThis.fetch = asli;
   }

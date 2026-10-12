@@ -188,6 +188,57 @@ masih `deleted_at IS NULL`. Diletakkan di bagian paling akhir dengan sengaja:
 kalau suite berhenti sebelum sections sebelumnya, device tertinggal akan
 ternyata sendiri pada suite berikutnya — jadi tidak bisa diam-diam lagi.
 
+### Model AI diganti ke `gemini-3.5-flash-lite`
+
+Model default diubah dari `gemini-2.5-flash` ke `gemini-3.5-flash-lite`
+(GA sejak Juli 2026). Model ini memang lebih murah — sekitar $0,30 per 1M
+token input dibanding 2.5 Flash — dan merupakan pengganti resmi untuk
+2.5 Flash, jadi tidak ada alasan menahannya.
+
+Model ada di **tiga** tempat: konstanta `AiBotRepo::DEFAULT_MODEL`, DEFAULT
+kolom di `schema.sql`, dan fallback di `aiBot.js`. `schema.sql` **tertinggal**
+di 2.5 Flash, jadi instalasi baru diam-diam akan memakai model yang berbeda
+dari development. Ketiganya sekarang disatukan dan ada test yang menjaga
+ketiganya sama — termasuk assertion lama yang tadinya menulis nama model
+secara manual, sekarang semuanya memakai konstanta.
+
+Timeout panggilan Gemini dinaikkan dari 8 ke 12 detik, karena model baru
+tidak selalu secepat 2.5 Flash. Konsekuensinya: kalau AI sedang lambat,
+rule manual baru menjawab setelah 12 detik, bukan 8.
+
+### Menu flow WA Bot untuk IoT dan website
+
+Menu bertingkat di WhatsApp: pelanggan mengetik `menu`, lalu memilih dengan
+mengetik nomor. Urutan di `handler.js` sekarang **menu flow → AI → rule
+manual**, jadi menu menang dulu.
+
+Isi menu ditulis untuk **IoT dan pembuatan website** sesuai bidang usaha
+owner. Dua submenu: **IoT** (Smart Home, Sensor & Monitoring, Otomasi &
+Integrasi) dan **Website** (Website & Landing Page, Toko Online, Perbaikan
+& Perawatan), plus Cara Pesan dan Tanya Harga.
+
+Sesi percakapan disimpan per nomor dengan TTL 15 menit. Kalau pelanggan
+diam lebih dari itu, state direset dan `1`/`2`/`3` lagi tidak akan terbaca
+sebagai pilihan menu — dia akan jatuh ke AI atau rule manual, sesuai
+urutan di atas.
+
+**Tidak ada angka harga di menu.** Owner belum menetapkan harga, dan angka
+yang dikarang akan jadi janji yang salah ke pelanggan. Menu Tanya Harga
+mengarahkan ke konsultasi admin, dan `tests/unit/menuFlow.test.js` menjaga
+supaya tidak ada `Rp`/`rb`/`juta` yang masuk diam-diam lagi. Test itu
+sudah dibuktikan: menyisipkan `Rp 50.000` membuatnya gagal.
+
+### Dua hal yang perlu diketahui sebelum dipakai
+
+**`halo` tidak pernah sampai ke AI.** Di `menuFlow.js`, teks `halo` (dan
+`menu`, `0`, `kembali`) langsung memicu menu. Pelanggan yang menyapa akan
+selalu mendapat menu, bukan jawaban AI. Kalau ini bukan yang diinginkan,
+hapus `halo` dari daftar pemicu - tapiIngat ini jugaRemove membuat sapaan
+pembeli tidak mendapat jawaban sama sekali.
+
+**Menunya tidak ada sakelarnya.** Aktif selama Node berjalan, tanpa toggle
+di dashboard. Menonaktifkannya berarti mengubah kode.
+
 ### Tombol menu salah di desktop: layar jadi hitam
 
 Tombol hamburger **muncul di desktop**, dan diklik hasilnya bukan sidebar

@@ -21,6 +21,7 @@
 
 const { Gateway } = require('../gateway/client');
 const aiBot = require('./aiBot');
+const menuFlow = require('./menuFlow');
 
 /**
  * @param {string} deviceCode
@@ -96,11 +97,15 @@ async function handleMessage(deviceCode, sock, msg, gw) {
   // 2. Hanya cari rule kalau ada teks. Sticker/audio tanpa caption tidak match.
   if (!text) return;
 
-  // 3. WA BOT - AI dicoba lebih dulu, HANYA untuk chat pribadi.
+  // 3. MENU FLOW BOT - Cek interaksi alur menu bertingkat (khusus chat pribadi)
+  if (!jid.endsWith('@g.us') && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast')) {
+    if (await replyWithMenu(deviceCode, sock, jid, text, api)) return;
+  }
+
+  // 4. WA BOT - AI dicoba berikutnya, HANYA untuk chat pribadi.
   //
-  // Urutan ini disengaja. AI menang dulu supaya rule manual tidak perlu
-  // ditulis untuk setiap variasi kalimat, tapi rule manual tetap utuh dan
-  // langsung berlaku lagi begitu AI dimatikan.
+  // Urutan ini disengaja. Flow menu menang dulu jika user memilih nomor menu,
+  // lalu AI menjawab pesan bebas, dan jika AI nonaktif akan turun ke auto-reply manual.
   //
   // Di grup AI dilewati sepenuhnya: bot yang menembak balasan ke semua
   // orang di grup adalah cara tercepat untuk kena ban. Endpoint config AI
@@ -149,6 +154,41 @@ async function handleMessage(deviceCode, sock, msg, gw) {
 }
 
 /**
+ * Coba menjawab pesan dengan alur interactive menu flow.
+ *
+ * @returns {Promise<boolean>} true jika ditangani oleh flow menu, false jika diabaikan.
+ */
+async function replyWithMenu(deviceCode, sock, jid, text, api) {
+  const result = menuFlow.handleMenuFlow(jid, text);
+  if (!result.handled || !result.reply) return false;
+
+  try {
+    await sock.sendMessage(jid, { text: result.reply });
+
+    await api.reportMessage(deviceCode, {
+      direction: 'out',
+      sender_jid: sock.user ? sock.user.id : deviceCode,
+      chat_jid: jid,
+      sender_phone: null,
+      sender_name: null,
+      text: result.reply,
+      message_type: 'text',
+      is_reply: 1,
+      matched_reply_id: null,
+      source: 'bot',
+      status: 'sent',
+      wa_message_id: null,
+    });
+
+    console.log(`[${deviceCode}] menu flow balas ke ${jid}: "${truncate(result.reply, 40)}"`);
+    return true;
+  } catch (e) {
+    console.error(`[${deviceCode}] gagal kirim balasan menu flow:`, e.message);
+    return false;
+  }
+}
+
+/**
  * Coba menjawab satu pesan dengan AI.
  *
  * @returns {Promise<boolean>} true kalau AI yang menjawab dan pemanggil
@@ -157,7 +197,8 @@ async function handleMessage(deviceCode, sock, msg, gw) {
  */
 async function replyWithAi(deviceCode, sock, jid, text, api) {
   const isGroup = jid.endsWith('@g.us');
-  if (isGroup) return false;
+  const isChannel = jid.endsWith('@newsletter') || jid.endsWith('@broadcast');
+  if (isGroup || isChannel) return false;
 
   let config = null;
   try {
@@ -314,4 +355,4 @@ function truncate(s, n) {
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 }
 
-module.exports = { handleMessage, replyWithAi, matchRule, inTimeWindow };
+module.exports = { handleMessage, replyWithMenu, replyWithAi, matchRule, inTimeWindow };

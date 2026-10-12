@@ -91,3 +91,5 @@ desktop.ini
 .idea/
 .vscode/
 *.sublime-*
+# Artefak graphify (kode graph, bukan bagian dari aplikasi)
+graphify-out/

@@ -29,7 +29,7 @@ const COOLDOWN_MS = 10000;
 const BREAKER_FAILS = 5;
 const BREAKER_MS = 600000;
 const MAX_REPLY_CHARS = 4000;
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MS = 12000;
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
@@ -140,7 +140,7 @@ async function askGemini(config, text) {
   if (!key) return { ok: false, text: '', error: 'no_api_key' };
 
   const prompt = buildPrompt(cfg.instruction, text);
-  const model = String(cfg.model || 'gemini-2.5-flash');
+  const model = String(cfg.model || 'gemini-3.5-flash-lite');
   const url = API_BASE + model + ':generateContent';
 
   const controller = new AbortController();
