@@ -120,10 +120,10 @@ test('WA Schedule hanya ada di satu group', () => {
 // urutan di dalam group
 // ---------------------------------------------------------------------------
 
-test('urutan di group WhatsApp: Sender -> Schedule -> WA Bot', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Bot'],
+test('urutan di group WhatsApp: Sender -> Schedule -> Blast -> WA Bot', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Blast', 'WA Bot'],
     'urutan mengikuti urutan pemakaian: kirim manual, lalu broadcast terjadwal, '
-    + 'lalu bot balasan otomatis');
+    + 'lalu blast feedback, lalu bot balasan otomatis');
 });
 
 test('WA Contact Saver tidak lagi muncul di sidebar', () => {

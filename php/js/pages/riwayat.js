@@ -6,7 +6,7 @@ const PageRiwayat = {
   title: 'Riwayat',
   sub: 'Semua pesan masuk dan keluar',
   filters: {
-    device_id: '', direction: '', source: '', search: '',
+    device_id: '', direction: '', status: '', source: '', search: '',
     date_from: '', date_to: '', limit: 25, cursor: null
   },
   devices: [],
@@ -68,6 +68,7 @@ const PageRiwayat = {
       limit: f.limit,
       device_id: f.device_id,
       direction: f.direction,
+      status: f.status,
       source: f.source,
       search: f.search,
       date_from: f.date_from,
@@ -157,6 +158,18 @@ function buildFilterBar() {
   ]);
   srcSel.value = f.source;
 
+  const statusSel = el('select', {
+    id: 'fStatus',
+    onchange: function () { f.status = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
+  }, [
+    el('option', { value: '', text: 'Semua status' }),
+    el('option', { value: 'sent', text: 'Berhasil (Terkirim)' }),
+    el('option', { value: 'failed', text: 'Gagal' }),
+    el('option', { value: 'received', text: 'Diterima' }),
+    el('option', { value: 'queued', text: 'Antre / Menunggu' })
+  ]);
+  statusSel.value = f.status || '';
+
   const from = el('input', {
     type: 'date', id: 'fFrom', value: f.date_from,
     onchange: function () { f.date_from = this.value; PageRiwayat.filters.cursor = null; PageRiwayat.reload(); }
@@ -190,12 +203,13 @@ function buildFilterBar() {
 
   return el('div', { class: 'toolbar' }, [
     el('div', { class: 'grow' }, [el('label', { text: 'Cari' }), search]),
-    el('div', { style: 'min-width:180px' }, [el('label', { text: 'Device' }), deviceSel]),
-    el('div', { style: 'min-width:130px' }, [el('label', { text: 'Arah' }), dirSel]),
-    el('div', { style: 'min-width:130px' }, [el('label', { text: 'Sumber' }), srcSel]),
+    el('div', { style: 'min-width:160px' }, [el('label', { text: 'Device' }), deviceSel]),
+    el('div', { style: 'min-width:120px' }, [el('label', { text: 'Status' }), statusSel]),
+    el('div', { style: 'min-width:120px' }, [el('label', { text: 'Arah' }), dirSel]),
+    el('div', { style: 'min-width:120px' }, [el('label', { text: 'Sumber' }), srcSel]),
     el('div', {}, [el('label', { text: 'Dari' }), from]),
     el('div', {}, [el('label', { text: 'Sampai' }), to]),
-    el('div', { style: 'min-width:120px' }, [el('label', { text: 'Per halaman' }), limitSel]),
+    el('div', { style: 'min-width:110px' }, [el('label', { text: 'Per halaman' }), limitSel]),
     el('button', {
       class: 'btn', type: 'button', title: 'Reset filter',
       onclick: function () { PageRiwayat.resetFilters(); }
@@ -212,7 +226,7 @@ PageRiwayat.reload = function () {
 
 PageRiwayat.resetFilters = function () {
   PageRiwayat.filters = {
-    device_id: '', direction: '', source: '', search: '',
+    device_id: '', direction: '', status: '', source: '', search: '',
     date_from: '', date_to: '', limit: 25, cursor: null
   };
   PageRiwayat.nextCursor = null;
@@ -227,8 +241,10 @@ function messageTable(items) {
       el('thead', {}, [
         el('tr', {}, [
           el('th', { class: 'nowrap', text: 'Waktu' }),
+          el('th', { class: 'nowrap', text: 'Status' }),
           el('th', { class: 'nowrap', text: 'Arah' }),
           el('th', { text: 'Pengirim' }),
+          el('th', { text: 'Penerima' }),
           el('th', { text: 'Isi' }),
           el('th', { class: 'nowrap', text: 'Sumber' }),
           el('th', { class: 'nowrap', text: 'Device' })
@@ -236,29 +252,57 @@ function messageTable(items) {
       ]),
       el('tbody', {}, items.map(function (m) {
         const isOut = m.direction === 'out';
-        const phone = m.pretty_phone || null;
+        const senderPhone = m.pretty_phone || (m.sender_phone ? m.sender_phone : (m.sender_jid ? m.sender_jid.split('@')[0] : '-'));
+        const senderUsername = m.sender_name && m.sender_name !== 'noname' ? m.sender_name : 'noname';
 
+        // Target / Penerima
+        const targetPhone = m.target_phone || (m.chat_jid ? m.chat_jid.split('@')[0] : '-');
+        const targetUsername = m.target_name && m.target_name !== 'noname' ? m.target_name : 'noname';
+
+        // Status Berhasil / Gagal
+        const isSuccess = (m.status === 'sent' || m.status === 'delivered' || m.status === 'read' || m.status === 'received');
+        const isFailed = (m.status === 'failed');
+        const statusBadgeEl = isFailed
+          ? el('span', { class: 'badge badge-danger', title: m.error || 'Pengiriman gagal' }, [
+              el('span', { class: 'dot dot-danger' }), 'Gagal'
+            ])
+          : (isSuccess
+              ? el('span', { class: 'badge badge-ok' }, [
+                  el('span', { class: 'dot dot-ok' }), 'Berhasil'
+                ])
+              : el('span', { class: 'badge badge-warn' }, [
+                  el('span', { class: 'dot dot-warn' }), 'Menunggu'
+                ])
+            );
+
+        // Kolom Pengirim (Nomor + Username/noname)
         const senderCell = el('td', {}, [
           el('div', { class: 'cell-strong' }, [
-            m.sender_name
-              ? el('span', { text: m.sender_name })
-              : el('span', { text: phone || truncate(m.sender_jid, 22) })
+            el('span', { text: senderUsername })
           ]),
-          el('div', { class: 'cell-sub' }, [
-            phone
-              ? el('span', { class: 'mono', text: phone })
-              : el('span', { class: 'mono', text: truncate(m.sender_jid, 26) })
+          el('div', { class: 'cell-sub mono' }, [
+            el('span', { text: senderPhone })
           ]),
           m.is_lid
-            ? el('div', {}, [el('span', { class: 'badge badge-muted', title: 'WhatsApp memakai identitas LID, nomor asli tidak selalu tersedia',
-                text: 'LID' })])
+            ? el('div', {}, [el('span', { class: 'badge badge-muted', title: 'WhatsApp memakai identitas LID', text: 'LID' })])
             : null
+        ]);
+
+        // Kolom Penerima (Nomor + Username/noname)
+        const recipientCell = el('td', {}, [
+          el('div', { class: 'cell-strong' }, [
+            el('span', { text: targetUsername })
+          ]),
+          el('div', { class: 'cell-sub mono' }, [
+            el('span', { text: targetPhone })
+          ])
         ]);
 
         return el('tr', {}, [
           el('td', { class: 'nowrap' }, [
             el('div', { class: 'cell-sub', text: fmtDateTime(m.created_at) })
           ]),
+          el('td', { class: 'nowrap' }, [statusBadgeEl]),
           el('td', { class: 'nowrap' }, [
             el('span', { class: 'badge ' + (isOut ? 'badge-info' : 'badge-muted') },
               [isOut ? 'Keluar' : 'Masuk']),
@@ -266,9 +310,10 @@ function messageTable(items) {
               [el('span', { class: 'badge badge-warn', text: 'bot' })]) : null
           ]),
           senderCell,
+          recipientCell,
           el('td', {}, [
             el('div', { style: 'white-space:pre-wrap;word-break:break-word', text: truncate(m.text || '(tanpa teks)', 160) }),
-            m.status === 'failed' && m.error
+            isFailed && m.error
               ? el('div', { class: 'cell-sub', style: 'color:var(--danger)', text: m.error })
               : null
           ]),

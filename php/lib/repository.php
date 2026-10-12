@@ -785,10 +785,20 @@ final class MessageRepo
         $total = (int) Db::fetchValue("SELECT COUNT(*) FROM messages m WHERE {$whereSql}", $params);
 
         foreach ($rows as $i => $r) {
-            $rows[$i]['pretty_phone'] = $r['sender_phone'] !== null
+            $senderRawPhone = $r['sender_phone'] !== null
                 ? Validate::prettyPhone((string) $r['sender_phone'])
                 : Validate::prettyPhone((string) $r['sender_jid']);
+            $rows[$i]['pretty_phone'] = $senderRawPhone;
             $rows[$i]['is_lid'] = strpos((string) $r['sender_jid'], '@lid') !== false;
+
+            // Penerima (target / chat_jid)
+            $isGroup = strpos((string) $r['chat_jid'], '@g.us') !== false;
+            $targetRaw = explode('@', (string) $r['chat_jid'])[0] ?? '';
+            $rows[$i]['target_phone'] = !$isGroup ? Validate::prettyPhone($targetRaw) : $targetRaw;
+            $rows[$i]['target_name'] = !empty($r['chat_name']) ? (string) $r['chat_name'] : 'noname';
+            if (empty($rows[$i]['sender_name'])) {
+                $rows[$i]['sender_name'] = 'noname';
+            }
         }
 
         $nextCursor = null;

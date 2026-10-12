@@ -340,5 +340,17 @@ const Api = {
 
   // ----------------------------------------------------------- dashboard ---
 
-  summary() { return Api.get('/dashboard/summary'); }
+  summary() { return Api.get('/dashboard/summary'); },
+
+  // ------------------------------------------------------------- blast ---
+
+  blastCampaigns(params) { return Api.get('/blast/campaigns' + qs(params)); },
+  createBlastCampaign(data) { return Api.post('/blast/campaigns', data); },
+  blastRecipients(campaignId, params) {
+    return Api.get('/blast/campaigns/' + encodeURIComponent(campaignId) + '/recipients' + qs(params));
+  },
+  blastFeedbacks(params) { return Api.get('/blast/feedbacks' + qs(params)); },
+  forwardBlastFeedback(recipientId, body) {
+    return Api.post('/blast/feedbacks/' + encodeURIComponent(recipientId) + '/forward', body || {});
+  }
 };

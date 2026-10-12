@@ -48,6 +48,8 @@ require_once $BASE . '/lib/schedule.php';
 require_once $BASE . '/lib/template.php';
 require_once $BASE . '/lib/xlsx.php';
 require_once $BASE . '/lib/google_auth.php';
+require_once $BASE . '/lib/blast_migration.php';
+require_once $BASE . '/lib/blast_repo.php';
 
 // Error handling: jangan pernah tampilkan stack trace ke user
 ini_set('display_errors', '0');
@@ -187,7 +189,7 @@ if ($isGatewayPath) {
 $R = Router::make();
 
 // Rute dipisah per area di php/routes/. Setiap file memakai $R dari sini.
-foreach (['auth', 'devices', 'replies', 'messages', 'contacts', 'send', 'schedule', 'gateway', 'settings', 'cron'] as $__routeFile) {
+foreach (['auth', 'devices', 'replies', 'messages', 'contacts', 'send', 'schedule', 'gateway', 'settings', 'cron', 'blast'] as $__routeFile) {
     require __DIR__ . '/routes/' . $__routeFile . '.php';
 }
 unset($__routeFile);

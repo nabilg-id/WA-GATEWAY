@@ -126,6 +126,9 @@ final class Settings
             'HUMAN_TYPING_MAX_MS',
             'HUMAN_TYPING_CHAR_MS_MIN',
             'HUMAN_TYPING_CHAR_MS_MAX',
+            // WA BLAST & FORWARD FEEDBACK
+            'OWNER_PHONE',
+            'FORWARD_FEEDBACK_ENABLED',
         ];
     }
 
