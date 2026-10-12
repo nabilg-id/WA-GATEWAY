@@ -168,6 +168,20 @@ const Api = {
     });
   },
 
+  googleConfig() {
+    return Api.request('GET', '/auth/google/config', null,
+      { csrf: false, retryCsrf: false });
+  },
+
+  googleLogin(payload) {
+    return Api.request('POST', '/auth/google', payload,
+      { csrf: false, retryCsrf: false }
+    ).then(function (d) {
+      csrfToken = (d && d.csrf) || '';
+      return d;
+    });
+  },
+
   /**
    * Buat akun baru.
    *

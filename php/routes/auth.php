@@ -104,6 +104,64 @@ $R->get('/api/v1/auth/register-status', function (array $p): void {
     ]);
 });
 
+// ===================== GOOGLE OAUTH =======================================
+
+$R->get('/api/v1/auth/google/config', function (array $p): void {
+    $cfg = GoogleAuth::getConfig();
+    ApiResponse::ok([
+        'enabled'   => ($cfg['client_id'] !== ''),
+        'client_id' => $cfg['client_id'],
+    ]);
+});
+
+$R->post('/api/v1/auth/google', function (array $p): void {
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['credential', 'code', 'redirect_uri']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $credential  = trim(Validate::str($body, 'credential'));
+    $code        = trim(Validate::str($body, 'code'));
+    $redirectUri = trim(Validate::str($body, 'redirect_uri'));
+    $ip          = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+
+    if ($credential === '' && $code === '') {
+        ApiResponse::validation(['fields' => ['credential' => 'ID Token (credential) atau authorization code wajib diisi.']]);
+    }
+
+    // 1. Verifikasi ID Token atau Code
+    if ($credential !== '') {
+        $verify = GoogleAuth::verifyIdToken($credential);
+    } else {
+        $verify = GoogleAuth::exchangeCode($code, $redirectUri);
+    }
+
+    if (!$verify['ok']) {
+        Audit::log('login.google.rejected', 'users', null, [
+            'ip'    => $ip,
+            'error' => $verify['error'],
+        ]);
+        ApiResponse::fail($verify['error'], 401);
+    }
+
+    // 2. Login atau register
+    $login = GoogleAuth::loginOrRegister($verify['data'], $ip);
+    if (!$login['ok']) {
+        ApiResponse::fail($login['error'], 403);
+    }
+
+    ApiResponse::ok([
+        'user' => [
+            'id'        => (int) $login['user']['id'],
+            'username'  => $login['user']['username'],
+            'full_name' => $login['user']['full_name'],
+            'role'      => $login['user']['role'],
+        ],
+        'csrf' => Auth::csrfToken(),
+    ]);
+});
+
 $R->post('/api/v1/auth/logout', function (array $p): void {
     Auth::logout();
     ApiResponse::ok(['message' => 'Berhasil logout.']);

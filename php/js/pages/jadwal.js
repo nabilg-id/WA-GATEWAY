@@ -130,14 +130,14 @@ function duaDigit(n) {
  */
 function gabungTanggalMulai() {
   const d = (val('schedStartDate') || '').trim();
-  const t = (val('schedStartTime') || '').trim();
+  // Jam kosong di-default ke 00:00 supaya user tidak perlu mengisi dua field
+  // hanya untuk menjadwalkan "mulai tengah malam". Tanggal WAJIB ada; tanpa
+  // tanggal kita tidak tahu hari apa - default tidak masuk akal.
+  const t = (val('schedStartTime') || '').trim() || '00:00';
 
-  // Keduanya WAJIB ada. Kalau tanggal tanpa jam, strtotime('2026-10-14')
-  // memakai jam SEKARANG - jadi jadwal bisa terkirim hari ini saat
-  // operator mengira belum diisi berarti "nanti".
-  if (!d || !t) return '';
+  if (!d) return '';
 
-  // Pengaman, bukan untuk류 kehilangan. Browser tidak pernah menghasilkan
+  // Pengaman, bukan untuk kehilangan. Browser tidak pernah menghasilkan
   // tanggal yang tidak ada lewat input type=date, tapi validasi ini
   // menjaga agar format yang salah dari sumber lain tidak lolos diam-diam.
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
@@ -149,14 +149,12 @@ function gabungTanggalMulai() {
 
   if (!bln || !hari || hari > hariDalamBulan(thn, bln)) return '';
 
-  // Jam harus HH:MM yang benar-benar ada. Dua digit saja tidak cukup -
-  // "99:99" lolos format tapi tidak pernah ada, dan import ditolak dengan
-  // "tanggal mulai tidak valid" yang tidak menjelaskan apa pun.
-  const jamParts = /^(\d{2}):(\d{2})$/.exec(t);
+  // Jam harus HH:MM yang benar-benar ada (detik opsional).
+  const jamParts = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(t);
   if (!jamParts) return '';
   if (Number(jamParts[1]) > 23 || Number(jamParts[2]) > 59) return '';
 
-  return d + ' ' + t;
+  return d + ' ' + jamParts[1] + ':' + jamParts[2];
 }
 
 
@@ -856,7 +854,10 @@ function saveImport() {
   }).then(function (yes) {
     if (!yes) return;
 
-    Api.importSchedules(PageJadwal.draft).then(function (r) {
+    const payload = Object.assign({}, PageJadwal.draft);
+    delete payload.preview;
+
+    Api.importSchedules(payload).then(function (r) {
       Toast.ok(fmtNum(r.created || 0) + ' pesan dijadwalkan.');
 
       const parts = [];

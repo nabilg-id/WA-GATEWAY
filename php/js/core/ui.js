@@ -58,6 +58,19 @@ const Toast = {
         Toast.show('Sesi habis. Silakan login ulang.', 'warn');
         return;
       }
+      if (err.fields) {
+        let msg = '';
+        if (Array.isArray(err.fields)) {
+          msg = err.fields.join(' ');
+        } else if (typeof err.fields === 'object') {
+          const vals = Object.values(err.fields);
+          msg = vals.map(function (v) { return Array.isArray(v) ? v.join(' ') : String(v); }).join(' ');
+        }
+        if (msg) {
+          Toast.show(msg, 'error');
+          return;
+        }
+      }
       Toast.show(err.message || 'Terjadi kesalahan.', 'error');
       return;
     }

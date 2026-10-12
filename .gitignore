@@ -93,3 +93,8 @@ desktop.ini
 *.sublime-*
 # Artefak graphify (kode graph, bukan bagian dari aplikasi)
 graphify-out/
+
+# Google OAuth credentials
+WEB WA Gateway.json
+*client_secret*.json
+google-oauth*.json

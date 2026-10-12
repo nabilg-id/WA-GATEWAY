@@ -47,6 +47,7 @@ require_once $BASE . '/lib/repository.php';
 require_once $BASE . '/lib/schedule.php';
 require_once $BASE . '/lib/template.php';
 require_once $BASE . '/lib/xlsx.php';
+require_once $BASE . '/lib/google_auth.php';
 
 // Error handling: jangan pernah tampilkan stack trace ke user
 ini_set('display_errors', '0');
@@ -96,7 +97,7 @@ $isGatewayPath = strpos($path, '/api/v1/gateway/') === 0;
 // Zona autentikasi. Login dan daftar punya batas rate limit yang
 // BERBEDA, jadi dicek terpisah - kalau keduanya masuk satu daftar, cabang
 // pertama selalu menang dan batas per-IP untuk daftar tidak pernah jalan.
-$isLoginPath    = ($path === '/api/v1/auth/login');
+$isLoginPath    = ($path === '/api/v1/auth/login' || $path === '/api/v1/auth/google');
 $isRegisterPath = ($path === '/api/v1/auth/register');
 $isAuthPath     = ($isLoginPath || $isRegisterPath);
 
@@ -117,7 +118,7 @@ if ($isRegisterPath) {
     // cukup ganti username tiap request untuk lolos batas.
     $rateLimitAll(RateLimit::PROFILE_REGISTER, (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
 } elseif ($isLoginPath) {
-    $rateLimitAll(RateLimit::PROFILE_LOGIN, ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . '|' . Validate::str(Validate::body(), 'username', 'x'));
+    $rateLimitAll(RateLimit::PROFILE_LOGIN, ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . '|' . Validate::str(Validate::body(), 'username', 'google'));
 } elseif ($isGatewayPath) {
     $rateLimitAll(RateLimit::PROFILE_GATEWAY, ApiToken::fingerprint());
 } else {
@@ -133,6 +134,8 @@ $publicPaths = [
     '/api/v1/auth/login',
     '/api/v1/auth/register',
     '/api/v1/auth/register-status',
+    '/api/v1/auth/google',
+    '/api/v1/auth/google/config',
 ];
 
 // Zona QR pairing: /api/v1/qr/{code}/{token}

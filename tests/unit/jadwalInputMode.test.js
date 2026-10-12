@@ -321,17 +321,20 @@ test('tanggal + jam digabung jadi satu start_at', async () => {
     'server menerima "Y-m-d H:i" lewat strtotime');
 });
 
-test('tanggal tanpa jam dianggap belum diisi', async () => {
-  // strtotime('2026-10-14') memakai jam SEKARANG, jadi jadwal bisa
-  // terkirim hari ini saat operator mengira belum diisi berarti "nanti".
+test('tanggal tanpa jam di-default ke 00:00, bukan dianggap belum diisi', async () => {
+  // Sebelumnya jam kosong dikembalikan ''. Sekarang kita default ke 00:00
+  // agar user tidak perlu mengisi dua field hanya untuk menjadwalkan "mulai
+  // tengah malam". Tanggal WAJIB ada - tanpa tanggal tetap dikembalikan ''.
   const sb = buatSandbox(new Date('2026-10-12T10:00:00'));
   await buka(sb);
 
   isiPicker(sb, { date: '2026-10-14', time: '' });
-  assert.equal(gabungTanggalMulai(sb), '');
+  assert.equal(gabungTanggalMulai(sb), '2026-10-14 00:00',
+    'jam kosong seharusnya default ke 00:00, bukan menolak');
 
   isiPicker(sb, { date: '', time: '16:30' });
-  assert.equal(gabungTanggalMulai(sb), '');
+  assert.equal(gabungTanggalMulai(sb), '',
+    'tanpa tanggal tetap harus kosong');
 });
 
 test('format yang salah ditolak, bukan diteruskan ke server', async () => {

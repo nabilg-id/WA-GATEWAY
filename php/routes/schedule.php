@@ -59,7 +59,7 @@ $R->post('/api/v1/schedules/preview', function (array $p): void {
          'delay_min_sec', 'delay_max_sec',
          'default_time', 'message', 'start_at',
          // Template diselesaikan server, bukan dikirim dari browser.
-         'template_id']
+         'template_id', 'preview']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
@@ -106,7 +106,7 @@ $R->post('/api/v1/schedules/import', function (array $p): void {
          'delay_min_sec', 'delay_max_sec',
          'default_time', 'message', 'start_at',
          // Template diselesaikan server, bukan dikirim dari browser.
-         'template_id']
+         'template_id', 'preview']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);

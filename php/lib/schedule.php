@@ -1306,7 +1306,7 @@ final class Schedule
         // boleh menimpanya - user sudah menulis waktu itu sendiri.
         $out['has_dates'] = ($mapped['date'] !== null)
             || ($mapped['time'] !== null)
-            || ($mapped['when'] !== null);
+            || (($mapped['when'] ?? null) !== null);
 
         $clean = self::validateBatch($items);
 
