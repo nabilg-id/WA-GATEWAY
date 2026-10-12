@@ -278,7 +278,10 @@ function applySchedulePreset(sec) {
 
 const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, [
   el('span', { class: 'preset-label', text: 'Preset interval' }),
-  SCHEDULE_PRESET_MENIT.map(function (menit) {
+  // WAJIB spread. el() hanya meratakan satu level, dan anak yang berupa
+  // array akan lolos ke appendChild() sebagai objek - bukan Node - dan
+  // halaman gagal total dengan "parameter 1 is not of type 'Node'".
+  ...SCHEDULE_PRESET_MENIT.map(function (menit) {
     return el('button', {
       type: 'button',
       class: 'chip-btn',

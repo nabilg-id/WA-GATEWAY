@@ -2185,3 +2185,66 @@ sedikit penerima; yang berbahaya adalah dipakai diam-diam ke banyak nomor.
 - Dua koreksi yang saya lakukan sendiri selama pengerjaan: labelnya
   sebenarnya sudah menyebut "(detik)", dan setting-nya sebenarnya sudah
   terhubung ke form. Yang hilang hanya preset dan petunjuk konversinya.
+
+### Bug: halaman Pengaturan gagal total setelah preset ditambahkan
+
+**Gejala:** `Failed to execute 'appendChild' on 'Node': parameter 1 is not
+of type 'Node'.` Halaman **Pengaturan** tidak render sama sekali - bukan
+hanya preset yang hilang, tapi seluruh isinya.
+
+**Penyebab:** susunan anak di `el()`, bukan salah ketik nama. Baris
+preset ditulis dengan `.map()` sebagai satu anak di dalam daftar anak:
+
+```js
+el('div', {...}, [
+  el('span', ...),
+  SCHEDULE_PRESET_MENIT.map(function (menit) { return el('button', ...) })
+])
+```
+
+`el()` hanya meratakan SATU level:
+
+```js
+(Array.isArray(children) ? children : children ? [children] : [])
+  .forEach(function (c) {
+    node.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+  });
+```
+
+Array hasil `.map()` lolos `typeof c === 'object'` dan langsung
+diteruskan ke `appendChild()`, yang memang menolak array. Perbaikannya
+satu tanda: **spread** (`...SCHEDULE_PRESET_MENIT.map(...)`).
+
+**Kenapa test sebelumnya tidak menangkapnya:** sembilan assertion di
+`schedulePreset.test.js` semuanya membaca TEKS file - mencocokkan
+deklarasi daftar preset, pola `data-sec`, keberadaan gaya CSS. Semuanya
+hijau sementara halamannya tidak bisa dibuka sama sekali. Test statis
+membuktikan kodenya TULIS benar, bukan bahwa DOM-nya terbentuk.
+
+**Test baru:** `tests/unit/schedulePresetRender.test.js` (5 assertion).
+`el()` asli dimuat dari `core/helpers.js` ke sandbox dengan `document`
+palsu yang **melempar TypeError kalau appendChild menerima non-Node** -
+meniru perilaku browser. Baris preset dibangun dari kode di
+`pengaturan.js` apa adanya, lalu diperiksa:
+
+1. Tidak melempar error Node.
+2. Tidak ada array yang masuk `appendChild()`.
+3. Jumlah tombol anak langsung = 5, dengan `data-sec` 60/180/300/600/1800.
+4. Label tombol menyebut menit.
+5. Guard sandbox benar-benar menolak array, null, dan string.
+
+**Validasi dengan mutation test:** tanda `...` dihapus.
+`schedulePresetRender.test.js` gagal pada 4 assertion dengan pesan yang
+sama persis dengan yang dilihat operator di browser:
+`Failed to execute 'appendChild' on 'Node': parameter 1 is not of type
+'Node'.` Tanda dipasang lagi, 5/5 hijau.
+
+**Pelajaran yang dicatat:** sebelum commit, verifikasi "halaman benar-benar
+bisa dibuka" tidak cukup digantikan oleh assertion yang hanya membaca
+kode. Test yang memanggil kodenya sendiri jauh lebih murah daripada
+menunggu operator melaporkan halaman rusak - dan pengguna yang hampir
+saja melaporkannya.
+
+### Test
+- `npm test` 330/330 PASS (naik dari 325)
+- `php tests/run.php` 13 suite LULUS
