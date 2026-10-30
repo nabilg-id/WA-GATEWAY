@@ -3,6 +3,30 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Pengaturan: kotak menu + modal per bagian
+
+Halaman Pengaturan tidak lagi satu halaman panjang. Isinya tujuh kotak menu
+(Akun, Token Bridge, Batas Anti-Ban, Ketik Manusia, WA Schedule,
+Operasional, Aksi Terakhir); klik kotak membuka modal berisi form bagian
+itu, dengan tombol Simpan / Ganti Password / Rotasi Token di footer modal.
+
+- Modal dibuat `settingModal()` dan ditaruh DI DALAM node halaman, bukan
+  `document.body`. Router mengganti node itu tiap navigasi, jadi modal ikut
+  hilang; kalau ditempel ke body, setiap kunjungan menambah modal baru dengan
+  id kembar (`set_*`, `btnSave*`) dan `$id()` mengambil yang lama.
+- Tombol X + klik-luar dipasang di `settingModal()` sendiri:
+  `wireModalDismiss()` hanya menyapu modal statis saat start.
+- ID input dan tombol tidak berubah, jadi `wirePengaturan()` dan
+  `pengaturanWiring.test.js` (yang menjalankan render sungguhan) tetap jalan.
+- Checkbox "Izinkan pendaftaran akun baru" dihapus. `ALLOW_REGISTER` tidak
+  ada di `Settings::writableKeys` dan tidak dibaca server mana pun -
+  `/auth/register-status` menyatakan pendaftaran **selalu dibuka**. Checkbox
+  itu mengaku menyembunyikan form Daftar padahal tidak pernah tersimpan.
+- Typo teks ikut dibersihkan ("dianggapESSION", "Command yoritm").
+
+Test: `tests/unit/pengaturanModal.test.js` (baru). `humanTypingDashboard`
+disesuaikan dari `humanTypingCard = el(` ke `settingModal('ketik'`.
+
 ## Antrean disederhanakan, kotak statistik berjajar
 
 - Kelas `.grid-5` dipakai Antrean dan WA Schedule tapi **tidak pernah punya

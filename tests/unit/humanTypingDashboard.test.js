@@ -120,8 +120,8 @@ test('Node dan seed memakai nama kunci yang sama persis', () => {
 
 // ===========================================================================
 test('kartu Ketik Manusia masuk daftar render', () => {
-  assert.match(PENGATURAN, /humanTypingCard\s*=\s*el\(/,
-    'kartu harus dibangun');
+  assert.match(PENGATURAN, /humanTypingCard\s*=\s*settingModal\('ketik'/,
+    'kartu harus dibangun sebagai kotak menu + modal');
 
   assert.match(PENGATURAN, /antiBanCard,\s*humanTypingCard/,
     'humanTypingCard HARUS ada di daftar yang dirender. Kalau hanya '

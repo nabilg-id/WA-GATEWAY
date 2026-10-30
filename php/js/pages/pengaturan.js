@@ -116,24 +116,8 @@ const PagePengaturan = {
     setHeadActions(null);
 
     /* ---------- akun ---------- */
-    const accountCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'Akun' }),
-          el('div', { class: 'sub', text: 'Sedang login sebagai ' + me.username })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-sm', type: 'button',
-          onclick: function () {
-            $id('mPwOld').value = '';
-            $id('mPwNew').value = '';
-            $id('mPwConf').value = '';
-            $id('mPwSubmit').disabled = false;
-            Modal.open('modalPassword');
-          }
-        }, [icon('key', 13), 'Ganti Password'])
-      ]),
+    const accountCard = settingModal('akun', 'Akun',
+      'Login sebagai ' + me.username + ' · password dan kunci Gemini', [
       el('div', { class: 'kv' }, [
         el('span', { class: 'k', text: 'Username' }),
         el('span', { class: 'v', text: me.username })
@@ -151,21 +135,22 @@ const PagePengaturan = {
         el('span', { class: 'v', text: me.last_login ? fmtDateTime(me.last_login) : '-' })
       ]),
       geminiKeyBlock(me)
+    ], [
+      el('button', {
+        class: 'btn', type: 'button',
+        onclick: function () {
+          $id('mPwOld').value = '';
+          $id('mPwNew').value = '';
+          $id('mPwConf').value = '';
+          $id('mPwSubmit').disabled = false;
+          Modal.open('modalPassword');
+        }
+      }, [icon('key', 13), 'Ganti Password'])
     ]);
 
     /* ---------- token bridge ---------- */
-    const tokenCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'Token Bridge Node.js' }),
-          el('div', { class: 'sub', text: 'Dipakai Node.js (VPS) untuk memanggil /api/v1/gateway/*' })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-sm btn-primary', type: 'button',
-          onclick: function () { rotateToken(); }
-        }, [icon('refresh', 13), 'Rotasi Token'])
-      ]),
+    const tokenCard = settingModal('token', 'Token Bridge Node.js',
+      'Token yang dipakai Node.js di VPS', [
       el('div', { class: 'alert alert-warn' }, [
         el('strong', { text: 'Rahasiakan token ini. ' }),
         'Siapa pun yang punya token bisa mengirim pesan lewat device kamu. ' +
@@ -185,6 +170,11 @@ const PagePengaturan = {
           el('span', { class: 'badge badge-ok' }, [el('span', { class: 'dot dot-ok' }), 'aktif'])
         ])
       ])
+    ], [
+      el('button', {
+        class: 'btn btn-primary', type: 'button',
+        onclick: function () { rotateToken(); }
+      }, [icon('refresh', 13), 'Rotasi Token'])
     ]);
 
     /* ---------- anti-ban ---------- */
@@ -197,19 +187,10 @@ const PagePengaturan = {
       { key: 'MAX_RETRY_ATTEMPTS', label: 'Percobaan ulang', help: 'Berapa kali pesan dicoba lagi kalau gagal.' }
     ];
 
-    const antiBanCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'Batas Anti-Ban' }),
-          el('div', { class: 'sub', text: 'Disimpan di database, berlaku untuk semua device' })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveAntiBan'
-        }, [icon('check', 13), 'Simpan'])
-      ]),
+    const antiBanCard = settingModal('antiban', 'Batas Anti-Ban',
+      'Jeda dan batas kirim, berlaku untuk semua device', [
       el('div', { class: 'alert alert-info' },
-        ['Nilai bawaan mengikuti acuan WA Gateway: delay 3-7 detik, 20 pesan/menit, ' +
+        ['Nilai bawaan: delay 3-7 detik, 20 pesan/menit, ' +
          '500 pesan/jam, 10 pesan/nomor/jam, retry 3x. Jangan menaikkan di atasnya ' +
          'kalau tidak siap menghadapi risiko nomor kena ban.']),
       el('div', { class: 'form-grid' }, antiBanFields.map(function (f) {
@@ -222,6 +203,10 @@ const PagePengaturan = {
           el('div', { class: 'help', text: f.help })
         ]);
       }))
+    ], [
+      el('button', {
+        class: 'btn btn-primary', type: 'button', id: 'btnSaveAntiBan'
+      }, [icon('check', 13), 'Simpan'])
     ]);
 
     /* ---------- ketik manusia ---------- */
@@ -240,23 +225,12 @@ const PagePengaturan = {
       { key: 'HUMAN_TYPING_CHAR_MS_MAX', label: 'Kecepatan ketik maks (ms/karakter)', help: 'Dipilih acak per balasan.' }
     ];
 
-    const humanTypingCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'Ketik Manusia' }),
-          el('div', { class: 'sub', text: 'Indikator "sedang mengetik" dan jeda sebelum kirim balasan' })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveHumanTyping'
-        }, [icon('check', 13), 'Simpan'])
-      ]),
+    const humanTypingCard = settingModal('ketik', 'Ketik Manusia',
+      'Indikator "sedang mengetik" dan jeda sebelum balas', [
       el('div', { class: 'alert alert-info' },
         ['Berlaku untuk SEMUA balasan: AI Gemini, menu flow, dan rule manual. '
          + 'Yang paling menurunkan risiko ban adalah jeda sebelum kirim - '
-         + 'balasan yang tiba seketika adalah sinyal bot paling mencolok. '
-         + 'Indikator "sedang mengetik" sendiri hanya terlihat di layar '
-         + 'lawan bicara, jadi jangan dianggapESSION sempurna.']),
+         + 'balasan yang tiba seketika adalah sinyal bot paling mencolok.']),
       el('div', { class: 'form-grid' }, humanTypingFields.map(function (f) {
         return el('div', { class: 'form-row' }, [
           el('label', { text: f.label, for: 'set_' + f.key }),
@@ -270,6 +244,10 @@ const PagePengaturan = {
       el('div', { class: 'help', text:
         'Perubahan berlaku paling lama 60 detik. Node.js menyimpan setting '
         + 'ini di cache supaya tidak ada request ke server untuk setiap pesan.' })
+    ], [
+      el('button', {
+        class: 'btn btn-primary', type: 'button', id: 'btnSaveHumanTyping'
+      }, [icon('check', 13), 'Simpan'])
     ]);
 
     /* ---------- WA SCHEDULE ---------- */
@@ -302,30 +280,25 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
   })
 ]);
 
-    const scheduleCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'WA Schedule' }),
-          el('div', { class: 'sub', text: 'Jarak antar pesan untuk pesan terjadwal' })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveSchedule'
-        }, [icon('check', 13), 'Simpan'])
-      ]),
-el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
-      return el('div', { class: 'form-row' }, [
-        el('label', { text: f.label, for: 'set_' + f.key }),
-        el('input', { type: 'number', id: 'set_' + f.key, min: '1', value: settings[f.key] || '0' }),
-        el('div', { class: 'help', text: f.help })
-      ]);
-    })),
-    schedulePresetRow,
-    el('div', { class: 'help', text:
-      'Preset mengisi jarak minimum dan maksimum sekaligus, jadi jeda jadi '
-      + 'tetap. Berbeda = acak, dan acak lebih sulit dideteksi WhatsApp. '
-      + 'Preset 1 menit hanya untuk sedikit penerima - pola tetap sependek '
-      + 'itu tidak disarankan untuk banyak nomor.' })
+    const scheduleCard = settingModal('schedule', 'WA Schedule',
+      'Jarak antar pesan untuk pesan terjadwal', [
+      el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
+        return el('div', { class: 'form-row' }, [
+          el('label', { text: f.label, for: 'set_' + f.key }),
+          el('input', { type: 'number', id: 'set_' + f.key, min: '1', value: settings[f.key] || '0' }),
+          el('div', { class: 'help', text: f.help })
+        ]);
+      })),
+      schedulePresetRow,
+      el('div', { class: 'help', text:
+        'Preset mengisi jarak minimum dan maksimum sekaligus, jadi jeda jadi '
+        + 'tetap. Berbeda = acak, dan acak lebih sulit dideteksi WhatsApp. '
+        + 'Preset 1 menit hanya untuk sedikit penerima - pola tetap sependek '
+        + 'itu tidak disarankan untuk banyak nomor.' })
+    ], [
+      el('button', {
+        class: 'btn btn-primary', type: 'button', id: 'btnSaveSchedule'
+      }, [icon('check', 13), 'Simpan'])
     ]);
 
     /* ---------- rate limit & retensi ---------- */
@@ -334,41 +307,11 @@ el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
       { key: 'GATEWAY_RATE_LIMIT', label: 'Rate limit gateway (req/menit)', help: 'Untuk polling Node.js.' },
       { key: 'RETENTION_DAYS', label: 'Retensi riwayat (hari)', help: '0 = simpan selamanya.' },
       { key: 'OFFLINE_AFTER_SEC', label: 'Tandai offline setelah (detik)', help: 'Kalau Node.js tidak melapor selama ini.' },
-      { key: 'CLAIM_TIMEOUT_SEC', label: 'Timeout klaim command (detik)', help: 'Command yoritm yang dikembalikan ke antrean.' }
+      { key: 'CLAIM_TIMEOUT_SEC', label: 'Timeout klaim command (detik)', help: 'Command yang macet dikembalikan ke antrean.' }
     ];
 
-    const registerOn = String(settings.ALLOW_REGISTER || '0') === '1';
-
-    const opsCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'Operasional' }),
-          el('div', { class: 'sub', text: 'Rate limit, retensi, dan keamanan bridge' })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-primary btn-sm', type: 'button', id: 'btnSaveOps'
-        }, [icon('check', 13), 'Simpan'])
-      ]),
-      // Pendaftaran, bukan angka: pakai checkbox supaya tidak salah
-      //_setting 0/1 dan maksudnya jelas.
-      el('div', { class: 'form-row' }, [
-        el('label', { class: 'check-row', for: 'set_ALLOW_REGISTER' }, [
-          el('input', {
-            type: 'checkbox', id: 'set_ALLOW_REGISTER',
-            checked: registerOn ? true : null
-          }),
-          el('span', {}, [
-            el('strong', { text: 'Izinkan pendaftaran akun baru' }),
-            el('div', {
-              class: 'help',
-              text: registerOn
-                ? 'Formulir "Daftar" tampil di halaman login. Batas 3 akun per menit per IP.'
-                : 'Formulir "Daftar" disembunyikan di halaman login. Akun pertama tetap bisa dibuat saat tabel users masih kosong.'
-            })
-          ])
-        ])
-      ]),
+    const opsCard = settingModal('ops', 'Operasional',
+      'Rate limit, retensi, dan status offline', [
       el('div', { class: 'form-grid' }, opsFields.map(function (f) {
         return el('div', { class: 'form-row' }, [
           el('label', { text: f.label, for: 'set_' + f.key }),
@@ -376,23 +319,28 @@ el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
           el('div', { class: 'help', text: f.help })
         ]);
       }))
+    ], [
+      el('button', {
+        class: 'btn btn-primary', type: 'button', id: 'btnSaveOps'
+      }, [icon('check', 13), 'Simpan'])
     ]);
 
     /* ---------- audit ---------- */
-    const auditCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: 'Aksi Terakhir' }),
-          el('div', { class: 'sub', text: 'Jejak audit setiap aksi yang mengubah data' })
-        ])
-      ]),
+    const auditCard = settingModal('audit', 'Aksi Terakhir',
+      'Jejak audit aksi yang mengubah data', [
       el('div', { id: 'auditTable' }, loadingState('Memuat audit log...'))
-    ]);
+    ], []);
 
-    const node = el('div', {}, [
+    // Modal ditaruh di node halaman, bukan document.body: router mengganti
+    // node ini tiap navigasi, jadi modal ikut hilang dan tidak menumpuk
+    // dengan id kembar (set_*, btnSave*) setiap kali Pengaturan dibuka.
+    const sections = [
       accountCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
       opsCard, auditCard,
-    ]);
+    ];
+    const node = el('div', {}, [
+      el('div', { class: 'grid grid-3' }, sections.map(function (s) { return s.tile; }))
+    ].concat(sections.map(function (s) { return s.overlay; })));
 
     // Tidak ada flag "sekali saja" di sini.
     //
@@ -419,6 +367,43 @@ el('div', { class: 'form-grid' }, scheduleFields.map(function (f) {
     };
   }
 };
+
+/**
+ * Satu bagian Pengaturan = kotak menu di halaman + modal berisi formnya.
+ *
+ * Tombol X dan klik di area luar dipasang di sini, bukan lewat
+ * wireModalDismiss(): fungsi itu hanya menyapu modal statis di app.html
+ * saat start, sedangkan modal ini dibuat ulang setiap halaman dibuka.
+ *
+ * @returns {{tile: HTMLElement, overlay: HTMLElement}}
+ */
+function settingModal(key, title, sub, body, foot) {
+  const id = 'setModal_' + key;
+  const overlay = el('div', {
+    class: 'modal-overlay', id: id,
+    onclick: function (e) { if (e.target === this) Modal.close(id); }
+  }, [
+    el('div', { class: 'modal wide' }, [
+      el('div', { class: 'modal-head' }, [
+        el('h3', { text: title }),
+        el('button', {
+          class: 'btn btn-ghost btn-icon modal-x', type: 'button', 'aria-label': 'Tutup',
+          onclick: function () { Modal.close(id); }
+        }, [icon('x', 16)])
+      ]),
+      el('div', { class: 'modal-body' }, body),
+      foot && foot.length ? el('div', { class: 'modal-foot' }, foot) : null
+    ])
+  ]);
+  const tile = el('button', {
+    class: 'card setting-tile', type: 'button',
+    onclick: function () { Modal.open(id); }
+  }, [
+    el('h3', { text: title }),
+    el('div', { class: 'sub', text: sub })
+  ]);
+  return { tile: tile, overlay: overlay };
+}
 
 /* --- preset interval ------------------------------------------------------
  * WAJIB DI LUAR render().
