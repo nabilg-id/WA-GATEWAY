@@ -3,6 +3,26 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: tombol Kontak membuka modal List Kontak
+
+Tombol **Kontak** di modal Blast & Schedule sekarang membuka modal **List
+Kontak** (`#modalBlastContacts`): pencarian nama/nomor, tabel Nomor / Nama +
+checkbox (dan centang-semua untuk yang tampil), tombol SIMPAN. Hasilnya
+tampil di modal Blast sebagai "N kontak dipilih" + tombol Ubah pilihan.
+
+- Data diambil langsung dari Contact Management setiap modal dibuka
+  (`personal: 1` - tanpa grup, tanpa peserta grup, wajib bernomor - ditambah
+  `blacklisted: 0`), jadi selalu sinkron. Pencarian di server.
+- Centangan disimpan per nomor di draft, jadi tetap ada saat kata kunci
+  berganti; Batal / X / klik luar membuang draft, hanya SIMPAN yang dipakai.
+- Bug lama: mode Kontak mengirim `display_name` sebagai nama. Untuk kontak
+  tanpa nama, `list()` mengisinya dengan nomor (`name_is_fallback`), jadi
+  `{nama}` berubah jadi "0812-..." dan `saveFromBlast` menyimpan nomor itu
+  sebagai nama kontak. `contactsToRecipients()` mengirim nama kosong.
+
+Mutation test: pengecekan `name_is_fallback` dimatikan -> `blastPage.test.js`
+1 FAIL; dipasang lagi -> 17 PASS.
+
 ## Contact Management: "Pesan Masuk" hanya chat langsung ke device, nomor wajib tampil
 
 Temuan di data lokal: dari 58 kontak bersumber pesan masuk, 42 adalah

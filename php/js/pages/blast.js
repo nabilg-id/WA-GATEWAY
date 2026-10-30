@@ -26,7 +26,8 @@ const PageBlast = {
 
   campaigns: [],
   mode: 'manual',
-  contacts: [],
+  picked: {},    // phone -> {phone, name}, hasil SIMPAN di List Kontak
+  pickDraft: {},
   importRows: null,
   tplPicked: [],
 
@@ -221,6 +222,7 @@ PageBlast.openForm = function () {
 
   const connected = connectedDevices();
   PageBlast.tplPicked = [];
+  PageBlast.picked = {};
   const devSel = el('select', { id: 'blastDevice' }, connected.length
     ? connected.map(function (d) {
         return el('option', { value: d.device_code,
@@ -352,32 +354,121 @@ PageBlast.setMode = function (mode) {
     return;
   }
 
-  renderInto(box, loadingState('Memuat kontak...'));
-  Api.contacts({ blacklisted: 0, limit: 500 }).then(function (r) {
-    if (PageBlast.mode !== 'kontak') return;
-    const items = ((r && r.items) || []).filter(function (c) {
-      return Number(c.is_group) !== 1 && (c.phone_number || '') !== '';
+  renderPickedContacts();
+  PageBlast.openContactPicker();
+};
+
+/* ------------------------------------------------- list kontak (modal) -- */
+
+/**
+ * Baris Contact Management -> penerima blast.
+ *
+ * list() mengisi display_name dengan nomor kalau kontak tanpa nama
+ * (name_is_fallback). Itu TIDAK boleh dikirim sebagai nama: {nama} jadi
+ * "0812-..." dan saveFromBlast menyimpan nomor itu sebagai nama kontak.
+ */
+function contactsToRecipients(items) {
+  return (Array.isArray(items) ? items : [])
+    .filter(function (c) { return c && c.phone_number; })
+    .map(function (c) {
+      return { phone: String(c.phone_number), name: c.name_is_fallback ? '' : (c.display_name || '') };
     });
-    PageBlast.contacts = items;
-    if (!items.length) {
-      renderInto(box, emptyState('Belum ada kontak', 'Kontak terisi otomatis dari pesan masuk.', 'contact'));
+}
+
+/** Ringkasan kontak terpilih di dalam modal Blast. */
+function renderPickedContacts() {
+  const box = $id('blastTargetBox');
+  if (!box || PageBlast.mode !== 'kontak') return;
+  const list = Object.keys(PageBlast.picked).map(function (k) { return PageBlast.picked[k]; });
+  renderInto(box, el('div', {}, [
+    el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
+      el('span', { class: 'badge ' + (list.length ? 'badge-ok' : 'badge-muted'),
+        text: fmtNum(list.length) + ' kontak dipilih' }),
+      el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.openContactPicker },
+        list.length ? 'Ubah pilihan' : 'Pilih dari List Kontak')
+    ]),
+    list.length
+      ? el('div', { class: 'cell-sub', style: 'margin-top:6px',
+          text: list.slice(0, 5).map(function (r) { return r.name || r.phone; }).join(', ')
+            + (list.length > 5 ? ' +' + fmtNum(list.length - 5) + ' lainnya' : '') })
+      : null
+  ]));
+}
+
+PageBlast.openContactPicker = function () {
+  // Draft terpisah: Batal / X / klik luar membuang perubahan, hanya SIMPAN
+  // yang menyalinnya ke pilihan sebenarnya.
+  PageBlast.pickDraft = Object.assign({}, PageBlast.picked);
+  const search = $id('bcSearch');
+  if (search) {
+    search.value = '';
+    search.oninput = debounce(function () { PageBlast.loadContactPicker(search.value.trim()); }, 300);
+  }
+  const save = $id('bcSave');
+  if (save) {
+    save.onclick = function () {
+      PageBlast.picked = Object.assign({}, PageBlast.pickDraft);
+      Modal.close('modalBlastContacts');
+      renderPickedContacts();
+    };
+  }
+  Modal.open('modalBlastContacts');
+  PageBlast.loadContactPicker('');
+};
+
+function updatePickCount() {
+  const cnt = $id('bcCount');
+  if (cnt) cnt.textContent = fmtNum(Object.keys(PageBlast.pickDraft).length) + ' dipilih';
+}
+
+PageBlast.loadContactPicker = function (q) {
+  const box = $id('bcList');
+  if (!box) return;
+  renderInto(box, loadingState('Memuat kontak...'));
+  updatePickCount();
+
+  // Sama dengan daftar Contact Management (personal: 1 = tanpa grup, tanpa
+  // peserta grup, wajib bernomor), dikurangi nomor blacklist.
+  Api.contacts({ personal: 1, blacklisted: 0, limit: 500, search: q || undefined }).then(function (r) {
+    const rows = contactsToRecipients(r && r.items);
+    if (!rows.length) {
+      renderInto(box, emptyState(q ? 'Tidak ada yang cocok' : 'Belum ada kontak',
+        q ? 'Coba kata kunci lain.' : 'Tambahkan di Contact Management, atau kirim lewat Manual - nomornya tersimpan sendiri.',
+        'contact'));
       return;
     }
-    renderInto(box, el('div', {}, [
-      el('div', { class: 'table-wrap', style: 'max-height:220px;overflow:auto' },
-        el('table', {}, el('tbody', {}, items.map(function (c, i) {
+    const allOn = rows.every(function (c) { return PageBlast.pickDraft[c.phone]; });
+    renderInto(box, el('div', { class: 'table-wrap', style: 'max-height:50vh;overflow:auto' },
+      el('table', {}, [
+        el('thead', {}, el('tr', {}, [
+          el('th', { text: 'Nomor' }),
+          el('th', { text: 'Nama' }),
+          el('th', { style: 'width:40px;text-align:center' },
+            el('input', { type: 'checkbox', 'aria-label': 'Pilih semua yang tampil', checked: allOn,
+              onchange: function () {
+                const on = this.checked;
+                rows.forEach(function (c) {
+                  if (on) PageBlast.pickDraft[c.phone] = c; else delete PageBlast.pickDraft[c.phone];
+                });
+                PageBlast.loadContactPicker(q);
+              } }))
+        ])),
+        el('tbody', {}, rows.map(function (c) {
           return el('tr', {}, [
-            el('td', { style: 'width:32px' },
-              el('input', { type: 'checkbox', class: 'blastContact', value: String(i),
-                'aria-label': 'Pilih ' + (c.display_name || c.phone_number) })),
-            el('td', { text: c.display_name || c.pretty_phone || c.phone_number }),
-            el('td', { class: 'mono cell-sub', text: c.pretty_phone || c.phone_number })
+            el('td', { class: 'mono nowrap', text: c.phone }),
+            el('td', c.name ? { text: c.name } : { class: 'cell-sub', text: 'No Name' }),
+            el('td', { style: 'text-align:center' },
+              el('input', { type: 'checkbox', 'aria-label': 'Pilih ' + (c.name || c.phone),
+                checked: !!PageBlast.pickDraft[c.phone],
+                onchange: function () {
+                  if (this.checked) PageBlast.pickDraft[c.phone] = c; else delete PageBlast.pickDraft[c.phone];
+                  updatePickCount();
+                } }))
           ]);
-        })))),
-      el('div', { class: 'help', text: 'Centang kontak yang mau dikirimi.' })
-    ]));
+        }))
+      ])));
   }).catch(function (err) {
-    renderInto(box, errorState(err, function () { PageBlast.setMode('kontak'); }));
+    renderInto(box, errorState(err, function () { PageBlast.loadContactPicker(q); }));
   });
 };
 
@@ -608,10 +699,7 @@ function blastRecipients() {
     return parseRecipientLines(ta && ta.value);
   }
   if (PageBlast.mode === 'import') return PageBlast.importRows || [];
-  return $all('.blastContact').filter(function (cb) { return cb.checked; }).map(function (cb) {
-    const c = PageBlast.contacts[Number(cb.value)] || {};
-    return { phone: c.phone_number || '', name: c.display_name || '' };
-  });
+  return Object.keys(PageBlast.picked).map(function (k) { return PageBlast.picked[k]; });
 }
 
 PageBlast.submit = function () {

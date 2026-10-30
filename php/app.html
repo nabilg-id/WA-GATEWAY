@@ -309,6 +309,24 @@
   </div>
 </div>
 
+<!-- List Kontak (tombol Kontak di Blast & Schedule). Data dari Contact
+     Management; harus SETELAH modalBlast supaya tampil di atasnya. -->
+<div class="modal-overlay" id="modalBlastContacts">
+  <div class="modal">
+    <div class="modal-head"><h3>List Kontak</h3></div>
+    <div class="modal-body">
+      <input type="search" id="bcSearch" placeholder="Pencarian (berdasarkan nama maupun nomor)"
+             aria-label="Cari kontak" style="margin-bottom:12px">
+      <div id="bcList"></div>
+    </div>
+    <div class="modal-foot">
+      <span class="cell-sub" id="bcCount" style="margin-right:auto"></span>
+      <button class="btn" type="button" data-close="modalBlastContacts">Batal</button>
+      <button class="btn btn-primary" type="button" id="bcSave">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
 <!-- Detail satu Blast & Schedule: status kirim + balasan + forward -->
 <div class="modal-overlay" id="modalBlastDetail">
   <div class="modal wide">

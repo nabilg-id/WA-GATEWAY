@@ -25,11 +25,11 @@ function load() {
   });
   return new Function('__el', 'var document = {};\n' + src
     + '\nel = __el; icon = function () { return null; };'
-    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock, assignTemplates, unknownPlaceholders };')(stubEl);
+    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock, assignTemplates, unknownPlaceholders, contactsToRecipients };')(stubEl);
 }
 
 const { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock,
-  assignTemplates, unknownPlaceholders } = load();
+  assignTemplates, unknownPlaceholders, contactsToRecipients } = load();
 
 function textOf(node) {
   if (!node || typeof node !== 'object') return node == null ? '' : String(node);
@@ -155,4 +155,36 @@ test('menu Template Pesan tidak lagi punya fitur aktif/nonaktif', () => {
   const tpl = read('js', 'pages', 'template.js');
   assert.ok(!/toggleTemplate|Nonaktifkan|'Status'/.test(tpl),
     'tombol dan kolom status aktif/nonaktif harus dihapus');
+});
+
+// ---------------------------------------------------------------------------
+// Tombol Kontak -> modal List Kontak (data dari Contact Management)
+// ---------------------------------------------------------------------------
+
+test('kontak tanpa nama dikirim dengan nama kosong, bukan nomornya', () => {
+  // list() mengisi display_name dengan nomor kalau kosong (name_is_fallback).
+  // Kalau itu dikirim sebagai nama, {nama} jadi "0812-..." dan nomor itu
+  // tersimpan sebagai nama kontak oleh saveFromBlast.
+  assert.deepEqual(contactsToRecipients([
+    { phone_number: '6281', display_name: 'Ana' },
+    { phone_number: '6282', display_name: '0822', name_is_fallback: true },
+    { phone_number: null, display_name: 'Tanpa Nomor' },
+  ]), [
+    { phone: '6281', name: 'Ana' },
+    { phone: '6282', name: '' },
+  ]);
+  assert.deepEqual(contactsToRecipients(undefined), []);
+});
+
+test('tombol Kontak membuka modal List Kontak: cari, centang, SIMPAN', () => {
+  const html = read('app.html');
+  for (const id of ['modalBlastContacts', 'bcSearch', 'bcList', 'bcSave']) {
+    assert.ok(html.includes('id="' + id + '"'), 'app.html harus punya #' + id);
+  }
+  assert.ok(html.indexOf('id="modalBlastContacts"') > html.indexOf('id="modalBlast"'),
+    'harus SETELAH #modalBlast di DOM supaya tampil di atasnya');
+  assert.match(html, /<h3>List Kontak<\/h3>/);
+  assert.ok(/personal: 1/.test(SRC) && /blacklisted: 0/.test(SRC),
+    'daftar sama dengan Contact Management, tanpa nomor blacklist');
+  assert.ok(!/class: 'blastContact'/.test(SRC), 'daftar centang lama di dalam modal Blast diganti');
 });
