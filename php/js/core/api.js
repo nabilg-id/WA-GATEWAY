@@ -334,6 +334,7 @@ const Api = {
   settings() { return Api.get('/settings'); },
   updateSettings(patch) { return Api.put('/settings', patch); },
   rotateGatewayToken() { return Api.post('/settings/rotate-gateway-token', {}); },
+  revealGatewayToken(password) { return Api.post('/settings/gateway-token/reveal', { password: password }); },
 
   // --------------------------------------------------------------- audit ---
 

@@ -3,6 +3,22 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Token bridge Node.js bisa dilihat setelah password
+
+- `POST /settings/gateway-token/reveal {password}`: admin saja (sama dengan
+  rotasi), CSRF, rate limit profil login per user, audit
+  `gateway.token_revealed` / `_reveal_failed` tanpa nilai token. Berada di
+  luar zona `/api/v1/gateway/*` karena itu aksi browser, bukan Node.
+- Verifikasi password dipusatkan di `Auth::passwordMatches()`; reveal kunci
+  Gemini ikut memakainya.
+- Modal Token Bridge di Pengaturan: kotak token tersembunyi, Lihat ->
+  password -> token tampil, Salin, Sembunyikan.
+- Bug: `#modalToken` di `app.html` tidak pernah dibuka dari mana pun, jadi
+  token baru hasil Rotasi Token ditulis ke kotak yang tidak pernah terlihat
+  - operator merotasi token tanpa bisa menyalin token barunya, dan Node.js
+  langsung 401. Modal itu dan wiring `mTkCopy` / `mTkRotate` dihapus; token
+  hasil rotasi sekarang langsung tampil di modal Token Bridge.
+
 ## Kunci Gemini bisa dilihat setelah password, peringatan AI tanpa kunci
 
 - `POST /auth/gemini-key/reveal {password}` mengembalikan kunci milik user

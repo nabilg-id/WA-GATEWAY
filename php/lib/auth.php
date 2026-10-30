@@ -472,6 +472,16 @@ final class Auth
     }
 
     /**
+     * Password user ini benar? Dipakai aksi yang membuka rahasia (kunci
+     * Gemini, token bridge) supaya sesi yang tertinggal tidak cukup.
+     */
+    public static function passwordMatches(int $userId, string $password): bool
+    {
+        $hash = Db::fetchValue('SELECT password_hash FROM users WHERE id = ? LIMIT 1', [$userId]);
+        return $hash !== null && $hash !== false && password_verify($password, (string) $hash);
+    }
+
+    /**
      * Kunci Gemini milik user ini, hanya kalau password-nya benar.
      *
      * Password diminta ulang walau sesi sudah login: sesi yang tertinggal di
@@ -483,14 +493,10 @@ final class Auth
      */
     public static function revealGeminiKey(int $userId, string $password): array
     {
-        $row = Db::fetchOne(
-            'SELECT password_hash, gemini_api_key FROM users WHERE id = ? LIMIT 1',
-            [$userId]
-        );
-        if ($row === null || !password_verify($password, (string) $row['password_hash'])) {
+        if (!self::passwordMatches($userId, $password)) {
             return ['ok' => false, 'key' => null, 'reason' => 'bad_password'];
         }
-        $key = trim((string) ($row['gemini_api_key'] ?? ''));
+        $key = (string) self::geminiKeyFor($userId);
         if ($key === '') {
             return ['ok' => false, 'key' => null, 'reason' => 'no_key'];
         }

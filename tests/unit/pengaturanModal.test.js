@@ -104,3 +104,27 @@ test('dialog konfirmasi tidak menutup modal di belakangnya', () => {
   const fn = ui.slice(ui.indexOf('function confirmDialog('), ui.indexOf('STATUS_META'));
   assert.ok(!/Modal\.closeAll\(\)/.test(fn), 'confirmDialog tidak boleh memanggil Modal.closeAll()');
 });
+
+// ---------------------------------------------------------------------------
+// Lihat token bridge Node.js (admin + password)
+// ---------------------------------------------------------------------------
+
+test('token bridge bisa dilihat setelah password, di modal Token Bridge', () => {
+  assert.ok(/id: 'tokBox'/.test(SRC), 'kotak token ada di modal Token Bridge');
+  assert.ok(/id: 'tokReveal'/.test(SRC) && /id: 'tokRevealPw'/.test(SRC), 'tombol Lihat + kolom password');
+  assert.ok(/id: 'tokCopy'/.test(SRC), 'tombol Salin');
+  assert.ok(/Api\.revealGatewayToken\(/.test(SRC));
+  const api = fs.readFileSync(path.join(PHP, 'js', 'core', 'api.js'), 'utf8');
+  assert.ok(/revealGatewayToken\(password\)\s*\{\s*return Api\.post\('\/settings\/gateway-token\/reveal'/.test(api));
+});
+
+test('token hasil rotasi tampil di modal Token Bridge, bukan di modal mati', () => {
+  // #modalToken di app.html tidak pernah dibuka dari mana pun, jadi token
+  // baru hasil rotasi ditulis ke kotak yang tidak pernah terlihat.
+  const rot = SRC.slice(SRC.indexOf('function rotateToken('));
+  const body = rot.slice(0, rot.indexOf('\n}\n'));
+  assert.ok(/\$id\('tokBox'\)/.test(body));
+  assert.ok(!/mTkBox|modalToken/.test(SRC), 'sisa modal token lama harus dihapus');
+  const html = fs.readFileSync(path.join(PHP, 'app.html'), 'utf8');
+  assert.ok(!/id="modalToken"/.test(html), '#modalToken yang tidak pernah dibuka dihapus');
+});

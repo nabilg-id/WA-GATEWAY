@@ -65,4 +65,9 @@ T::eq('belum ada kunci: alasan jelas', 'no_key', $none['reason']);
 $ghost = Auth::revealGeminiKey(0, 'rahasia-uji-123');
 T::eq('user tidak ada ditolak', false, $ghost['ok']);
 
+// Dipakai juga oleh "lihat token bridge" - satu tempat verifikasi password.
+T::eq('passwordMatches: benar', true, Auth::passwordMatches($withKey, 'rahasia-uji-123'));
+T::eq('passwordMatches: salah', false, Auth::passwordMatches($withKey, 'bukan-ini'));
+T::eq('passwordMatches: user tidak ada', false, Auth::passwordMatches(0, 'rahasia-uji-123'));
+
 exit(T::summary());

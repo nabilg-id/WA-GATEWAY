@@ -208,6 +208,25 @@ const PagePengaturan = {
         'Siapa pun yang punya token bisa mengirim pesan lewat device kamu. ' +
         'Token disimpan di file .env Node.js dan TIDAK boleh di-commit ke git.'
       ]),
+      el('div', { class: 'form-row' }, [
+        el('label', { text: 'Token (GATEWAY_TOKEN)' }),
+        el('div', { class: 'token-box', id: 'tokBox', text: '•••••••••••••••• (tersembunyi)' }),
+        el('div', { class: 'gem-row' }, [
+          el('button', { class: 'btn btn-sm', type: 'button', id: 'tokReveal',
+            onclick: function () { toggleTokenReveal(); } }, 'Lihat'),
+          el('button', { class: 'btn btn-sm', type: 'button', id: 'tokCopy',
+            onclick: function () { copyToken(); } }, 'Salin')
+        ]),
+        el('div', { class: 'gem-row', id: 'tokRevealRow', style: 'display:none' }, [
+          el('div', { class: 'grow' }, [
+            el('input', { type: 'password', id: 'tokRevealPw', autocomplete: 'current-password',
+              placeholder: 'Password akun untuk melihat token', 'aria-label': 'Password akun',
+              onkeydown: function (e) { if (e.key === 'Enter') revealToken(); } })
+          ]),
+          el('button', { class: 'btn btn-sm btn-primary', type: 'button', id: 'tokRevealGo',
+            onclick: function () { revealToken(); } }, 'Tampilkan')
+        ])
+      ]),
       el('div', { class: 'kv' }, [
         el('span', { class: 'k', text: 'Base URL api.php' }),
         el('span', { class: 'v', text: settings.GATEWAY_BASE_URL || '-' })
@@ -501,7 +520,7 @@ function applySchedulePreset(sec) {
 
 function wirePengaturan() {
   const need = ['btnSaveAntiBan', 'btnSaveSchedule', 'btnSaveOps',
-                'btnSaveHumanTyping', 'mPwSubmit', 'mTkCopy', 'mTkRotate']
+                'btnSaveHumanTyping', 'mPwSubmit']
     .map(function (id) { return $id(id); });
   if (need.some(function (n) { return !n; })) {
     console.warn('[pengaturan] markup kontrol tidak ditemukan, handler dilewati');
@@ -569,20 +588,6 @@ function wirePengaturan() {
       Toast.apiError(err);
     });
   });
-
-  $id('mTkCopy').addEventListener('click', function () {
-    const t = $id('mTkBox').textContent;
-    if (!t || t === 'Belum dimuat') { Toast.warn('Token belum tersedia.'); return; }
-    copyText(t).then(function () {
-      Toast.ok('Token disalin.');
-    }).catch(function () {
-      Toast.error('Browser menolak copy otomatis. Salin manual dari kotak token.');
-    });
-  });
-
-  $id('mTkRotate').addEventListener('click', function () {
-    rotateToken(true);
-  });
 }
 
 /**
@@ -623,30 +628,78 @@ function saveSettings(keys, btn, min) {
   });
 }
 
-function rotateToken(fromModal) {
-  const run = function () {
+function rotateToken() {
+  confirmDialog({
+    title: 'Rotasi token bridge?',
+    body: el('div', {}, [
+      el('p', { text: 'Token lama langsung tidak berlaku.' }),
+      el('p', { style: 'margin-top:10px;color:var(--warn)' }, [
+        'Node.js di VPS akan gagal otorisasi sampai .env diperbarui dengan token baru.'
+      ])
+    ]),
+    okText: 'Rotasi Token'
+  }).then(function (yes) {
+    if (!yes) return;
     Api.rotateGatewayToken().then(function (r) {
-      Toast.ok('Token baru dibuat. Token lama langsung tidak berlaku.');
-      if ($id('mTkBox')) $id('mTkBox').textContent = r.token;
-      if (fromModal) Modal.close('modalToken');
+      Toast.ok('Token baru dibuat. Salin ke .env Node.js sekarang - token lama sudah tidak berlaku.');
+      showToken(r.token);
     }).catch(Toast.apiError);
-  };
+  });
+}
 
-  if (!fromModal) {
-    confirmDialog({
-      title: 'Rotasi token bridge?',
-      body: el('div', {}, [
-        el('p', { text: 'Token lama langsung tidak berlaku.' }),
-        el('p', { style: 'margin-top:10px;color:var(--warn)' }, [
-          'Node.js di VPS akan gagal otorisasi sampai .env diperbarui dengan token baru.'
-        ])
-      ]),
-      okText: 'Rotasi Token'
-    }).then(function (yes) { if (yes) run(); });
+/* --- lihat / salin token bridge ---------------------------------------- */
+
+const TOKEN_HIDDEN = '•••••••••••••••• (tersembunyi)';
+
+function showToken(token) {
+  const box = $id('tokBox');
+  const btn = $id('tokReveal');
+  if (box) box.textContent = token;
+  if (btn) btn.textContent = 'Sembunyikan';
+  const row = $id('tokRevealRow');
+  if (row) row.style.display = 'none';
+}
+
+/** Lihat: buka baris password. Sembunyikan: tutup token dari layar. */
+function toggleTokenReveal() {
+  const box = $id('tokBox');
+  const btn = $id('tokReveal');
+  const row = $id('tokRevealRow');
+  if (!box || !btn || !row) return;
+  if (box.textContent !== TOKEN_HIDDEN) {
+    box.textContent = TOKEN_HIDDEN;
+    btn.textContent = 'Lihat';
     return;
   }
+  row.style.display = row.style.display === 'none' ? '' : 'none';
+  if (row.style.display === '') $id('tokRevealPw').focus();
+}
 
-  run();
+function revealToken() {
+  const pw = $id('tokRevealPw');
+  const go = $id('tokRevealGo');
+  if (!pw || !pw.value) { Toast.warn('Isi password akun dulu.'); return; }
+  go.disabled = true;
+  Api.revealGatewayToken(pw.value).then(function (r) {
+    pw.value = '';
+    go.disabled = false;
+    showToken((r && r.token) || '');
+  }).catch(function (err) {
+    pw.value = '';
+    go.disabled = false;
+    Toast.apiError(err);
+  });
+}
+
+function copyToken() {
+  const box = $id('tokBox');
+  const t = box ? box.textContent : '';
+  if (!t || t === TOKEN_HIDDEN) { Toast.warn('Klik Lihat dulu untuk menampilkan token.'); return; }
+  copyText(t).then(function () {
+    Toast.ok('Token disalin.');
+  }).catch(function () {
+    Toast.error('Browser menolak copy otomatis. Salin manual dari kotak token.');
+  });
 }
 
 function loadAudit() {

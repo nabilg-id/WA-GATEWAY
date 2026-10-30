@@ -369,31 +369,6 @@
   </div>
 </div>
 
-<!-- Rotate token bridge -->
-<div class="modal-overlay" id="modalToken">
-  <div class="modal">
-    <div class="modal-head"><h3>Token Bridge Node.js</h3></div>
-    <div class="modal-body">
-      <div class="alert alert-warn">
-        Token ini memberi akses penuh ke endpoint gateway (kirim pesan, baca device).
-        Jangan bagikan dan jangan commit ke git.
-      </div>
-      <div class="form-row">
-        <label>Token Saat Ini</label>
-        <div class="token-box" id="mTkBox">Belum dimuat</div>
-      </div>
-      <p style="font-size:.85rem;color:var(--text-2);margin-bottom:10px">
-        Simpan sebagai <code class="mono">GATEWAY_TOKEN</code> di file <code class="mono">.env</code> milik Node.js.
-      </p>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" type="button" id="mTkCopy">Salin</button>
-      <button class="btn btn-danger" type="button" id="mTkRotate">Rotasi Token</button>
-      <button class="btn btn-primary" type="button" data-close="modalToken">Tutup</button>
-    </div>
-  </div>
-</div>
-
 <script src="js/core/api.js"></script>
 <script src="js/core/helpers.js"></script>
 <script src="js/core/ui.js"></script>

@@ -21,6 +21,39 @@ $R->post('/api/v1/settings/rotate-gateway-token', function (array $p): void {
     ]);
 });
 
+// Lihat token bridge yang sedang aktif. Admin saja (sama dengan rotasi), dan
+// password diminta ulang: siapa pun yang memegang token bisa mengirim pesan
+// lewat semua device, jadi sesi yang tertinggal tidak boleh cukup.
+$R->post('/api/v1/settings/gateway-token/reveal', function (array $p): void {
+    Auth::requireAdmin();
+    $user = Auth::require();
+    Auth::requireCsrf();
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['password'], ['password']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $userId = (int) $user['id'];
+    $rl = RateLimit::hit(RateLimit::PROFILE_LOGIN, 'token-reveal:' . $userId);
+    if (!$rl['allowed']) {
+        ApiResponse::fail('Terlalu banyak percobaan. Coba lagi dalam ' . $rl['retry_after'] . ' detik.', 429);
+    }
+    if (!Auth::passwordMatches($userId, (string) $body['password'])) {
+        Audit::log('gateway.token_reveal_failed', 'users', (string) $userId, []);
+        ApiResponse::fail('Password salah.', 422);
+    }
+
+    $token = Settings::nodeApiToken();
+    if ($token === '') {
+        ApiResponse::fail('Token belum dibuat. Klik Rotasi Token untuk membuatnya.', 404);
+    }
+
+    // Nilai token TIDAK ikut ke audit.
+    Audit::log('gateway.token_revealed', 'users', (string) $userId, []);
+    ApiResponse::ok(['token' => $token]);
+});
+
 // Laporkan hasil pengiriman satu pesan dari antrean.
 //
 // Dipisah dari /gateway/events/message karena yang ini hanya menyentuh
