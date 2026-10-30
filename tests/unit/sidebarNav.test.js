@@ -92,11 +92,11 @@ function labelsIn(title) {
 
 const MERGED = 'Blast & Schedule';
 
-test('WA Blast & Schedule ada di group WhatsApp, tepat satu kali', () => {
+test('Blast & Schedule ada di group Umum, tepat satu kali', () => {
   const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === MERGED);
   assert.equal(all.length, 1, 'menu gabungan harus tepat satu entri');
-  assert.ok(labelsIn('WhatsApp').includes(MERGED),
-    'menu gabungan harus di group WhatsApp. Isi sekarang: ' + labelsIn('WhatsApp').join(', '));
+  assert.ok(labelsIn('Umum').includes(MERGED),
+    'menu gabungan harus di group Umum. Isi sekarang: ' + labelsIn('Umum').join(', '));
 });
 
 test('menu lama WA Schedule dan WA Blast sudah tidak ada', () => {
@@ -118,13 +118,13 @@ test('Devices adalah item pertama sidebar', () => {
   assert.equal(first.badge, 'deviceBadge', 'badge device harus ikut pindah');
 });
 
-test('urutan di group Umum: Devices -> WA Sender', () => {
-  assert.deepEqual(labelsIn('Umum'), ['Devices', 'WA Sender'],
-    'WA Sender sekarang di group Umum, setelah Devices');
+test('urutan di group Umum: Devices -> WA Sender -> Blast & Schedule', () => {
+  assert.deepEqual(labelsIn('Umum'), ['Devices', 'WA Sender', MERGED],
+    'Blast & Schedule tepat di bawah WA Sender');
 });
 
-test('urutan di group WhatsApp: Blast & Schedule -> Bot Auto Reply', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), [MERGED, 'Bot Auto Reply']);
+test('group WhatsApp tinggal Bot Auto Reply', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['Bot Auto Reply']);
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
@@ -145,7 +145,7 @@ test('WA Contact Saver tidak lagi muncul di sidebar', () => {
 });
 
 test('badge jadwal menempel pada item WA Blast & Schedule', () => {
-  const g = sidebar.find((x) => x.title === 'WhatsApp');
+  const g = sidebar.find((x) => x.title === 'Umum');
   const item = g.items.find((i) => i.label === MERGED);
   assert.ok(item, 'item WA Blast & Schedule tidak ditemukan');
   assert.equal(item.badge, 'scheduleBadge',
@@ -163,7 +163,7 @@ test('setiap route nav unik', () => {
 });
 
 test('route menu gabungan memakai #/blast', () => {
-  const g = sidebar.find((x) => x.title === 'WhatsApp');
+  const g = sidebar.find((x) => x.title === 'Umum');
   const item = g.items.find((i) => i.label === MERGED);
   assert.equal(item.route, '/blast');
 });

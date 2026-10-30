@@ -3,6 +3,13 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Sidebar: Blast & Schedule pindah ke group Umum
+
+Menu Blast & Schedule sekarang tepat di bawah WA Sender (group Umum:
+Devices -> WA Sender -> Blast & Schedule). Group WhatsApp tinggal Bot Auto
+Reply. Badge `scheduleBadge` dan route `#/blast` ikut pindah tanpa berubah;
+`sidebarNav.test.js` mengunci posisi barunya.
+
 ## Semua modal responsif di HP
 
 Satu set aturan di `app.css`, berlaku untuk semua modal (statis di
