@@ -380,18 +380,35 @@ PageBot.loadRuleList = function () {
       el('table', { class: 'table-stack' }, [
         el('thead', {}, [
           el('tr', {}, [
-            el('th', { text: 'Keyword' }),
-            el('th', { text: 'Tipe' }),
+            el('th', { text: 'Kategori' }),
+            el('th', { text: 'Pesan / Rule' }),
+            el('th', { text: 'Status' }),
             el('th', { class: 'actions', text: 'Aksi' })
           ])
         ]),
         el('tbody', {}, rules.map(function (r) {
           return el('tr', {}, [
-            el('td', { 'data-label': 'Keyword', text: truncate(r.keyword || '', 50) }),
-            el('td', { 'data-label': 'Tipe' }, el('span', { class: 'badge', text: r.type })),
+            el('td', { 'data-label': 'Kategori' }, el('span', { class: 'badge', text: (r.type || 'manual').toUpperCase() })),
+            el('td', { 'data-label': 'Pesan / Rule', text: truncate(r.keyword || r.answer || '', 60) }),
+            el('td', { 'data-label': 'Status' }, el('span', { class: 'badge ' + (r.is_active ? 'accent' : ''), text: r.is_active ? 'Aktif' : 'Nonaktif' })),
             el('td', { class: 'actions' }, [
               el('button', { class: 'btn btn-sm', type: 'button',
-                onclick: function () { PageBot.deleteRule(r.id); Modal.close('modalRuleList'); }
+                onclick: function () {
+                  Api.toggleReply(r.id).then(function () {
+                    Toast.ok('Status rule diubah.');
+                    PageBot.loadRuleList();
+                  }).catch(Toast.apiError);
+                }
+              }, r.is_active ? 'Nonaktifkan' : 'Aktifkan'),
+              el('button', { class: 'btn btn-sm', type: 'button',
+                onclick: function () {
+                  if (confirm('Hapus rule ini?')) {
+                    Api.deleteReply(r.id).then(function () {
+                      Toast.ok('Rule dihapus.');
+                      PageBot.loadRuleList();
+                    }).catch(Toast.apiError);
+                  }
+                }
               }, 'Hapus')
             ])
           ]);
