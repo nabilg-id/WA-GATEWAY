@@ -455,7 +455,7 @@ a:hover { text-decoration: underline; }
   margin: 0 auto;
 }
 
-.page-action { margin-bottom: 18px; }
+.page-action { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 
 /* ===========================================================================
    CARD

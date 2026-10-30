@@ -3,6 +3,18 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: tombol Buat Rule dan List Rule tidak lagi menempel
+
+`.page-action` bukan flex container, jadi `gap` inline yang ditambahkan
+sebelumnya tidak berpengaruh apa pun - commit itu "hijau" tanpa mengubah
+tampilan. Sekarang `.page-action` di `app.css` memakai `display:flex;
+flex-wrap:wrap; gap:10px`, sehingga berlaku juga untuk Devices dan WA Sender.
+
+- Ikon `list` tidak ada di daftar ikon, jadi tombol List Rule menampilkan
+  ruang kosong di depan teks. Diganti ke ikon `history`.
+- Kartu Konfigurasi AI dikembalikan; kartu itu ada di wireframe dan
+  sempat terhapus karena salah tafsir.
+
 ## WA Sender: form Buat Pesan sebagai modal (bukan card tersembunyi)
 
 Button "Buat Pesan" di halaman WA Sender sekarang membuka **modal form**

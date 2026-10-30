@@ -41,7 +41,7 @@ const PageBot = {
     return {
       node: el('div', {}, [
         el('div', { id: 'botStats' }, botStatsGrid({ ai: 0, manual: 0, total: 0 })),
-        el('div', { class: 'page-action', style: 'gap:12px; flex-wrap:wrap; align-items:center' }, [
+        el('div', { class: 'page-action' }, [
           el('button', {
             class: 'btn btn-primary', type: 'button',
             onclick: function () { PageBot.openRuleModal(); }
@@ -49,8 +49,9 @@ const PageBot = {
           el('button', {
             class: 'btn', type: 'button',
             onclick: function () { Modal.open('modalRuleList'); PageBot.loadRuleList(); }
-          }, [icon('list', 15), 'List Rule'])
+          }, [icon('history', 15), 'List Rule'])
         ]),
+        aiCard(),
         el('div', { class: 'card', id: 'ruleListCard', style: 'display:none' }, [
           el('div', { class: 'card-head' }, [
             el('div', {}, [
@@ -69,6 +70,7 @@ const PageBot = {
   },
 
   load: function () {
+    PageBot.loadAi();
     const list = $id('botList');
     if (!list) return;
 
