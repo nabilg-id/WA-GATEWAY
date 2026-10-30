@@ -3,6 +3,18 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## WA Sender: form Buat Pesan sebagai modal (bukan card tersembunyi)
+
+Button "Buat Pesan" di halaman WA Sender sekarang membuka **modal form**
+(seperti "Tambah Device" di Devices), bukan toggle card yang tersembunyi.
+Modal `#modalSendMessage` ada di `app.html` dan di-render dinamis oleh
+`kirim.js` saat button diklik, supaya data form selalu fresh (device,
+pesan, nomor diisi ulang setiap kali modal dibuka).
+
+- Modal tertanam di `app.html` dengan body kosong `#sendMessageBody`
+- Button Tutup memakai `data-close` global handler dari `app.js`
+- Form tidak lagi render inline di page; page hanya punya kartu statistik + Riwayat
+
 ## WA Sender: kartu Terkirim / Gagal / Total + Riwayat Pesan manual
 
 Halaman WA Sender sekarang memakai pola yang sama dengan Devices dan hanya

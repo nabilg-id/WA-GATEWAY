@@ -80,12 +80,12 @@ test('baris riwayat punya data-label di setiap kolom dan menampilkan error', () 
   assert.match(textOf(row), /Nomor tidak terdaftar/);
 });
 
-test('tombol Buat Pesan membuka form, antrean massal sudah tidak ada', () => {
+test('tombol Buat Pesan membuka modal kirim, riwayat dan kartu tetap ada', () => {
   assert.ok(SRC.includes("'Buat Pesan'"));
   assert.ok(SRC.includes("'Riwayat Pesan'"));
-  assert.ok(/id:\s*'sendFormCard'[^}]*display:\s*none/.test(SRC), 'form tertutup saat halaman dibuka');
-  assert.ok(!/bulkCard|doBulkSend|source:\s*'broadcast'/.test(SRC),
-    'antrean massal bukan pesan manual dan harus keluar dari WA Sender');
+  assert.ok(/Modal\.open\(['"]modalSendMessage['"]/.test(SRC), 'tombol Buat Pesan harus buka modal');
+  assert.ok(!/sendFormCard|toggleSendForm/.test(SRC),
+    'form sudah dipindah ke modal, tidak ada card hidden di page');
 });
 
 test('queueStatBoxes tetap ada karena dipakai halaman Antrean', () => {

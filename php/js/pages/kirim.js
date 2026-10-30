@@ -31,54 +31,49 @@ const PageKirim = {
       });
     }
 
-    const form = el('form', { id: 'sendForm', onsubmit: function (e) { e.preventDefault(); doSend(); } }, [
-      el('div', { class: 'form-grid' }, [
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Device *' }),
-          sel,
-          el('div', { class: 'help',
-            text: connected.length ? 'Hanya device dengan status Connected yang bisa kirim.'
-                                  : 'Pair device dulu di halaman Devices.' })
-        ]),
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Nomor Tujuan *' }),
-          el('input', { type: 'text', id: 'sendTo', placeholder: '0812-3456-7890', required: true })
-        ])
-      ]),
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Isi Pesan *' }),
-        el('textarea', { id: 'sendText', placeholder: 'Tulis pesan...', required: true }),
-        el('div', { class: 'help', text: 'Maksimal 4096 karakter. Nomor otomatis diubah ke format 62xx.' })
-      ]),
-      // Batas anti-ban ditampilkan saat menulis pesan, karena di situlah
-      // operator memutuskan mengirim lagi atau tidak.
-      el('div', { class: 'alert alert-warn', style: 'margin-bottom:14px' }, [
-        el('strong', { text: 'Batas anti-ban: ' }),
-        'delay ' + fmtSec(settings.MESSAGE_DELAY_MIN) + ' - ' + fmtSec(settings.MESSAGE_DELAY_MAX)
-          + ' · maks ' + fmtNum(settings.MAX_MESSAGES_PER_MINUTE || 20) + '/menit'
-          + ' · ' + fmtNum(settings.MAX_MESSAGES_PER_HOUR || 500) + '/jam'
-          + ' · ' + fmtNum(settings.MAX_PER_RECIPIENT_HOUR || 10) + '/nomor/jam.'
-      ]),
-      el('div', { class: 'chips' }, [
-        el('button', {
-          class: 'btn btn-primary', type: 'submit',
-          disabled: !connected.length
-        }, [icon('send', 15), 'Kirim Sekarang']),
-        el('button', { class: 'btn', type: 'button', onclick: toggleSendForm }, 'Tutup')
-      ])
-    ]);
-
     const node = el('div', {}, [
       el('div', { id: 'senderStats' }, sendStatsGrid(stats)),
       el('div', { class: 'page-action' }, el('button', {
-        class: 'btn btn-primary', type: 'button', onclick: toggleSendForm
+        class: 'btn btn-primary', type: 'button',
+        onclick: function () {
+          const body = $id('sendMessageBody');
+          if (body) clear(body);
+          // Render form baru saat modal dibuka (supaya data fresh)
+          const modalForm = el('form', { onsubmit: function (e) { e.preventDefault(); doSend(); } }, [
+            el('div', { class: 'form-grid' }, [
+              el('div', { class: 'form-row' }, [
+                el('label', { text: 'Device *' }),
+                sel.cloneNode(true),
+                el('div', { class: 'help',
+                  text: connected.length ? 'Hanya device dengan status Connected yang bisa kirim.'
+                                        : 'Pair device dulu di halaman Devices.' })
+              ]),
+              el('div', { class: 'form-row' }, [
+                el('label', { text: 'Nomor Tujuan *' }),
+                el('input', { type: 'text', id: 'sendTo', placeholder: '0812-3456-7890', required: true })
+              ])
+            ]),
+            el('div', { class: 'form-row' }, [
+              el('label', { text: 'Isi Pesan *' }),
+              el('textarea', { id: 'sendText', placeholder: 'Tulis pesan...', required: true }),
+              el('div', { class: 'help', text: 'Maksimal 4096 karakter. Nomor otomatis diubah ke format 62xx.' })
+            ]),
+            el('div', { class: 'alert alert-warn', style: 'margin-bottom:14px' }, [
+              el('strong', { text: 'Batas anti-ban: ' }),
+              'delay ' + fmtSec(settings.MESSAGE_DELAY_MIN) + ' - ' + fmtSec(settings.MESSAGE_DELAY_MAX)
+                + ' · maks ' + fmtNum(settings.MAX_MESSAGES_PER_MINUTE || 20) + '/menit'
+                + ' · ' + fmtNum(settings.MAX_MESSAGES_PER_HOUR || 500) + '/jam'
+                + ' · ' + fmtNum(settings.MAX_PER_RECIPIENT_HOUR || 10) + '/nomor/jam.'
+            ])
+          ]);
+          if (body) body.appendChild(modalForm);
+          Modal.open('modalSendMessage');
+          setTimeout(function () {
+            const devSel = $id('sendDevice');
+            if (devSel) devSel.focus();
+          }, 100);
+        }
       }, [icon('plus', 15), 'Buat Pesan'])),
-      el('div', { class: 'card', id: 'sendFormCard', style: 'display:none' }, [
-        el('div', { class: 'card-head' }, [
-          el('h3', { text: 'Buat Pesan' })
-        ]),
-        form
-      ]),
       el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Pesan' }),
@@ -166,14 +161,6 @@ function sendHistoryRow(m) {
 }
 
 /* ---------------------------------------------------------------- aksi --- */
-
-function toggleSendForm() {
-  const card = $id('sendFormCard');
-  if (!card) return;
-  const open = card.style.display === 'none';
-  card.style.display = open ? '' : 'none';
-  if (open && $id('sendTo')) $id('sendTo').focus();
-}
 
 /** Gambar ulang kartu + riwayat. Dipakai polling dan tombol Refresh. */
 function loadSenderPanels() {
