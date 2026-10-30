@@ -51,7 +51,6 @@ const PageBot = {
             onclick: function () { Modal.open('modalRuleList'); PageBot.loadRuleList(); }
           }, [icon('list', 15), 'List Rule'])
         ]),
-        aiCard(),
         el('div', { class: 'card', id: 'ruleListCard', style: 'display:none' }, [
           el('div', { class: 'card-head' }, [
             el('div', {}, [
@@ -70,7 +69,6 @@ const PageBot = {
   },
 
   load: function () {
-    PageBot.loadAi();
     const list = $id('botList');
     if (!list) return;
 
