@@ -3,6 +3,14 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: jam mulai selalu 24 jam
+
+`<input type="time">` tampil mengikuti locale browser/Windows, jadi di
+sebagian komputer muncul AM/PM dan operator tidak yakin "8" itu pagi atau
+malam. Diganti dua dropdown Jam (00-23) dan Menit (00-59); `blastClock()`
+menggabungkannya jadi `HH:MM`. Test di `blastPage.test.js` juga menolak
+`type: 'time'` kembali dipakai.
+
 ## Blast & Schedule: dua menu digabung, buat lewat modal
 
 Menu WA Schedule dan WA Blast jadi satu: **Blast & Schedule** (`#/blast`).

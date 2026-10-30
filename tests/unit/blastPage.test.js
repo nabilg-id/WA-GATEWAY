@@ -25,10 +25,10 @@ function load() {
   });
   return new Function('__el', 'var document = {};\n' + src
     + '\nel = __el; icon = function () { return null; };'
-    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState };')(stubEl);
+    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock };')(stubEl);
 }
 
-const { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState } = load();
+const { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock } = load();
 
 function textOf(node) {
   if (!node || typeof node !== 'object') return node == null ? '' : String(node);
@@ -76,6 +76,16 @@ test('tanggal mulai: kosong = sekarang, ada tanggal tanpa jam ditolak', () => {
   assert.equal(blastStartAt('', ''), '');
   assert.equal(blastStartAt('2026-11-01', '08:30'), '2026-11-01 08:30:00');
   assert.equal(blastStartAt('2026-11-01', ''), null);
+});
+
+test('jam mulai 24 jam: 20 = jam 8 malam, 08 = jam 8 pagi', () => {
+  assert.equal(blastClock('20', '00'), '20:00');
+  assert.equal(blastClock('08', '30'), '08:30');
+  assert.equal(blastClock('', '15'), '', 'jam belum dipilih = belum ada jam');
+  assert.equal(blastStartAt('2026-11-01', blastClock('20', '00')), '2026-11-01 20:00:00');
+  // Input type="time" mengikuti locale browser (bisa AM/PM); dropdown tidak.
+  assert.ok(!/type:\s*'time'/.test(SRC), 'jangan pakai input type=time');
+  assert.ok(/blastHour/.test(SRC) && /blastMinute/.test(SRC));
 });
 
 test('status kampanye dari hitungan scheduled_messages', () => {

@@ -189,6 +189,20 @@ function parseRecipientLines(text) {
   }).filter(function (r) { return r.phone !== ''; });
 }
 
+/** ['00', '01', ... n-1] */
+function pad2Range(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(i < 10 ? '0' + i : String(i));
+  return out;
+}
+
+/** Jam + menit dari dropdown jadi "HH:MM". Jam belum dipilih = ''. */
+function blastClock(hour, minute) {
+  const h = String(hour || '');
+  if (h === '') return '';
+  return h + ':' + (String(minute || '') || '00');
+}
+
 /** Gabung tanggal + jam jadi format MySQL. null = tanggal tanpa jam. */
 function blastStartAt(tanggal, jam) {
   const d = String(tanggal || '').trim();
@@ -250,8 +264,18 @@ PageBlast.openForm = function () {
         el('div', { class: 'help', text: 'Kosongkan untuk mulai sekarang.' })
       ]),
       el('div', { class: 'form-row' }, [
-        el('label', { for: 'blastTime', text: 'Jam Mulai' }),
-        el('input', { type: 'time', id: 'blastTime' })
+        el('label', { for: 'blastHour', text: 'Jam Mulai (24 jam)' }),
+        // Bukan input type="time": tampilannya ikut locale browser dan bisa
+        // jadi AM/PM. Dua dropdown ini selalu 00-23, jadi 20 = jam 8 malam.
+        el('div', { style: 'display:flex;gap:8px;align-items:center' }, [
+          el('select', { id: 'blastHour', 'aria-label': 'Jam', style: 'width:auto' },
+            [el('option', { value: '', text: '--' })].concat(pad2Range(24).map(function (h) {
+              return el('option', { value: h, text: h });
+            }))),
+          el('span', { text: ':' }),
+          el('select', { id: 'blastMinute', 'aria-label': 'Menit', style: 'width:auto' },
+            pad2Range(60).map(function (m) { return el('option', { value: m, text: m }); }))
+        ])
       ])
     ]),
     el('div', { class: 'form-row' }, [
@@ -524,7 +548,7 @@ PageBlast.submit = function () {
   if (!recipients.length) { Toast.warn('Belum ada nomor tujuan.'); return; }
   if (!message.trim()) { Toast.warn('Isi pesan dulu.'); $id('blastMessage').focus(); return; }
 
-  const startAt = blastStartAt(val('blastDate'), val('blastTime'));
+  const startAt = blastStartAt(val('blastDate'), blastClock(val('blastHour'), val('blastMinute')));
   if (startAt === null) { Toast.warn('Isi jam mulai, atau kosongkan tanggalnya.'); return; }
 
   const delay = blastDelay(val('blastDelayPreset'),
