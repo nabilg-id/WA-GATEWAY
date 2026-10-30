@@ -48,8 +48,6 @@ test('nama halaman sudah WA Bot, bukan Balas Otomatis', () => {
   assert.ok(/>\s*WA Bot\s*</.test(html), 'label sidebar harus WA Bot');
   assert.ok(!/Balas Otomatis/.test(html), 'app.html tidak boleh lagi menyebut Balas Otomatis');
 
-  const dash = read('js', 'pages', 'dashboard.js');
-  assert.ok(!/Balas Otomatis/.test(dash), 'dashboard tidak boleh lagi menyebut Balas Otomatis');
 });
 
 // ===========================================================================

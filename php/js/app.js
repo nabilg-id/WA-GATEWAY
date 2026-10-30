@@ -115,7 +115,6 @@
 
       Api.setUnauthorizedHandler(logoutHandler);
 
-      Router.register('/', PageDashboard);
       Router.register('/devices', PageDevices);
       Router.register('/riwayat', PageRiwayat);
 Router.register('/kirim', PageKirim);

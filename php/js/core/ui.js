@@ -305,3 +305,43 @@ function buildModal(o) {
   document.body.appendChild(overlay);
   return overlay;
 }
+
+/* --------------------------------------------------------- kartu stat -- */
+/* Dipakai Devices, WA Sender, dan WA Schedule; dulu tinggal di dashboard.js. */
+
+function statCard(label, value, note, iconName, tone) {
+  return el('div', { class: 'stat ' + (tone || '') }, [
+    el('div', { class: 'stat-label' }, [icon(iconName || 'dashboard', 13), label]),
+    el('div', { class: 'stat-value', text: fmtNum(value) }),
+    note ? el('div', { class: 'stat-note', text: note }) : null
+  ]);
+}
+
+function miniStat(label, value, note, tone) {
+  // undefined / null / string kosong -> "0", sama seperti perilaku lama
+  // fmtNum(). Tanpa cabang ini, nilai yang belum termuat akan tampil
+  // sebagai teks "undefined" di dashboard.
+  let text;
+  if (value === undefined || value === null || value === '') {
+    text = '0';
+  } else if (typeof value === 'number' && isFinite(value)) {
+    text = fmtNum(value);
+  } else if (typeof value === 'number') {
+    text = '0';                     // NaN / Infinity
+  } else if (typeof value === 'string' && isFinite(Number(value))) {
+    text = fmtNum(value);
+  } else if (typeof value === 'string') {
+    // String non-numeric ("3 detik - 7 detik") diteruskan apa adanya.
+    // Diformat dengan Number() akan jadi NaN. Tapi string berisi
+    // "NaN"/"undefined" tetap dihilangkan supaya tidak tampil di UI.
+    text = /^\s*(nan|infinity|undefined|null)\s*$/i.test(value) ? '0' : String(value);
+  } else {
+    text = String(value);
+  }
+
+  return el('div', { class: 'stat ' + (tone || '') }, [
+    el('div', { class: 'stat-label', text: label }),
+    el('div', { class: 'stat-value', style: 'font-size:1.35rem', text: text }),
+    note ? el('div', { class: 'stat-note', text: note }) : null
+  ]);
+}

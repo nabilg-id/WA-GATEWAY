@@ -63,7 +63,7 @@ function loadFrontend(files) {
   return { api, nodes };
 }
 
-const { api } = loadFrontend(['core/helpers.js', 'pages/dashboard.js']);
+const { api } = loadFrontend(['core/helpers.js', 'core/ui.js']);
 
 // ---------------------------------------------------------------------------
 // fmtSec

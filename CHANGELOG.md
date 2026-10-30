@@ -3,6 +3,38 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Menu Dashboard dihapus, Devices jadi halaman awal
+
+Menu dan halaman Dashboard dihapus dari sidebar. Setelah login, `#/`, dan
+hash yang tidak dikenal sekarang membuka **Devices**, dan menu Devices yang
+disorot. Caranya lewat `Router.home = '/devices'`; route `/` tidak didaftarkan
+lagi.
+
+**Yang hampir ikut rusak:** `dashboard.js` bukan hanya halaman Dashboard.
+File itu juga menyimpan `statCard()` dan `miniStat()`, yang dipakai Devices,
+WA Sender, dan WA Schedule. Kedua helper itu dipindah apa adanya ke
+`js/core/ui.js` (dimuat sebelum `js/pages/*`) sebelum `dashboard.js` dihapus.
+Tanpa itu ketiga halaman gagal render dengan `ReferenceError`.
+`cardHead()` dan `buildDeviceStatusList()` hanya dipakai Dashboard, jadi
+ikut terhapus.
+
+Judul header default (`#pageTitle`) yang tampil sekilas sebelum router jalan
+juga diganti dari "Dashboard" ke "Devices".
+
+Endpoint `GET /dashboard/summary` dan `Api.summary()` dibiarkan: tidak ada
+halaman yang memanggilnya lagi, tapi menghapusnya mengubah API PHP.
+
+**Jebakan line ending:** `app.js` dan `app.html` di working copy memakai
+CRLF. Pola penghapusan yang hanya mencari `\n` meleset di `app.js` dan
+menyisakan `\r` yatim (`\r\r\n`) di `app.html`. Keduanya ketahuan karena
+skrip penggantinya menolak file yang tidak berubah.
+
+`frontend.test.js` sekarang memuat `miniStat` dari `core/ui.js`, dan
+`botPage.test.js` tidak lagi membaca `dashboard.js`.
+
+**Mutation test:** fallback sorotan router dikembalikan ke `'/'`; test
+"hash kosong atau tidak dikenal jatuh ke Devices" FAIL. Dikembalikan, PASS.
+
 ## Halaman Devices responsif dari HP 320px sampai monitor lebar
 
 - **Tabel Riwayat Device jadi kartu saat kotaknya sempit.** Tiap device satu

@@ -34,6 +34,9 @@ const Router = {
     Router.resolve();
   },
 
+  // Tujuan hash kosong / tidak dikenal. Dulu '/', milik Dashboard yang sudah dihapus.
+  home: '/devices',
+
   register(path, page) {
     Router.routes[path] = page;
   },
@@ -54,11 +57,11 @@ const Router = {
 
   async resolve() {
     const requested = Router.currentPath();
-    const page = Router.routes[requested] || Router.routes['/'];
+    const page = Router.routes[requested] || Router.routes[Router.home];
 
     // Path yang benar-benar dirender (untuk highlight menu). Kalau user
-    // ketik route ngawur, highlight harus tetap di dashboard, bukan kosong.
-    const activePath = Router.routes[requested] ? requested : '/';
+    // ketik route ngawur, highlight harus tetap di Devices, bukan kosong.
+    const activePath = Router.routes[requested] ? requested : Router.home;
 
     if (!page) {
       clear(Router.outlet);
