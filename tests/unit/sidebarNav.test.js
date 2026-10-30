@@ -118,13 +118,9 @@ test('Devices adalah item pertama sidebar', () => {
   assert.equal(first.badge, 'deviceBadge', 'badge device harus ikut pindah');
 });
 
-test('urutan di group Umum: Devices -> WA Sender -> Blast & Schedule', () => {
-  assert.deepEqual(labelsIn('Umum'), ['Devices', 'WA Sender', MERGED],
-    'Blast & Schedule tepat di bawah WA Sender');
-});
-
-test('group WhatsApp tinggal Bot Auto Reply', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['Bot Auto Reply']);
+test('urutan di group Umum: Devices -> WA Sender -> Blast & Schedule -> Bot Auto Reply', () => {
+  assert.deepEqual(labelsIn('Umum'), ['Devices', 'WA Sender', MERGED, 'Bot Auto Reply'],
+    'Bot Auto Reply tepat di bawah Blast & Schedule');
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
@@ -190,6 +186,6 @@ test('tidak ada item nav yang menggantung di luar group', () => {
 
 test('group yang ada tetap lengkap', () => {
   const titles = sidebar.map((g) => g.title);
-  assert.deepEqual(titles, ['Umum', 'WhatsApp', 'Manajemen', 'Sistem'],
+  assert.deepEqual(titles, ['Umum', 'Manajemen', 'Sistem'],
     'daftar group berubah - pastikan memang disengaja');
 });

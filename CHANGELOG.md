@@ -3,6 +3,13 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Sidebar: Bot Auto Reply pindah ke group Umum, group WhatsApp dihapus
+
+Bot Auto Reply sekarang tepat di bawah Blast & Schedule (group Umum:
+Devices -> WA Sender -> Blast & Schedule -> Bot Auto Reply). Group WhatsApp
+jadi kosong, jadi judulnya ikut dihapus - judul tanpa isi hanya terlihat
+seperti menu yang gagal dimuat. Route `#/bot` tidak berubah.
+
 ## Sidebar: Blast & Schedule pindah ke group Umum
 
 Menu Blast & Schedule sekarang tepat di bawah WA Sender (group Umum:
