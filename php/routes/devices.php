@@ -279,12 +279,20 @@ function aiRuleTooLong(int $deviceId, string $extra): bool
 }
 
 $R->get('/api/v1/devices/{id}/ai-rules', function (array $p): void {
-    Auth::require();
+    $user   = Auth::require();
     $device = Repo::devices()->findById($p['id']);
     if ($device === null) {
         ApiResponse::notFound('Device tidak ditemukan.');
     }
-    ApiResponse::ok(Repo::aiRules()->listForDevice((int) $device['id']));
+    // Status kunci PEMILIK device, karena kunci itu yang dipakai gateway -
+    // bukan kunci user yang sedang membuka halaman. Hanya boolean.
+    $ownerId = (int) ($device['created_by'] ?? 0);
+    ApiResponse::ok([
+        'items'         => Repo::aiRules()->listForDevice((int) $device['id']),
+        'has_owner'     => $ownerId > 0,
+        'owner_is_me'   => $ownerId > 0 && $ownerId === (int) $user['id'],
+        'owner_has_key' => $ownerId > 0 && Auth::hasGeminiKey($ownerId),
+    ]);
 });
 
 $R->post('/api/v1/devices/{id}/ai-rules', function (array $p): void {

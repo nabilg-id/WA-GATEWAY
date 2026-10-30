@@ -83,3 +83,24 @@ test('baris kunci Gemini: input dan tombol satu baris yang bisa turun', () => {
 test('baris info (kv) di modal ditumpuk di HP', () => {
   assert.ok(/\.modal \.kv\s*\{[^}]*flex-direction:\s*column/.test(mediaBlock(560)));
 });
+
+// ---------------------------------------------------------------------------
+// Lihat kunci Gemini (setelah password)
+// ---------------------------------------------------------------------------
+
+test('kunci Gemini bisa dilihat setelah memasukkan password', () => {
+  const fn = SRC.slice(SRC.indexOf('function geminiKeyBlock('), SRC.indexOf('function geminiKeyBadge('));
+  assert.ok(/id: 'gemKeyReveal'/.test(fn), 'tombol Lihat');
+  assert.ok(/id: 'gemRevealPw'/.test(fn), 'kolom password');
+  assert.ok(/Api\.revealGeminiKey\(/.test(SRC));
+  const api = fs.readFileSync(path.join(PHP, 'js', 'core', 'api.js'), 'utf8');
+  assert.ok(/revealGeminiKey\(password\)\s*\{\s*return Api\.post\('\/auth\/gemini-key\/reveal'/.test(api));
+});
+
+test('dialog konfirmasi tidak menutup modal di belakangnya', () => {
+  // Hapus kunci Gemini dan Rotasi Token memunculkan confirmDialog dari
+  // DALAM modal Akun/Token. Modal.closeAll() ikut menutup modal itu.
+  const ui = fs.readFileSync(path.join(PHP, 'js', 'core', 'ui.js'), 'utf8');
+  const fn = ui.slice(ui.indexOf('function confirmDialog('), ui.indexOf('STATUS_META'));
+  assert.ok(!/Modal\.closeAll\(\)/.test(fn), 'confirmDialog tidak boleh memanggil Modal.closeAll()');
+});

@@ -33,6 +33,7 @@ const PageBot = {
     return {
       node: el('div', {}, [
         el('div', { id: 'botStats' }, botStatsGrid()),
+        el('div', { id: 'botAiWarn' }),
         el('div', { class: 'page-action' }, [
           el('button', { class: 'btn btn-primary', type: 'button', onclick: PageBot.openRuleModal },
             [icon('plus', 15), 'Buat Rule']),
@@ -83,6 +84,21 @@ const PageBot = {
       PageBot.manual = asList(r[0]);
       PageBot.ai = asList(r[1]);
 
+      const warn = $id('botAiWarn');
+      if (warn) {
+        const text = aiKeyWarning(PageBot.ai, r[1]);
+        if (!text) {
+          clear(warn);
+        } else {
+          renderInto(warn, el('div', { class: 'alert alert-warn', style: 'margin-bottom:18px' }, [
+            text + ' ',
+            r[1] && r[1].owner_is_me
+              ? el('a', { href: '#/pengaturan', text: 'Isi di Pengaturan → Akun.' })
+              : null
+          ]));
+        }
+      }
+
       const stats = $id('botStats');
       if (stats) renderInto(stats, botStatsGrid({ ai: PageBot.ai.length, manual: PageBot.manual.length }));
 
@@ -97,6 +113,24 @@ const PageBot = {
 
 function asList(r) {
   return Array.isArray(r) ? r : ((r && r.items) || []);
+}
+
+/**
+ * Teks peringatan kalau ada rule AI aktif tapi AI tidak akan bisa menjawab.
+ *
+ * Gateway memakai kunci Gemini PEMILIK device. Tanpa kunci itu rule AI
+ * tetap tampil "Aktif" tapi tidak pernah dipakai - balasan jatuh ke rule
+ * manual tanpa ada yang kelihatan salah. '' = tidak perlu peringatan.
+ */
+function aiKeyWarning(aiRules, info) {
+  const active = (Array.isArray(aiRules) ? aiRules : []).some(function (r) {
+    return Number(r.is_active) === 1;
+  });
+  const i = info || {};
+  if (!active || i.owner_has_key) return '';
+  if (!i.has_owner) return 'Rule AI tidak akan menjawab: device ini belum punya pemilik, jadi tidak ada kunci Gemini yang bisa dipakai.';
+  if (i.owner_is_me) return 'Rule AI tidak akan menjawab: kunci Gemini milikmu belum diisi.';
+  return 'Rule AI tidak akan menjawab: pemilik device belum mengisi kunci Gemini.';
 }
 
 function botStatsGrid(q) {

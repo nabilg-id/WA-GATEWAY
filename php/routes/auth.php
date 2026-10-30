@@ -261,6 +261,42 @@ $R->put('/api/v1/auth/gemini-key', function (array $p): void {
     ApiResponse::ok(['gemini_key_set' => true]);
 });
 
+/**
+ * Lihat kunci Gemini milik SENDIRI setelah memasukkan password.
+ *
+ * Id user diambil dari session, tidak ada parameter id: kunci orang lain
+ * tidak bisa dibaca lewat sini. Rate limit memakai profil login supaya
+ * endpoint ini tidak jadi jalan menebak password tanpa batas.
+ */
+$R->post('/api/v1/auth/gemini-key/reveal', function (array $p): void {
+    $user = Auth::require();
+    Auth::requireCsrf();
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['password'], ['password']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $userId = (int) $user['id'];
+    $rl = RateLimit::hit(RateLimit::PROFILE_LOGIN, 'gemini-reveal:' . $userId);
+    if (!$rl['allowed']) {
+        ApiResponse::fail('Terlalu banyak percobaan. Coba lagi dalam ' . $rl['retry_after'] . ' detik.', 429);
+    }
+
+    $res = Auth::revealGeminiKey($userId, (string) $body['password']);
+    if ($res['reason'] === 'bad_password') {
+        Audit::log('users.gemini_key_reveal_failed', 'users', (string) $userId, []);
+        ApiResponse::fail('Password salah.', 422);
+    }
+    if ($res['reason'] === 'no_key') {
+        ApiResponse::fail('Kunci Gemini belum diisi.', 404);
+    }
+
+    // Nilai kunci TIDAK ikut ke audit.
+    Audit::log('users.gemini_key_revealed', 'users', (string) $userId, []);
+    ApiResponse::ok(['api_key' => $res['key']]);
+});
+
 $R->get('/api/v1/auth/csrf', function (array $p): void {
     Auth::require();
     ApiResponse::ok(['csrf' => Auth::csrfToken()]);

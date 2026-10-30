@@ -129,7 +129,10 @@ function confirmDialog(opts) {
     });
 
     function close(result) {
-      Modal.closeAll();
+      // Hanya dialog ini yang ditutup. Menutup semua modal ikut menutup modal
+      // di belakangnya (Akun, Token, List Rule) padahal user masih di sana.
+      overlay.remove();
+      if (!document.querySelector('.modal-overlay.open')) document.body.style.overflow = '';
       document.removeEventListener('keydown', onKey);
       resolve(result);
     }

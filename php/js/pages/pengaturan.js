@@ -40,6 +40,10 @@ function geminiKeyBlock(me) {
     el('div', { class: 'gem-row' }, [
       el('div', { class: 'grow' }, [input]),
       el('button', {
+        class: 'btn btn-sm', type: 'button', id: 'gemKeyReveal',
+        onclick: function () { toggleGeminiReveal(); }
+      }, 'Lihat'),
+      el('button', {
         class: 'btn btn-primary btn-sm', type: 'button', id: 'gemKeySave',
         onclick: function () { saveGeminiKey(this); }
       }, 'Simpan'),
@@ -48,10 +52,58 @@ function geminiKeyBlock(me) {
         onclick: function () { clearGeminiKey(); }
       }, 'Hapus')
     ]),
+    // Password diminta ulang: sesi yang tertinggal di laptop lain tidak
+    // boleh cukup untuk menyalin kunci.
+    el('div', { class: 'gem-row', id: 'gemRevealRow', style: 'display:none' }, [
+      el('div', { class: 'grow' }, [
+        el('input', { type: 'password', id: 'gemRevealPw', autocomplete: 'current-password',
+          placeholder: 'Password akun untuk melihat kunci', 'aria-label': 'Password akun',
+          onkeydown: function (e) { if (e.key === 'Enter') revealGeminiKey(); } })
+      ]),
+      el('button', { class: 'btn btn-sm btn-primary', type: 'button', id: 'gemRevealGo',
+        onclick: function () { revealGeminiKey(); } }, 'Tampilkan')
+    ]),
     el('div', { class: 'help', style: 'margin-top:6px' },
-      ['Device yang kamu memiliki memakai kunci ini untuk WA Bot, jadi kuota AI '
-        + 'dibayar dari kunci ini. Device milik orang lain memakai kunci miliknya.'])
+      ['Kunci ini hanya dipakai device milikmu, jadi kuota AI dibayar dari kunci ini. '
+        + 'Device milik orang lain memakai kunci miliknya. Tanpa kunci, AI tidak '
+        + 'menjawab dan balasan memakai rule manual.'])
   ]);
+}
+
+/** Lihat: buka baris password. Sembunyikan: kosongkan kunci dari layar. */
+function toggleGeminiReveal() {
+  const input = $id('gemKey');
+  const row = $id('gemRevealRow');
+  const btn = $id('gemKeyReveal');
+  if (!input || !row || !btn) return;
+  if (input.type === 'text') {
+    input.value = '';
+    input.type = 'password';
+    btn.textContent = 'Lihat';
+    return;
+  }
+  row.style.display = row.style.display === 'none' ? '' : 'none';
+  if (row.style.display === '') $id('gemRevealPw').focus();
+}
+
+function revealGeminiKey() {
+  const pw = $id('gemRevealPw');
+  const go = $id('gemRevealGo');
+  if (!pw || !pw.value) { Toast.warn('Isi password akun dulu.'); return; }
+  go.disabled = true;
+  Api.revealGeminiKey(pw.value).then(function (r) {
+    const input = $id('gemKey');
+    input.type = 'text';
+    input.value = (r && r.api_key) || '';
+    pw.value = '';
+    $id('gemRevealRow').style.display = 'none';
+    $id('gemKeyReveal').textContent = 'Sembunyikan';
+    go.disabled = false;
+  }).catch(function (err) {
+    go.disabled = false;
+    pw.value = '';
+    Toast.apiError(err);
+  });
 }
 
 function geminiKeyBadge(ada) {

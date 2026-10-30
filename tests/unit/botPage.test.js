@@ -57,7 +57,7 @@ function loadBot() {
   });
   return new Function('__el', 'var document = {};\n' + src
     + '\nel = __el; icon = function () { return null; };'
-    + '\nreturn { botStatsGrid, mergeBotHistory };')(stubEl);
+    + '\nreturn { botStatsGrid, mergeBotHistory, aiKeyWarning };')(stubEl);
 }
 
 function textOf(node) {
@@ -144,4 +144,38 @@ test('wireDeviceModals tidak menunggu elemen modal yang sudah dihapus', () => {
     assert.ok(html.includes('id="' + id + '"'),
       'elemen "' + id + '" di daftar need tidak ada di app.html; handler device akan terlewati');
   }
+});
+
+// ---------------------------------------------------------------------------
+// Peringatan kunci Gemini
+//
+// AI memakai kunci PEMILIK device, bukan kunci user yang sedang membuka
+// halaman. Tanpa peringatan ini rule AI bisa dibuat, tampil aktif, lalu
+// diam-diam tidak pernah menjawab.
+// ---------------------------------------------------------------------------
+
+test('peringatan muncul kalau ada rule AI aktif tapi pemilik device belum punya kunci', () => {
+  const { aiKeyWarning } = loadBot();
+  const aktif = [{ is_active: 1 }];
+  assert.equal(aiKeyWarning(aktif, { owner_has_key: true, has_owner: true }), '');
+  assert.equal(aiKeyWarning([{ is_active: 0 }], { owner_has_key: false, has_owner: true }), '',
+    'rule AI nonaktif semua: tidak perlu peringatan');
+  assert.equal(aiKeyWarning([], { owner_has_key: false }), '');
+  assert.match(aiKeyWarning(aktif, { owner_has_key: false, has_owner: true, owner_is_me: true }),
+    /kunci Gemini milikmu belum diisi/);
+  assert.match(aiKeyWarning(aktif, { owner_has_key: false, has_owner: true, owner_is_me: false }),
+    /pemilik device belum mengisi kunci Gemini/);
+  assert.match(aiKeyWarning(aktif, { owner_has_key: false, has_owner: false }),
+    /belum punya pemilik/);
+  assert.equal(typeof aiKeyWarning(aktif, undefined), 'string', 'info belum termuat tidak boleh melempar');
+});
+
+test('status kunci diambil dari endpoint ai-rules, bukan dari user yang login', () => {
+  const routes = read('routes', 'devices.php');
+  const seg = routes.slice(routes.indexOf("/api/v1/devices/{id}/ai-rules'"));
+  const getRoute = seg.slice(0, seg.indexOf('});'));
+  assert.ok(/'owner_has_key'\s*=>/.test(getRoute), 'GET ai-rules harus mengirim owner_has_key');
+  assert.ok(!/'api_key'|geminiKeyFor/.test(getRoute), 'nilai kunci tidak boleh ikut terkirim');
+  const bot = read('js', 'pages', 'bot.js');
+  assert.ok(/botAiWarn/.test(bot) && /aiKeyWarning\(/.test(bot));
 });

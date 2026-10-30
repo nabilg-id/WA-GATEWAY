@@ -3,6 +3,33 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Kunci Gemini bisa dilihat setelah password, peringatan AI tanpa kunci
+
+- `POST /auth/gemini-key/reveal {password}` mengembalikan kunci milik user
+  yang login, hanya kalau password benar (`Auth::revealGeminiKey`). Id user
+  dari session, tidak ada parameter id - kunci orang lain tidak bisa dibaca.
+  Rate limit profil login (10/menit per user), CSRF wajib, audit
+  `users.gemini_key_revealed` / `_reveal_failed` tanpa nilai kunci. Respons
+  sudah `Cache-Control: no-store`.
+- Pengaturan > Akun: tombol Lihat -> kolom password -> kunci tampil di kolom
+  kunci; Sembunyikan mengosongkannya lagi.
+- Sudah benar sebelumnya, diverifikasi: kunci per user (`users.gemini_api_key`,
+  gateway memakai kunci pemilik device), dan AI tidak jalan tanpa kunci
+  (`reason: no_api_key` di gateway + cek ulang di `aiBot.isEligible`).
+- Bot Auto Reply: peringatan kalau ada rule AI aktif tapi pemilik device
+  belum punya kunci (`aiKeyWarning`). `GET /devices/{id}/ai-rules` sekarang
+  `{items, has_owner, owner_is_me, owner_has_key}` - status kunci PEMILIK
+  device, bukan user yang membuka halaman, dan hanya boolean.
+- `confirmDialog()` dulu memanggil `Modal.closeAll()`, jadi Hapus kunci /
+  Rotasi Token dari dalam modal Akun/Token ikut menutup modal itu. Sekarang
+  hanya overlay dialognya sendiri yang dihapus (sekaligus tidak lagi
+  meninggalkan overlay lama di DOM).
+- Test di `pengaturanModal.test.js` sempat merah karena komentar di kode
+  menyebut `Modal.closeAll()` dan regex-nya ikut mencocokkan komentar.
+
+Mutation test: `password_verify` di `revealGeminiKey` dimatikan ->
+`test_gemini_reveal.php` 2 FAIL dari 7; dipasang lagi -> 7 PASS.
+
 ## Pengaturan: modal dan kotak menu responsif di HP
 
 - Kotak menu memakai `.setting-grid` (`auto-fit, minmax(220px)`), bukan

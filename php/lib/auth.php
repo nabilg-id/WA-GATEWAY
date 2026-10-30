@@ -472,6 +472,32 @@ final class Auth
     }
 
     /**
+     * Kunci Gemini milik user ini, hanya kalau password-nya benar.
+     *
+     * Password diminta ulang walau sesi sudah login: sesi yang tertinggal di
+     * laptop lain tidak boleh cukup untuk menyalin kunci dan memakai kuota.
+     * $userId selalu dari session di pemanggil, bukan dari body request.
+     *
+     * @return array{ok:bool, key:?string, reason:string}
+     *   reason: '' | 'bad_password' | 'no_key'
+     */
+    public static function revealGeminiKey(int $userId, string $password): array
+    {
+        $row = Db::fetchOne(
+            'SELECT password_hash, gemini_api_key FROM users WHERE id = ? LIMIT 1',
+            [$userId]
+        );
+        if ($row === null || !password_verify($password, (string) $row['password_hash'])) {
+            return ['ok' => false, 'key' => null, 'reason' => 'bad_password'];
+        }
+        $key = trim((string) ($row['gemini_api_key'] ?? ''));
+        if ($key === '') {
+            return ['ok' => false, 'key' => null, 'reason' => 'no_key'];
+        }
+        return ['ok' => true, 'key' => $key, 'reason' => ''];
+    }
+
+    /**
      * @param string|null $key null berarti hapus kunci
      */
     public static function setGeminiKey(int $userId, ?string $key): void

@@ -270,6 +270,7 @@ const Api = {
   // membaca kunci orang lain - kunci mengikuti session.
   saveGeminiKey(apiKey) { return Api.put('/auth/gemini-key', { api_key: apiKey }); },
   clearGeminiKey() { return Api.put('/auth/gemini-key', { clear: true }); },
+  revealGeminiKey(password) { return Api.post('/auth/gemini-key/reveal', { password: password }); },
 
   // Daftar user aktif, untuk dropdown pemilik device. Admin saja, dan
   // tidak pernah memuat api_token maupun kunci Gemini milik siapa pun.
