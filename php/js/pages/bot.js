@@ -41,7 +41,7 @@ const PageBot = {
     return {
       node: el('div', {}, [
         el('div', { id: 'botStats' }, botStatsGrid({ ai: 0, manual: 0, total: 0 })),
-        el('div', { class: 'page-action' }, [
+        el('div', { class: 'page-action', style: 'gap:12px; flex-wrap:wrap; align-items:center' }, [
           el('button', {
             class: 'btn btn-primary', type: 'button',
             onclick: function () { PageBot.openRuleModal(); }
@@ -49,7 +49,7 @@ const PageBot = {
           el('button', {
             class: 'btn', type: 'button',
             onclick: function () { Modal.open('modalRuleList'); PageBot.loadRuleList(); }
-          }, 'List Rule (Yg Sudah Pernah Di Buat)')
+          }, [icon('list', 15), 'List Rule'])
         ]),
         aiCard(),
         el('div', { class: 'card', id: 'ruleListCard', style: 'display:none' }, [
