@@ -124,7 +124,7 @@ test('Devices adalah item pertama sidebar', () => {
 
 test('urutan sidebar utama', () => {
   assert.deepEqual(labelsIn(''),
-    ['Devices', 'WA Sender', MERGED, 'Contact Management', 'Bot Auto Reply']);
+    ['Devices', 'WA Sender', MERGED, 'Bot Auto Reply', 'Contact Management']);
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {

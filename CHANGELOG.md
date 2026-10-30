@@ -3,6 +3,11 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Sidebar: Contact Management di bawah Bot Auto Reply
+
+Urutan: Devices -> WA Sender -> Blast & Schedule -> Bot Auto Reply ->
+Contact Management. `sidebarNav.test.js` mengunci urutan ini.
+
 ## Contact Management: menu baru, kontak otomatis dari Blast & Schedule
 
 Menu **Contact Management** (`#/contacts`, di bawah Blast & Schedule):
