@@ -3,6 +3,28 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Fix: tombol "Buka di jendela baru" Link QR membuka 404
+
+Link QR (bisa dibuka di HP) menunjuk ke `/qr.html?...` di root Apache, bukan
+`/wa-gateway/qr.html?...`, jadi browser mendapat 404 Apache.
+
+Penyebabnya sama dengan bug cron dulu: handler `POST /devices/{id}/qr-link`
+membaca `$CFG` dari scope `api.php`, padahal closure tidak bisa melihatnya.
+`base_url` jadi string kosong, dan yang muncul di `error.log` hanya notice
+`Undefined variable: CFG`, jadi gagalnya tidak kelihatan di dashboard.
+Sekarang config dibaca di dalam handler, seperti `routes/cron.php`.
+
+`test_http.php` sebelumnya hanya memeriksa bahwa token dikembalikan, bukan
+URL-nya, jadi selama ini hijau walau link-nya rusak. Ditambah assertion
+"link QR memakai base_url aplikasi".
+
+**Mutation test:** sebelum fix assertion itu FAIL dengan
+`url=/qr.html?code=...`; sesudah fix 42/42 PASS.
+
+**Catatan test:** `test_unit.php` assertion `findByCode device nyata ketemu`
+mengandalkan device `nabil` ada di database. Di database yang baru dikosongkan
+assertion itu gagal; itu soal data, bukan regresi.
+
 ## WA BOT: balasan otomatis pakai AI Gemini
 
 Halaman "Balas Otomatis" sekarang bernama **WA Bot** dan punya dua jalur

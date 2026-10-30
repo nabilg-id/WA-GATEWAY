@@ -352,8 +352,10 @@ $R->post('/api/v1/devices/{id}/qr-link', function (array $p): void {
     $token = bin2hex(random_bytes(16));
     Settings::set('QR_SHARE_TOKEN', $token);
 
-    $cfgApp = $CFG['app'];
-    $url = rtrim((string) ($cfgApp['base_url'] ?? ''), '/');
+    // Dibaca di dalam handler: closure tidak melihat $CFG milik api.php
+    // (pola yang sama dengan routes/cron.php).
+    $cfg = require dirname(__DIR__) . '/config.php';
+    $url = rtrim((string) ($cfg['app']['base_url'] ?? ''), '/');
     $url = preg_replace('#/api\.php/api/v1$#', '', $url);
 
     Audit::log('qr.link_created', 'devices', (string) $device['id'], [

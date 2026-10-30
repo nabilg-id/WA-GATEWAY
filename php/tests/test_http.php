@@ -98,6 +98,12 @@ T::ok('CSRF benar diterima', $r['code'] >= 200 && $r['code'] < 300, 'code=' . $r
 $newQrToken = $r['json']['data']['token'] ?? '';
 T::ok('link QR mengembalikan token', preg_match('/^[a-f0-9]{32}$/', $newQrToken) === 1);
 
+// Dulu handler membaca $CFG dari luar closure, base_url jadi kosong, dan link
+// menunjuk ke /qr.html di root Apache - tombol "Buka di jendela baru" 404.
+$qrUrl = (string) ($r['json']['data']['url'] ?? '');
+T::ok('link QR memakai base_url aplikasi',
+    strpos($qrUrl, Http::$base . '/qr.html?') === 0, 'url=' . $qrUrl);
+
 // Status 419 harus sampai sebagai 403 (Apache tidak mengenal 419).
 $r = Http::req('POST', '/api.php/api/v1/devices/' . $deviceId . '/qr-link', $jar, [], 'salah-lagi');
 $meta = $r['json']['meta'] ?? [];
