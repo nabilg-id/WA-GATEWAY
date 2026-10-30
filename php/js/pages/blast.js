@@ -1,5 +1,5 @@
 /* =============================================================================
-   Halaman: WA Blast & Schedule
+   Halaman: Blast & Schedule
 
    Gabungan WA Blast dan WA Schedule. Satu modal untuk membuat kirim massal
    terjadwal: pilih device, nama, nomor tujuan (manual / import / kontak),
@@ -21,7 +21,7 @@
    ========================================================================== */
 
 const PageBlast = {
-  title: 'WA Blast & Schedule',
+  title: 'Blast & Schedule',
   sub: 'Kirim pesan ke banyak nomor dengan jeda aman',
 
   campaigns: [],

@@ -35,8 +35,8 @@ function textOf(node) {
   return [node.attrs.text || ''].concat(node.kids.map(textOf)).join(' ');
 }
 
-test('judul halaman WA Blast & Schedule', () => {
-  assert.ok(/title:\s*'WA Blast & Schedule'/.test(SRC));
+test('judul halaman Blast & Schedule', () => {
+  assert.ok(/title:\s*'Blast & Schedule'/.test(SRC));
   assert.ok(SRC.includes("'Buat Blast & Schedule'"), 'tombol Buat Blast & Schedule harus ada');
 });
 

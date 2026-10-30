@@ -90,7 +90,7 @@ function labelsIn(title) {
 // Group
 // ---------------------------------------------------------------------------
 
-const MERGED = 'WA Blast & Schedule';
+const MERGED = 'Blast & Schedule';
 
 test('WA Blast & Schedule ada di group WhatsApp, tepat satu kali', () => {
   const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === MERGED);

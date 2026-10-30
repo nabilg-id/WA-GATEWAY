@@ -3,9 +3,9 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
-## WA Blast & Schedule: dua menu digabung, buat lewat modal
+## Blast & Schedule: dua menu digabung, buat lewat modal
 
-Menu WA Schedule dan WA Blast jadi satu: **WA Blast & Schedule** (`#/blast`).
+Menu WA Schedule dan WA Blast jadi satu: **Blast & Schedule** (`#/blast`).
 Blast sejak awal sudah menulis ke `scheduled_messages` (satu `batch_code`
 `blast_{id}_{hex}` per kampanye), jadi yang digabung hanya tampilannya - cron
 jadwal tetap yang mengirim.
