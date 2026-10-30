@@ -3,6 +3,17 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Pengaturan: modal dan kotak menu responsif di HP
+
+- Kotak menu memakai `.setting-grid` (`auto-fit, minmax(220px)`), bukan
+  `grid-3`. Di bawah 560px `grid-3` dipaksa tiga kolom untuk kartu angka
+  statistik, jadi kotak berisi judul + keterangan menyempit jadi ~100px.
+- Tabel Aksi Terakhir jadi `table-stack` dengan `data-label`, tidak perlu
+  digeser ke samping di dalam modal.
+- Baris kunci Gemini: input + Simpan + Hapus dalam `.gem-row` (flex, wrap).
+- Di HP, baris info `.kv` di dalam modal ditumpuk (label di atas, nilai di
+  bawah) supaya Base URL dan nilai panjang lain tidak berdesakan.
+
 ## Pengaturan: kotak menu + modal per bagian
 
 Halaman Pengaturan tidak lagi satu halaman panjang. Isinya tujuh kotak menu

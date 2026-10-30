@@ -1009,6 +1009,12 @@ td.actions .btn { margin-left: 5px; }
 .setting-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .setting-tile h3 { font-size: 0.95rem; font-weight: 650; margin-bottom: 4px; }
 .setting-tile .sub { font-size: 0.8rem; color: var(--text-2); }
+/* Bukan grid-3: di HP grid-3 dipaksa 3 kolom untuk kartu angka, dan kotak
+   berisi judul + keterangan jadi selebar 100px. */
+.setting-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+.gem-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.gem-row .grow { flex: 1 1 220px; min-width: 0; }
 .kv:last-child { border-bottom: 0; }
 .kv .k { color: var(--text-2); }
 .kv .v { font-family: var(--mono); font-size: 0.83rem; text-align: right; word-break: break-all; }
@@ -1280,6 +1286,9 @@ td.actions .btn { margin-left: 5px; }
   .modal-foot .btn { flex: 1 1 auto; }
   /* Di bawah 16px Safari iOS memperbesar halaman saat input disentuh. */
   .modal input, .modal select, .modal textarea { font-size: 16px; }
+  /* Label di atas, nilai di bawah: Base URL dan token tidak muat sebaris. */
+  .modal .kv { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .modal .kv .v { text-align: left; }
 }
 
 @media (max-width: 340px) {

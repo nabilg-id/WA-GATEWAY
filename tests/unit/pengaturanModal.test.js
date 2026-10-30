@@ -44,3 +44,42 @@ test('checkbox pendaftaran yang tidak pernah tersimpan sudah dihapus', () => {
   // menyembunyikan form Daftar menyesatkan operator.
   assert.ok(!/ALLOW_REGISTER/.test(SRC));
 });
+
+// ---------------------------------------------------------------------------
+// Responsif
+// ---------------------------------------------------------------------------
+
+/** Isi blok @media (max-width: Npx) { ... } dengan kurung seimbang. */
+function mediaBlock(px) {
+  const start = CSS.indexOf('@media (max-width: ' + px + 'px)');
+  assert.ok(start >= 0, '@media (max-width: ' + px + 'px) tidak ada');
+  let depth = 0;
+  for (let i = CSS.indexOf('{', start); i < CSS.length; i++) {
+    if (CSS[i] === '{') depth++;
+    if (CSS[i] === '}' && --depth === 0) return CSS.slice(start, i + 1);
+  }
+  throw new Error('blok @media ' + px + ' tidak tertutup');
+}
+
+test('kotak menu tidak memakai grid-3 (di HP grid-3 dipaksa 3 kolom)', () => {
+  assert.ok(/class: 'grid setting-grid'/.test(SRC));
+  const m = CSS.match(/(^|\n)\.setting-grid\s*\{([^}]*)\}/);
+  assert.ok(m && /repeat\(auto-fit,\s*minmax\(/.test(m[2]), '.setting-grid harus auto-fit');
+});
+
+test('tabel audit jadi kartu di HP', () => {
+  const fn = SRC.slice(SRC.indexOf('function loadAudit('));
+  assert.ok(/class: 'table-stack'/.test(fn));
+  const labels = (fn.match(/'data-label': '([^']+)'/g) || []).map((s) => s.split("'")[3]);
+  assert.deepEqual(labels, ['Waktu', 'Aksi', 'Oleh', 'IP']);
+});
+
+test('baris kunci Gemini: input dan tombol satu baris yang bisa turun', () => {
+  const fn = SRC.slice(SRC.indexOf('function geminiKeyBlock('), SRC.indexOf('function geminiKeyBadge('));
+  assert.ok(/class: 'gem-row'/.test(fn));
+  assert.ok(/(^|\n)\.gem-row\s*\{[^}]*flex-wrap:\s*wrap/.test(CSS));
+});
+
+test('baris info (kv) di modal ditumpuk di HP', () => {
+  assert.ok(/\.modal \.kv\s*\{[^}]*flex-direction:\s*column/.test(mediaBlock(560)));
+});

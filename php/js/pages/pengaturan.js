@@ -37,7 +37,7 @@ function geminiKeyBlock(me) {
       el('span', { class: 'k', text: 'Kunci Gemini' }),
       el('span', { class: 'v', id: 'gemKeyStatus' }, [geminiKeyBadge(sudah)])
     ]),
-    el('div', { class: 'form-row', style: 'margin-top:10px' }, [
+    el('div', { class: 'gem-row' }, [
       el('div', { class: 'grow' }, [input]),
       el('button', {
         class: 'btn btn-primary btn-sm', type: 'button', id: 'gemKeySave',
@@ -339,7 +339,7 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
       opsCard, auditCard,
     ];
     const node = el('div', {}, [
-      el('div', { class: 'grid grid-3' }, sections.map(function (s) { return s.tile; }))
+      el('div', { class: 'grid setting-grid' }, sections.map(function (s) { return s.tile; }))
     ].concat(sections.map(function (s) { return s.overlay; })));
 
     // Tidak ada flag "sekali saja" di sini.
@@ -609,7 +609,7 @@ function loadAudit() {
     }
 
     renderInto(box, el('div', { class: 'table-wrap' }, [
-      el('table', {}, [
+      el('table', { class: 'table-stack' }, [
         el('thead', {}, [
           el('tr', {}, [
             el('th', { class: 'nowrap', text: 'Waktu' }),
@@ -625,17 +625,17 @@ function loadAudit() {
                 ? 'badge-warn' : 'badge-ok');
 
           return el('tr', {}, [
-            el('td', { class: 'nowrap' }, [
+            el('td', { class: 'nowrap', 'data-label': 'Waktu' }, [
               el('div', { class: 'cell-sub', text: fmtDateTime(a.created_at) })
             ]),
-            el('td', {}, [
+            el('td', { 'data-label': 'Aksi' }, [
               el('span', { class: 'badge ' + tone, text: a.action }),
               a.entity ? el('div', { class: 'cell-sub', text: a.entity + ' #' + (a.entity_id || '-') }) : null
             ]),
-            el('td', { class: 'nowrap' }, [
+            el('td', { class: 'nowrap', 'data-label': 'Oleh' }, [
               el('div', { class: 'cell-sub', text: a.username || 'sistem' })
             ]),
-            el('td', { class: 'nowrap' }, [
+            el('td', { class: 'nowrap', 'data-label': 'IP' }, [
               el('div', { class: 'cell-sub mono', text: a.ip_address || '-' })
             ])
           ]);
