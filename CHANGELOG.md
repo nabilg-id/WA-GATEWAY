@@ -3,6 +3,27 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Semua modal responsif di HP
+
+Satu set aturan di `app.css`, berlaku untuk semua modal (statis di
+`app.html` maupun dari `buildModal()`):
+
+- `max-height: 90dvh` (cadangan `90vh`). `vh` di HP dihitung sebelum toolbar
+  browser dikurangi, jadi footer berisi tombol SIMPAN bisa tertutup.
+- Footer `flex-wrap: wrap`: modal Token punya tiga tombol yang meluber di
+  layar sempit.
+- Judul panjang (nama Blast di modal Detail) dipatahkan, tidak mendorong
+  tombol X keluar.
+- Di bawah 560px: modal jadi lembar dari bawah selebar layar, padding lebih
+  kecil, footer memberi ruang `safe-area-inset-bottom`, tombol footer
+  merata, dan input 16px - di bawah itu Safari iOS memperbesar halaman saat
+  input disentuh.
+- Tabel di dalam modal sudah jadi kartu lewat container query
+  `.table-wrap:has(> .table-stack)`, tidak perlu aturan baru.
+
+Test: `tests/unit/modalResponsive.test.js` (5 test, merah sebelum CSS-nya
+ditulis).
+
 ## Semua modal: tombol X dan klik di luar untuk menutup
 
 Modal yang dibuat `buildModal()` sudah punya tombol X dan menutup saat area
