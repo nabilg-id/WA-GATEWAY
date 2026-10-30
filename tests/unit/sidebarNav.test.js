@@ -134,9 +134,9 @@ test('urutan di group Umum: Devices -> WA Sender', () => {
     'WA Sender sekarang di group Umum, setelah Devices');
 });
 
-test('urutan di group WhatsApp: Schedule -> Blast -> WA Bot', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Schedule', 'WA Blast', 'WA Bot'],
-    'WA Sender sudah pindah ke Umum; WhatsApp dimulai dari jadwal');
+test('urutan di group WhatsApp: Schedule -> Blast -> Bot Auto Reply', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['WA Schedule', 'WA Blast', 'Bot Auto Reply'],
+    'Bot Auto Reply pindah ke group WhatsApp bersama schedule dan blast');
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {

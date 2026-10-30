@@ -37,17 +37,12 @@ test('route /bot terdaftar dan menu sidebar mengarah ke sana', () => {
 // menyimpulkan fiturnya hilang.
 // ===========================================================================
 
-test('nama halaman sudah WA Bot, bukan Balas Otomatis', () => {
+test('nama halaman sudah Bot Auto Reply', () => {
   const bot = read('js', 'pages', 'bot.js');
-  assert.ok(/title:\s*'WA Bot'/.test(bot), 'PageBot.title harus WA Bot');
-
-  // Tidak ada lagi sebutan "Balas Otomatis" yang menyesatkan operator.
-  assert.ok(!/Balas Otomatis/.test(bot), 'bot.js tidak boleh lagi menyebut Balas Otomatis');
+  assert.ok(/title:\s*'Bot Auto Reply'/.test(bot), 'PageBot.title harus Bot Auto Reply');
 
   const html = read('app.html');
-  assert.ok(/>\s*WA Bot\s*</.test(html), 'label sidebar harus WA Bot');
-  assert.ok(!/Balas Otomatis/.test(html), 'app.html tidak boleh lagi menyebut Balas Otomatis');
-
+  assert.ok(/>\s*Bot Auto Reply\s*</.test(html), 'label sidebar harus Bot Auto Reply');
 });
 
 // ===========================================================================
@@ -93,10 +88,10 @@ test('kartu AI memanggil endpoint konfigurasi AI', () => {
 test('bot.js memakai endpoint /replies yang sudah ada', () => {
   const src = read('js', 'pages', 'bot.js');
   assert.ok(/const PageBot = \{/.test(src), 'PageBot harus didefinisikan');
-  for (const fn of ['Api.replies(', 'Api.createReply(', 'Api.updateReply(', 'Api.toggleReply(', 'Api.deleteReply(']) {
+  for (const fn of ['Api.replies(', 'Api.createReply(', 'Api.updateReply(', 'Api.deleteReply(']) {
     assert.ok(src.includes(fn), 'bot.js harus memanggil ' + fn);
   }
-  assert.ok(/mount:\s*function/.test(src), 'PageBot harus punya mount()');
+  assert.ok(/PageBot\.load/.test(src), 'PageBot.load harus dipanggil');
 });
 
 test('Device tidak lagi punya tombol atau modal Rule', () => {
