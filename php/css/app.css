@@ -296,17 +296,6 @@ a:hover { text-decoration: underline; }
   padding: 14px 12px;
 }
 
-.nav-group-title {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--text-3);
-  padding: 16px 10px 7px;
-}
-
-.nav-group-title:first-child { padding-top: 4px; }
-
 .nav-item {
   display: flex;
   align-items: center;

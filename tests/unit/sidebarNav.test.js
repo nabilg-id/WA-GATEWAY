@@ -47,7 +47,11 @@ function parseSidebar(html) {
       groups.push(current);
       continue;
     }
-    assert.ok(current, 'item nav harus punya group');
+    // Item sebelum judul group pertama masuk group tanpa judul ('').
+    if (!current) {
+      current = { title: '', items: [] };
+      groups.push(current);
+    }
 
     const href = (tok.match(/data-nav="([^"]+)"/) || [])[1];
     const badge = (tok.match(/id="([A-Za-z]+Badge)"/) || [])[1];
@@ -95,8 +99,8 @@ const MERGED = 'Blast & Schedule';
 test('Blast & Schedule ada di group Umum, tepat satu kali', () => {
   const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === MERGED);
   assert.equal(all.length, 1, 'menu gabungan harus tepat satu entri');
-  assert.ok(labelsIn('Umum').includes(MERGED),
-    'menu gabungan harus di group Umum. Isi sekarang: ' + labelsIn('Umum').join(', '));
+  assert.ok(labelsIn('').includes(MERGED),
+    'menu gabungan harus di sidebar utama. Isi sekarang: ' + labelsIn('').join(', '));
 });
 
 test('menu lama WA Schedule dan WA Blast sudah tidak ada', () => {
@@ -119,7 +123,7 @@ test('Devices adalah item pertama sidebar', () => {
 });
 
 test('urutan di group Umum: Devices -> WA Sender -> Blast & Schedule -> Bot Auto Reply', () => {
-  assert.deepEqual(labelsIn('Umum'), ['Devices', 'WA Sender', MERGED, 'Bot Auto Reply'],
+  assert.deepEqual(labelsIn(''), ['Devices', 'WA Sender', MERGED, 'Bot Auto Reply'],
     'Bot Auto Reply tepat di bawah Blast & Schedule');
 });
 
@@ -140,7 +144,7 @@ test('WA Contact Saver tidak lagi muncul di sidebar', () => {
 });
 
 test('badge jadwal menempel pada item WA Blast & Schedule', () => {
-  const g = sidebar.find((x) => x.title === 'Umum');
+  const g = sidebar.find((x) => x.title === '');
   const item = g.items.find((i) => i.label === MERGED);
   assert.ok(item, 'item WA Blast & Schedule tidak ditemukan');
   assert.equal(item.badge, 'scheduleBadge',
@@ -158,7 +162,7 @@ test('setiap route nav unik', () => {
 });
 
 test('route menu gabungan memakai #/blast', () => {
-  const g = sidebar.find((x) => x.title === 'Umum');
+  const g = sidebar.find((x) => x.title === '');
   const item = g.items.find((i) => i.label === MERGED);
   assert.equal(item.route, '/blast');
 });
@@ -172,21 +176,23 @@ test('semua item punya route yang diawali /', () => {
   }
 });
 
-test('tidak ada item nav yang menggantung di luar group', () => {
-  // Kalau ada item sebelum judul group pertama, dia tidak terlihat
-  // sebagai bagian dari kelompok manapun.
-  const html = fs.readFileSync(APP_HTML, 'utf8');
-  const navMatch = html.match(/<nav class="sidebar-nav">([\s\S]*?)<\/nav>/);
-  const firstTitle = navMatch[1].indexOf('nav-group-title');
-  const firstItem = navMatch[1].indexOf('nav-item');
-  assert.ok(firstTitle <= firstItem,
-    'nav-group-title harus muncul sebelum nav-item pertama');
+test('sidebar utama satu daftar tanpa judul group', () => {
+  // Tinggal satu group, jadi judul "Umum" tidak membedakan apa pun.
+  const titles = sidebar.map((g) => g.title);
+  assert.deepEqual(titles, [''], 'daftar group berubah - pastikan memang disengaja');
 });
 
-test('group yang ada tetap lengkap', () => {
-  const titles = sidebar.map((g) => g.title);
-  assert.deepEqual(titles, ['Umum'],
-    'daftar group berubah - pastikan memang disengaja');
+test('nama aplikasi WA Blast, bukan WA Gateway, di semua tampilan', () => {
+  const read = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', 'php', ...p), 'utf8');
+  const html = read('app.html');
+  assert.ok(/<div class="logo">WA<span>·<\/span>Blast<\/div>/.test(html), 'logo sidebar');
+  assert.ok(/<h1>WA<span class="brand-dot">-<\/span>Blast<\/h1>/.test(read('index.html')), 'judul login');
+  for (const f of ['app.html', 'index.html', 'qr.html', '404.html']) {
+    const t = (read(f).match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+    assert.ok(/WA Blast/.test(t) && !/Gateway/.test(t), f + ' <title> sekarang: ' + t);
+  }
+  assert.ok(/'WA Blast'/.test(read('js', 'core', 'router.js')) && !/'WA-Gateway'/.test(read('js', 'core', 'router.js')),
+    'judul tab per halaman ditulis Router');
 });
 // ---------------------------------------------------------------------------
 // Menu profil (bawah sidebar)

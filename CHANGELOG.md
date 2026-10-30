@@ -3,6 +3,20 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Nama aplikasi jadi WA Blast, judul group "Umum" dihapus
+
+- Logo sidebar `WA·Blast`, judul login `WA-Blast`, dan `<title>` di
+  `app.html`, `index.html`, `qr.html`, `404.html` jadi "WA Blast". Judul tab
+  per halaman ditulis `router.js`, jadi akhirannya ikut diganti di sana.
+- Sidebar utama tinggal satu daftar, jadi judul "Umum" tidak membedakan
+  apa pun dan dihapus. CSS `.nav-group-title` ikut dihapus karena tidak ada
+  pemakai lain.
+- Yang TIDAK diganti: nama repo/folder (`wa-gateway`, path XAMPP), komentar
+  header file, nama tabel/endpoint, dan teks "acuan WA Gateway" di
+  Pengaturan - mengganti path XAMPP memutus test HTTP dan deploy.
+- `sidebarNav.test.js`: parser menerima item tanpa judul group (group `''`),
+  dan ada test baru yang menolak "Gateway" kembali di judul tampilan.
+
 ## Sidebar: Riwayat, Template, Antrean, Pengaturan pindah ke menu profil
 
 Kartu profil di bawah sidebar sekarang `<button id="userMenuToggle">` yang

@@ -87,7 +87,7 @@ const Router = {
     if (title) title.textContent = page.title || '';
     if (sub) sub.textContent = page.sub || '';
 
-    document.title = (page.title ? page.title + ' - ' : '') + 'WA-Gateway';
+    document.title = (page.title ? page.title + ' - ' : '') + 'WA Blast';
 
     renderInto(Router.outlet, loadingState('Memuat ' + (page.title || activePath) + '...'));
 
