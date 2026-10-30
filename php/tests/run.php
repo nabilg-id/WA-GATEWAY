@@ -30,6 +30,7 @@ $suites = [
     ['file' => __DIR__ . '/test_watchdog.php', 'label' => 'Watchdog heartbeat'],
     ['file' => __DIR__ . '/test_device_id.php', 'label' => 'Device ID bisa dipindah'],
     ['file' => __DIR__ . '/test_ai_bot.php', 'label' => 'WA BOT AI (skema, repo, endpoint)'],
+    ['file' => __DIR__ . '/test_ai_rules.php', 'label' => 'Rule AI (repo + sync ke ai_bots)'],
     ['file' => __DIR__ . '/test_safety.php',   'label' => 'Keamanan + endpoint destruktif'],
 ];
 

@@ -257,12 +257,14 @@ const Api = {
   toggleReply(id) { return Api.put('/replies/' + encodeURIComponent(id) + '/toggle', {}); },
   deleteReply(id) { return Api.del('/replies/' + encodeURIComponent(id)); },
 
-  // -------------------------------------------------------------- ai-bot ---
+  // ------------------------------------------------------------ ai-rules ---
 
-  // Konfigurasi AI per device. Berbeda dari replies: yang di sini adalah
-  // rule yang dipakai utuh sebagai system prompt, bukan keyword yang dicocokkan.
-  aiBot(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/ai-bot'); },
-  saveAiBot(deviceId, data) { return Api.put('/devices/' + encodeURIComponent(deviceId) + '/ai-bot', data); },
+  // Rule AI dipakai utuh sebagai instruksi Gemini, bukan keyword yang
+  // dicocokkan. Server menggabungkan semua rule aktif jadi satu instruksi.
+  aiRules(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/ai-rules'); },
+  createAiRule(deviceId, data) { return Api.post('/devices/' + encodeURIComponent(deviceId) + '/ai-rules', data); },
+  toggleAiRule(id) { return Api.put('/ai-rules/' + encodeURIComponent(id) + '/toggle', {}); },
+  deleteAiRule(id) { return Api.del('/ai-rules/' + encodeURIComponent(id)); },
 
   // Kunci Gemini milik user yang sedang login. TIDAK ada endpoint untuk
   // membaca kunci orang lain - kunci mengikuti session.

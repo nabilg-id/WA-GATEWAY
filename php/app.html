@@ -252,12 +252,26 @@
         <button class="btn" type="button" id="ruleTypeManual" style="flex:1">MANUAL</button>
         <button class="btn" type="button" id="ruleTypeAi" style="flex:1">AI</button>
       </div>
-      <div class="form-row">
-        <label>PESAN *</label>
-        <textarea id="ruleMessage" placeholder="Ketik keyword atau pesan..." style="min-height:100px"></textarea>
+      <div id="ruleManualFields">
+        <div class="form-row">
+          <label for="ruleKeyword">Keyword *</label>
+          <input type="text" id="ruleKeyword" maxlength="191" placeholder="contoh: harga">
+          <div class="help">Bot membalas kalau pesan masuk mengandung kata ini.</div>
+        </div>
+        <div class="form-row">
+          <label for="ruleReply">Balasan *</label>
+          <textarea id="ruleReply" placeholder="contoh: Harga mulai Rp10.000, info lengkap ketik KATALOG." style="min-height:90px"></textarea>
+        </div>
+      </div>
+      <div id="ruleAiFields" style="display:none">
+        <div class="form-row">
+          <label for="ruleAiText">Pesan Rule *</label>
+          <textarea id="ruleAiText" maxlength="4000" placeholder="contoh: Kalau ada yang menanyakan harga, jawab bahwa harga mulai Rp10.000 dan arahkan ke admin untuk pemesanan." style="min-height:120px"></textarea>
+          <div class="help">Tulis kapan AI menjawab dan apa isi jawabannya. Semua rule AI yang aktif dipakai bersama.</div>
+        </div>
       </div>
       <div style="margin-top:12px">
-        <button class="btn btn-sm" type="button" onclick="Modal.open('modalRuleList'); PageBot.loadRuleList();">LIST RULE (Yg Pernah Dibuat)</button>
+        <button class="btn btn-sm" type="button" onclick="PageBot.openRuleList()">LIST RULE (Yg Pernah Dibuat)</button>
       </div>
     </div>
     <div class="modal-foot">
@@ -268,8 +282,8 @@
 </div>
 
 <!-- List Rule -->
-<div class="modal-overlay" id="modalRuleList" style="display:none">
-  <div class="modal">
+<div class="modal-overlay" id="modalRuleList">
+  <div class="modal wide">
     <div class="modal-head"><h3>LIST RULE</h3></div>
     <div class="modal-body" id="ruleListContent">
       <div>Memuat...</div>

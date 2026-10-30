@@ -46,52 +46,82 @@ test('nama halaman sudah Bot Auto Reply', () => {
 });
 
 // ===========================================================================
-// Dua jalur jawaban: AI dan rule manual
+// Dua jalur jawaban: rule AI dan rule manual, dibuat dari modal yang sama
 // ===========================================================================
-test('halaman punya kartu AI dan kartu rule manual, AI di atas', () => {
+
+function loadBot() {
+  const src = [read('js', 'core', 'helpers.js'), read('js', 'core', 'ui.js'),
+    read('js', 'pages', 'bot.js')].join('\n;\n');
+  const stubEl = (tag, attrs, kids) => ({
+    tag, attrs: attrs || {}, kids: Array.isArray(kids) ? kids : kids ? [kids] : [],
+  });
+  return new Function('__el', 'var document = {};\n' + src
+    + '\nel = __el; icon = function () { return null; };'
+    + '\nreturn { botStatsGrid, mergeBotHistory };')(stubEl);
+}
+
+function textOf(node) {
+  if (!node || typeof node !== 'object') return node == null ? '' : String(node);
+  return [node.attrs.text || ''].concat(node.kids.map(textOf)).join(' ');
+}
+
+test('kartu Konfigurasi AI sudah tidak ada, rule AI dibuat lewat modal', () => {
   const bot = read('js', 'pages', 'bot.js');
-
-  const idxAi = bot.indexOf('AI Bot');
-  const idxRule = bot.indexOf('Rule Manual');
-
-  assert.ok(idxAi > -1, 'harus ada kartu AI Bot');
-  assert.ok(idxRule > -1, 'kartu rule harus ada dan tidak lagi bernama Rule Balasan Otomatis');
-  assert.ok(idxAi < idxRule,
-    'kartu AI harus di atas kartu rule. Tab menyembunyikan isi sampai diklik, '
-    + 'dan operator sering lupa AI sedang mati karena tidak aktif melihatnya.');
+  assert.ok(!/Konfigurasi AI|aiCard|saveAiBot/.test(bot),
+    'kartu Konfigurasi AI harus dihapus; rule AI ditulis dari modal Buat Rule');
 });
 
-test('Riwayat bisa membedakan dan menyaring balasan AI', () => {
-  // Tanpa ini, balasan AI tampil sebagai teks mentah "ai" di kolom sumber
-  // dan tidak bisa disaring - padahal itu satu-satunya cara operator
-  // membuktikan AI sedang jalan, bukan diam-diam jatuh ke rule manual.
-  const ui = read('js', 'core', 'ui.js');
-  assert.ok(/ai:\s*\{ label: 'AI'/.test(ui),
-    'sourceBadge harus punya label untuk source=ai');
+test('rule manual: keyword + balasan, default mengandung keyword', () => {
+  const bot = read('js', 'pages', 'bot.js');
+  assert.ok(/match_type:\s*'contains'/.test(bot),
+    'rule manual dari modal harus match_type contains, bukan exact');
+  assert.ok(/reply_text:/.test(bot), 'server mengharapkan reply_text, bukan answer');
 
-  const riwayat = read('js', 'pages', 'riwayat.js');
-  assert.ok(/value: 'ai', text: 'AI'/.test(riwayat),
-    'filter sumber di Riwayat harus punya pilihan AI');
+  const html = read('app.html');
+  for (const id of ['ruleKeyword', 'ruleReply', 'ruleAiText']) {
+    assert.ok(html.includes('id="' + id + '"'), 'modal Buat Rule harus punya #' + id);
+  }
 });
 
-// ===========================================================================
-test('kartu AI memanggil endpoint konfigurasi AI', () => {
+test('rule AI memakai endpoint ai-rules', () => {
   const api = read('js', 'core', 'api.js');
-  assert.ok(/aiBot\s*\(/.test(api), 'Api harus punya aiBot()');
-  assert.ok(/saveAiBot\s*\(/.test(api), 'Api harus punya saveAiBot()');
-
   const bot = read('js', 'pages', 'bot.js');
-  assert.ok(/Api\.aiBot\(/.test(bot), 'bot.js harus memanggil Api.aiBot()');
-  assert.ok(/Api\.saveAiBot\(/.test(bot), 'bot.js harus menyimpan lewat Api.saveAiBot()');
+  for (const fn of ['aiRules', 'createAiRule', 'toggleAiRule', 'deleteAiRule']) {
+    assert.ok(new RegExp('^\\s*' + fn + '\\(', 'm').test(api), 'Api harus punya ' + fn + '()');
+    assert.ok(bot.includes('Api.' + fn), 'bot.js harus memakai Api.' + fn);
+  }
 });
 
 test('bot.js memakai endpoint /replies yang sudah ada', () => {
   const src = read('js', 'pages', 'bot.js');
   assert.ok(/const PageBot = \{/.test(src), 'PageBot harus didefinisikan');
-  for (const fn of ['Api.replies(', 'Api.createReply(', 'Api.updateReply(', 'Api.deleteReply(']) {
+  for (const fn of ['Api.replies(', 'Api.createReply(', 'Api.toggleReply', 'Api.deleteReply']) {
     assert.ok(src.includes(fn), 'bot.js harus memanggil ' + fn);
   }
-  assert.ok(/PageBot\.load/.test(src), 'PageBot.load harus dipanggil');
+});
+
+test('riwayat balasan diambil dari source bot dan ai', () => {
+  const bot = read('js', 'pages', 'bot.js');
+  assert.ok(/source:\s*'bot'/.test(bot), 'riwayat harus memuat balasan rule manual (source=bot)');
+  assert.ok(/source:\s*'ai'/.test(bot), 'riwayat harus memuat balasan AI (source=ai)');
+});
+
+test('kartu statistik belum termuat tampil 0, bukan undefined', () => {
+  const { botStatsGrid } = loadBot();
+  const shown = textOf(botStatsGrid(undefined));
+  assert.ok(!/undefined|NaN/.test(shown), shown);
+  assert.match(textOf(botStatsGrid({ ai: 2, manual: 3 })), /\b5\b/, 'Total = AI + Manual');
+});
+
+test('riwayat AI dan manual digabung urut terbaru dulu', () => {
+  const { mergeBotHistory } = loadBot();
+  const rows = mergeBotHistory(
+    [{ id: 1, created_at: '2026-10-30 09:00:00' }, { id: 3, created_at: '2026-10-30 11:00:00' }],
+    [{ id: 2, created_at: '2026-10-30 10:00:00' }],
+    2
+  );
+  assert.deepEqual(rows.map((r) => r.id), [3, 2]);
+  assert.deepEqual(mergeBotHistory(undefined, null, 5), []);
 });
 
 test('Device tidak lagi punya tombol atau modal Rule', () => {

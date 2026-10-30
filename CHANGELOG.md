@@ -3,6 +3,46 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: rule AI bisa banyak, kartu Konfigurasi AI dihapus
+
+Rule AI sekarang dibuat dari modal Buat Rule yang sama dengan rule manual,
+dan bisa lebih dari satu per device (tabel baru `ai_rules`, dibuat otomatis
+oleh `AiRuleRepo` + ada di `schema.sql`). Gateway dan Node **tidak
+berubah**: setiap create/toggle/delete menulis ulang `ai_bots.ai_instruction`
+dengan gabungan rule aktif (dipisah baris kosong) dan `ai_enabled` sesuai
+ada/tidaknya rule aktif. Instruksi lama di `ai_bots` di-seed sebagai rule
+pertama saat tabel dibuat.
+
+- Modal MANUAL: Keyword + Balasan, `match_type` default `contains`
+  (mengandung). Modal AI: Pesan Rule.
+- List Rule menampilkan rule AI dan manual sekaligus, dengan aksi
+  Aktifkan/Nonaktifkan dan Hapus untuk keduanya.
+- Halaman depan: pilihan device sebaris tombol, lalu **Riwayat Balasan**
+  (gabungan `messages` source `bot` + `ai`, kategori Manual / AI).
+- Batas total rule AI aktif 4000 karakter, dicek saat membuat dan saat
+  mengaktifkan kembali.
+- Endpoint baru: `GET/POST /devices/{id}/ai-rules`, `PUT /ai-rules/{id}/toggle`,
+  `DELETE /ai-rules/{id}`. `Api.aiBot`/`Api.saveAiBot` dihapus dari
+  `api.js` karena tidak ada pemanggil lagi; endpoint `/ai-bot` di server
+  tetap ada.
+
+Bug yang ikut terbawa dari versi sebelumnya:
+
+- Modal Buat Rule mengirim `answer`/`type`, padahal server mengharapkan
+  `reply_text`. Kartu Rule AI/Manual membaca `type` yang tidak pernah ada,
+  jadi selalu 0 sementara Total 1.
+- Modal List Rule punya `style="display:none"` inline. `.modal-overlay`
+  hanya memakai `visibility`, jadi `Modal.open` tidak pernah bisa
+  memunculkannya.
+- Kartu Konfigurasi AI mengirim `system_prompt`, field yang ditolak
+  `rejectUnknown`.
+- Test baru di `botPage.test.js` sempat gagal karena regex di test-nya sendiri
+  (escape `\s` hilang) dan karena mengharuskan `Api.toggleReply(`, padahal
+  kodenya memakai referensi fungsi.
+
+Mutation test: `sync()` di `AiRuleRepo` dimatikan -> `test_ai_rules.php`
+6 FAIL dari 13; dipasang lagi -> 13 PASS.
+
 ## Bot Auto Reply: tombol Buat Rule dan List Rule tidak lagi menempel
 
 `.page-action` bukan flex container, jadi `gap` inline yang ditambahkan

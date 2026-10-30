@@ -263,6 +263,92 @@ $R->put('/api/v1/devices/{id}/ai-bot', function (array $p): void {
     ApiResponse::ok(aiBotShape($saved));
 });
 
+// ===========================================================================
+// Rule AI per device
+//
+// Banyak rule, satu instruksi: AiRuleRepo menggabungkan rule aktif ke
+// ai_bots, jadi gateway tetap membaca dari sana tanpa perubahan.
+// ===========================================================================
+
+/** Batas gabungan, sama dengan batas instruksi AI lama. */
+function aiRuleTooLong(int $deviceId, string $extra): bool
+{
+    $current = Repo::aiRules()->activeLength($deviceId);
+    $sep     = $current > 0 ? mb_strlen(AiRuleRepo::SEPARATOR) : 0;
+    return $current + $sep + mb_strlen($extra) > 4000;
+}
+
+$R->get('/api/v1/devices/{id}/ai-rules', function (array $p): void {
+    Auth::require();
+    $device = Repo::devices()->findById($p['id']);
+    if ($device === null) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+    ApiResponse::ok(Repo::aiRules()->listForDevice((int) $device['id']));
+});
+
+$R->post('/api/v1/devices/{id}/ai-rules', function (array $p): void {
+    Auth::require();
+    Auth::requireCsrf();
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['instruction'], ['instruction']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $device = Repo::devices()->findById($p['id']);
+    if ($device === null) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+
+    $instruction = trim((string) $body['instruction']);
+    if ($instruction === '') {
+        ApiResponse::validation(['fields' => ['instruction' => 'Rule tidak boleh kosong.']]);
+    }
+    if (aiRuleTooLong((int) $device['id'], $instruction)) {
+        ApiResponse::validation(['fields' => [
+            'instruction' => 'Total rule AI aktif maksimal 4000 karakter. Nonaktifkan atau hapus rule lain dulu.',
+        ]]);
+    }
+
+    $rule = Repo::aiRules()->create((int) $device['id'], $instruction);
+    Audit::log('ai_rule.created', 'ai_rules', (string) $rule['id'], ['device_code' => $device['device_code']]);
+    ApiResponse::ok($rule, null, 201);
+});
+
+$R->put('/api/v1/ai-rules/{id}/toggle', function (array $p): void {
+    Auth::require();
+    Auth::requireCsrf();
+    $rule = Repo::aiRules()->findById($p['id']);
+    if ($rule === null) {
+        ApiResponse::notFound('Rule tidak ditemukan.');
+    }
+
+    $activate = (int) $rule['is_active'] !== 1;
+    if ($activate && aiRuleTooLong((int) $rule['device_id'], (string) $rule['instruction'])) {
+        ApiResponse::validation(['fields' => [
+            'instruction' => 'Total rule AI aktif maksimal 4000 karakter. Nonaktifkan rule lain dulu.',
+        ]]);
+    }
+
+    $updated = Repo::aiRules()->setActive((int) $rule['id'], $activate);
+    Audit::log('ai_rule.toggled', 'ai_rules', (string) $rule['id'], ['is_active' => $activate ? 1 : 0]);
+    ApiResponse::ok($updated);
+});
+
+$R->delete('/api/v1/ai-rules/{id}', function (array $p): void {
+    Auth::require();
+    Auth::requireCsrf();
+    $rule = Repo::aiRules()->findById($p['id']);
+    if ($rule === null) {
+        ApiResponse::notFound('Rule tidak ditemukan.');
+    }
+
+    Repo::aiRules()->delete((int) $rule['id']);
+    Audit::log('ai_rule.deleted', 'ai_rules', (string) $rule['id'], []);
+    ApiResponse::ok(['message' => 'Rule dihapus.']);
+});
+
 // Pindahkan device ke devices.id yang lain.
 //
 // Endpoint terpisah dari PUT /devices/{id} karena yang dipindah bukan kolom
