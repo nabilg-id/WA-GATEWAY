@@ -332,6 +332,25 @@ function wireModalDismiss(overlay) {
   });
 }
 
+/* ------------------------------------------------------------ ikon panah -- */
+/* Dipakai pagination Antrean dan WA Schedule. */
+function svgArrow(dir, size) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', size || 14);
+  svg.setAttribute('height', size || 14);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.innerHTML = dir === 'left'
+    ? '<polyline points="15 18 9 12 15 6"/>'
+    : '<polyline points="9 18 15 12 9 6"/>';
+  return svg;
+}
+
 /* --------------------------------------------------------- kartu stat -- */
 /* Dipakai Devices, WA Sender, dan WA Schedule; dulu tinggal di dashboard.js. */
 

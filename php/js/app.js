@@ -148,7 +148,6 @@
       Api.setUnauthorizedHandler(logoutHandler);
 
       Router.register('/devices', PageDevices);
-      Router.register('/riwayat', PageRiwayat);
 Router.register('/kirim', PageKirim);
 Router.register('/jadwal', PageJadwal);
       Router.register('/blast', PageBlast);

@@ -211,10 +211,10 @@ function userMenuHtml() {
   return m[1];
 }
 
-test('menu profil berisi Riwayat, Template Pesan, Antrean, Pengaturan', () => {
+test('menu profil berisi Template Pesan, Antrean, Pengaturan', () => {
   const menu = userMenuHtml();
   const routes = (menu.match(/data-nav="([^"]+)"/g) || []).map((x) => x.slice(10, -1));
-  assert.deepEqual(routes, ['/riwayat', '/template', '/antrean', '/pengaturan']);
+  assert.deepEqual(routes, ['/template', '/antrean', '/pengaturan']);
   assert.ok(/class="nav-item"/.test(menu), 'item tetap .nav-item supaya Router menyorotnya');
   assert.ok(/id="templateBadge"/.test(menu) && /id="queueBadge"/.test(menu),
     'badge Template dan Antrean ikut pindah');
@@ -222,7 +222,7 @@ test('menu profil berisi Riwayat, Template Pesan, Antrean, Pengaturan', () => {
 
 test('menu-menu itu tidak lagi ada di sidebar utama', () => {
   const routes = sidebar.flatMap((g) => g.items).map((i) => i.route);
-  for (const r of ['/riwayat', '/template', '/antrean', '/pengaturan']) {
+  for (const r of ['/template', '/antrean', '/pengaturan']) {
     assert.ok(!routes.includes(r), r + ' masih ada di sidebar utama');
   }
 });
@@ -233,4 +233,17 @@ test('kartu profil adalah tombol yang bisa dibaca screen reader', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', '..', 'php', 'js', 'app.js'), 'utf8');
   assert.ok(/userMenuToggle/.test(app) && /aria-expanded/.test(app), 'app.js harus membuka/menutup menu profil');
   assert.ok(/hashchange/.test(app), 'menu terbuka sendiri kalau halaman aktif ada di dalamnya');
+});
+
+test('halaman Riwayat sudah dihapus seluruhnya', () => {
+  const php = (...p) => path.join(__dirname, '..', '..', 'php', ...p);
+  const html = fs.readFileSync(APP_HTML, 'utf8');
+  assert.ok(!/#\/riwayat|data-nav="\/riwayat"/.test(html), 'link Riwayat masih ada di app.html');
+  assert.ok(!/js\/pages\/riwayat\.js/.test(html), 'riwayat.js masih dimuat app.html');
+  assert.ok(!fs.existsSync(php('js', 'pages', 'riwayat.js')), 'file riwayat.js masih ada');
+  assert.ok(!/PageRiwayat/.test(fs.readFileSync(php('js', 'app.js'), 'utf8')), 'route /riwayat masih terdaftar');
+  assert.ok(!/\.chat-layout/.test(fs.readFileSync(php('css', 'app.css'), 'utf8')), 'CSS chat-* Riwayat masih ada');
+  // svgArrow dulu tinggal di riwayat.js tapi dipakai Antrean dan WA Schedule.
+  assert.ok(/^function svgArrow\(/m.test(fs.readFileSync(php('js', 'core', 'ui.js'), 'utf8')),
+    'svgArrow harus pindah ke ui.js, kalau tidak pagination Antrean/Jadwal rusak');
 });

@@ -3,6 +3,31 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Halaman Riwayat dihapus seluruhnya
+
+Menu, route `#/riwayat`, `js/pages/riwayat.js`, CSS `.chat-*` (tampilan
+percakapan), dan `Api.conversations` / `Api.deleteMessages` dihapus.
+Bookmark lama `#/riwayat` jatuh ke Devices lewat fallback Router.
+
+- `svgArrow()` dulu tinggal di `riwayat.js` tapi dipakai pagination Antrean
+  dan WA Schedule; dipindah ke `ui.js`. Tanpa itu kedua halaman itu error
+  `svgArrow is not defined` begitu pindah halaman.
+- Yang DIPERTAHANKAN: tabel `messages` dan endpoint `/messages` (dipakai
+  Riwayat Balasan di Bot Auto Reply), `/messages/export`, `/messages/bulk`,
+  `/conversations`, serta test PHP-nya. Endpoint itu tidak lagi punya tombol
+  di dashboard; hapus terpisah kalau memang tidak dibutuhkan.
+- Ekspor riwayat ke .xlsx ikut hilang dari UI. Bagian "ekspor Riwayat" di
+  CLAUDE.md sekarang hanya berlaku untuk endpoint-nya.
+- Test: `riwayatChat.test.js` dihapus, test ekspor Riwayat di
+  `xlsxUpload.test.js` dihapus, `sidebarNav.test.js` menambah test bahwa
+  halaman, route, script, dan CSS-nya benar-benar hilang dan `svgArrow` ada
+  di `ui.js`.
+
+Insiden saat mengerjakan: skrip edit gagal di langkah pertama, tapi `git rm`
+di baris berikutnya tetap jalan karena tidak dirantai `&&`. Sesaat salinan
+XAMPP memuat `riwayat.js` yang sudah tidak ada. `svgArrow` dipulihkan dari
+`git show HEAD:php/js/pages/riwayat.js`, lalu semua langkah diulang.
+
 ## Nama aplikasi jadi WA Blast, judul group "Umum" dihapus
 
 - Logo sidebar `WA·Blast`, judul login `WA-Blast`, dan `<title>` di

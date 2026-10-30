@@ -36,7 +36,6 @@ const php = (p) => path.join(ROOT, 'php', p);
 const read = (p) => fs.readFileSync(php(p), 'utf8');
 
 const jadwal = read('js/pages/jadwal.js');
-const riwayat = read('js/pages/riwayat.js');
 const api = read('js/core/api.js');
 const appHtml = read('app.html');
 
@@ -119,38 +118,6 @@ test('tempatkan catatan kolom tanggal dan nomor sebaiknya format Teks', () => {
   // murah dicegah dari sisi user.
   assert.match(jadwal, /Teks/,
     'butuh catatan agar kolom tanggal/nomor diisi sebagai Teks di Excel');
-});
-
-// ---------------------------------------------------------------------------
-// Output: export harus .xlsx
-// ---------------------------------------------------------------------------
-
-test('export riwayat tidak lagi bernama Export CSV', () => {
-  assert.ok(!/Export CSV/.test(riwayat),
-    'tombol masih bernama "Export CSV" padahal file-nya .xlsx');
-  assert.match(riwayat, /Export Excel|\.xlsx/,
-    'tombol export harus menyebut Excel');
-});
-
-test('export riwayat mengunduh .xlsx, bukan csv', () => {
-  assert.match(riwayat, /\.xlsx/,
-    'nama file export harus berakhiran .xlsx');
-  assert.ok(!/text\/csv/.test(riwayat),
-    'Blob masih memakai tipe text/csv');
-});
-
-test('export riwayat memakai Api.blob, bukan Api.text', () => {
-  // Response .xlsx harus dipakai apa adanya. Kalau lewat text(), byte-nya
-  // berubah dan Excel melaporkan "format tidak didukung".
-  assert.match(riwayat, /Api\.blob\(/,
-    'export harus memakai Api.blob');
-  assert.ok(!/Api\.text\(/.test(riwayat),
-    'export tidak boleh memakai Api.text - file biner jadi rusak');
-});
-
-test('pesan dialog hapus massal tidak lagi menyebut CSV', () => {
-  assert.ok(!/export CSV/i.test(riwayat),
-    'saran "export CSV dulu" di dialog hapus masih ada');
 });
 
 // ---------------------------------------------------------------------------
