@@ -12,13 +12,16 @@ const PageAntrean = {
     const [devices, stats] = await Promise.all([loadDevices(true), Api.queueStats()]);
 
     const devSel = el('select', {
+      'aria-label': 'Filter device', style: 'width:auto',
       onchange: function () { PageAntrean.filters.device_code = this.value; PageAntrean.filters.offset = 0; PageAntrean.load(); }
     }, [el('option', { value: '', text: 'Semua device' })]
       .concat(devices.map(function (d) {
         return el('option', { value: d.device_code, text: d.name });
       })));
+    devSel.value = PageAntrean.filters.device_code;
 
     const statusSel = el('select', {
+      'aria-label': 'Filter status', style: 'width:auto',
       onchange: function () { PageAntrean.filters.status = this.value; PageAntrean.filters.offset = 0; PageAntrean.load(); }
     }, [
       el('option', { value: '', text: 'Semua status' }),
@@ -31,6 +34,7 @@ const PageAntrean = {
     statusSel.value = PageAntrean.filters.status;
 
     const srcSel = el('select', {
+      'aria-label': 'Filter sumber', style: 'width:auto',
       onchange: function () { PageAntrean.filters.source = this.value; PageAntrean.filters.offset = 0; PageAntrean.load(); }
     }, [
       el('option', { value: '', text: 'Semua sumber' }),
@@ -47,21 +51,14 @@ const PageAntrean = {
         queueStatBoxes(stats)),
 
       el('div', { class: 'card' }, [
-        el('div', { class: 'card-head' }, [
-          el('div', {}, [
-            el('h3', { text: 'Antrean Pesan' }),
-            el('div', { class: 'sub', text: 'Disimpan di MySQL, tetap ada walau Node.js restart' })
-          ]),
+        el('div', { class: 'card-head', style: 'flex-wrap:wrap;gap:8px' }, [
+          el('h3', { text: 'Antrean Pesan' }),
           el('div', { class: 'spacer' }),
+          devSel, statusSel, srcSel,
           el('button', {
             class: 'btn btn-sm', type: 'button',
             onclick: function () { PageAntrean.load(); }
           }, [icon('refresh', 14), 'Refresh'])
-        ]),
-        el('div', { class: 'toolbar' }, [
-          el('div', { style: 'min-width:180px' }, [el('label', { text: 'Device' }), devSel]),
-          el('div', { style: 'min-width:150px' }, [el('label', { text: 'Status' }), statusSel]),
-          el('div', { style: 'min-width:150px' }, [el('label', { text: 'Sumber' }), srcSel])
         ]),
         el('div', { id: 'antreanTable' }, loadingState('Memuat antrean...'))
       ])
@@ -108,37 +105,31 @@ const PageAntrean = {
 
       renderInto(box, el('div', {}, [
         el('div', { class: 'table-wrap' }, [
-          el('table', {}, [
+          el('table', { class: 'table-stack' }, [
             el('thead', {}, [
               el('tr', {}, [
-                el('th', { class: 'nowrap', text: 'Dibuat' }),
+                el('th', { class: 'nowrap', text: 'Waktu' }),
                 el('th', { text: 'Tujuan' }),
-                el('th', { text: 'Isi' }),
-                el('th', { class: 'nowrap', text: 'Sumber' }),
-                el('th', { class: 'nowrap', text: 'Status' }),
-                el('th', { class: 'nowrap', text: 'Percobaan' })
+                el('th', { text: 'Pesan' }),
+                el('th', { class: 'nowrap', text: 'Status' })
               ])
             ]),
             el('tbody', {}, items.map(function (q) {
               return el('tr', {}, [
-                el('td', { class: 'nowrap' }, [
-                  el('div', { class: 'cell-sub', text: fmtDateTime(q.created_at) })
-                ]),
-                el('td', {}, [
+                el('td', { class: 'nowrap', 'data-label': 'Waktu' },
+                  el('div', { class: 'cell-sub', text: fmtShort(q.created_at) })),
+                el('td', { 'data-label': 'Tujuan' }, [
                   el('div', { class: 'mono', text: q.target_phone || truncate(q.target_jid, 24) }),
                   el('div', { class: 'cell-sub mono', text: q.device_code })
                 ]),
-                el('td', {}, [
-                  el('div', { style: 'white-space:pre-wrap;word-break:break-word',
-                    text: truncate(q.text || '(kosong)', 110) }),
-                  q.error ? el('div', { class: 'cell-sub', style: 'color:var(--danger)',
+                el('td', { 'data-label': 'Pesan', style: 'white-space:pre-wrap;word-break:break-word',
+                  text: truncate(q.text || '(kosong)', 110) }),
+                el('td', { class: 'nowrap', 'data-label': 'Status' }, [
+                  statusBadge(q.status),
+                  ' ',
+                  sourceBadge(q.source),
+                  q.error ? el('div', { class: 'cell-sub', style: 'color:var(--danger);white-space:normal',
                     text: truncate(q.error, 70) }) : null
-                ]),
-                el('td', { class: 'nowrap' }, [sourceBadge(q.source)]),
-                el('td', { class: 'nowrap' }, [statusBadge(q.status)]),
-                el('td', { class: 'nowrap' }, [
-                  el('div', { class: 'cell-sub', text: fmtNum(q.attempts || 0) + 'x' }),
-                  q.sent_at ? el('div', { class: 'cell-sub', text: fmtShort(q.sent_at) }) : null
                 ])
               ]);
             }))

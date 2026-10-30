@@ -3,6 +3,20 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Antrean disederhanakan, kotak statistik berjajar
+
+- Kelas `.grid-5` dipakai Antrean dan WA Schedule tapi **tidak pernah punya
+  aturan CSS**, jadi lima kotak statistik jatuh jadi satu kolom penuh
+  menumpuk ke bawah. Sekarang `repeat(auto-fit, minmax(120px, 1fr))`:
+  berjajar ke kanan lalu turun sendiri di layar sempit.
+- Filter Device / Status / Sumber pindah ke kepala kartu tanpa label besar
+  (tetap punya `aria-label`). Teks "Disimpan di MySQL..." dihapus.
+- Tabel jadi 4 kolom: Waktu, Tujuan, Pesan, Status. Sumber tampil sebagai
+  badge di sebelah status, alasan gagal di bawahnya; kolom Percobaan
+  dihapus. `table-stack` + `data-label` supaya jadi kartu di HP.
+
+Test: `tests/unit/antreanPage.test.js` (baru, 4 test).
+
 ## Template Pesan: pola kartu + tombol Buat + daftar, form di modal
 
 Halaman Template Pesan disamakan dengan Devices / WA Sender:
