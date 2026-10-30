@@ -14,18 +14,10 @@ const PageDevices = {
 
     const rows = (res && res.items) || [];
 
-    const addBtn = el('button', {
-      class: 'btn btn-primary', type: 'button', onclick: openAddDevice
-    }, [icon('plus', 15), 'Tambah Device']);
+    // Header dikosongkan: tombol utama ada di bawah kartu, sesuai pola tiap menu.
+    setHeadActions(null);
 
-    setHeadActions(addBtn);
-
-    const body = el('div', { id: 'deviceTable' }, rows.length
-      ? deviceTable(rows)
-      : emptyState('Belum ada device',
-          'Klik "Tambah Device" untuk membuat device pertama, lalu scan QR-nya.',
-          'device')
-    );
+    const body = el('div', { id: 'deviceTable' }, deviceTableOrEmpty(rows));
 
     // ---- modal handlers (sekali saja, thanks flag) ----
     if (!PageDevices._wired) {
@@ -34,12 +26,13 @@ const PageDevices = {
     }
 
     const node = el('div', {}, [
+      el('div', { id: 'deviceStats' }, deviceStatsGrid(rows)),
+      el('div', { style: 'margin-bottom:18px' }, el('button', {
+        class: 'btn btn-primary', type: 'button', onclick: openAddDevice
+      }, [icon('plus', 15), 'Buat Device'])),
       el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
-          el('div', {}, [
-            el('h3', { text: 'Daftar Device' }),
-            el('div', { class: 'sub', text: 'Total ' + fmtNum(res.total || 0) + ' device' })
-          ]),
+          el('h3', { text: 'Riwayat Device' }),
           el('div', { class: 'spacer' }),
           el('button', {
             class: 'btn btn-sm', type: 'button',
@@ -57,12 +50,12 @@ const PageDevices = {
         return startPolling(function () {
           return Api.devices({ limit: 100 }).then(function (r) {
             const t = $id('deviceTable');
+            const s = $id('deviceStats');
             if (!t) return;
             const items = (r && r.items) || [];
             clear(t);
-            t.appendChild(items.length
-              ? deviceTable(items)
-              : emptyState('Belum ada device', 'Klik "Tambah Device" untuk memulai.', 'device'));
+            t.appendChild(deviceTableOrEmpty(items));
+            if (s) { clear(s); s.appendChild(deviceStatsGrid(items)); }
           });
         }, 8000);
       }
@@ -71,6 +64,39 @@ const PageDevices = {
 
   refresh: function () { Router.resolve(); }
 };
+
+/* --------------------------------------------------------------- stats -- */
+
+/**
+ * Offline = semua yang bukan connected (offline, disconnected, failed, menunggu
+ * QR), supaya Online + Offline selalu sama dengan Total.
+ *
+ * shortcut: dihitung dari halaman pertama (limit 100), naikkan ke endpoint
+ * agregat kalau device pernah lebih dari 100.
+ */
+function deviceCounts(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const online = list.filter(function (d) { return d && d.status === 'connected'; }).length;
+  return { online: online, offline: list.length - online, total: list.length };
+}
+
+function deviceStatsGrid(rows) {
+  const c = deviceCounts(rows);
+  return el('div', { class: 'grid grid-3', style: 'margin-bottom:18px' }, [
+    statCard('Online Devices', c.online, 'siap kirim pesan', 'device', 'accent'),
+    statCard('Offline Devices', c.offline, 'perlu scan QR / restart', 'device',
+             c.offline > 0 ? 'warn' : ''),
+    statCard('Total Devices', c.total, '', 'device', '')
+  ]);
+}
+
+function deviceTableOrEmpty(rows) {
+  return rows.length
+    ? deviceTable(rows)
+    : emptyState('Belum ada device',
+        'Klik "Buat Device" untuk membuat device pertama, lalu scan QR-nya.',
+        'device');
+}
 
 /* --------------------------------------------------------------- table -- */
 

@@ -3,6 +3,27 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Halaman Devices: kartu Online / Offline / Total
+
+Halaman Devices sekarang mengikuti pola tiap menu: tiga kartu di atas,
+tombol **Buat Device** di bawahnya (dulu "Tambah Device" di header), lalu
+kartu **Riwayat Device** berisi tabel yang sama seperti sebelumnya.
+
+**Offline berarti "tidak bisa kirim pesan sekarang"**, yaitu semua status
+selain `connected`: `offline`, `disconnected`, `failed`, menunggu QR. Kalau
+hanya status `offline` yang dihitung, Online + Offline tidak sama dengan Total
+dan device yang menunggu scan QR terlihat seperti hilang.
+
+Kartu ikut digambar ulang oleh polling 8 detik, jadi angka berubah begitu
+device tersambung tanpa perlu refresh.
+
+Dihitung dari halaman pertama `GET /devices?limit=100`. Kalau device lebih
+dari 100, angkanya perlu endpoint agregat.
+
+**Mutation test:** `deviceCounts()` diubah agar Offline hanya menghitung
+status `offline`; 2 dari 5 test di `deviceStats.test.js` FAIL. Fix
+dikembalikan, 5/5 PASS.
+
 ## Devices pindah ke paling atas sidebar
 
 Langkah pertama rombakan menu (Device, WA Sender, Blast & Schedule, Bot Auto
