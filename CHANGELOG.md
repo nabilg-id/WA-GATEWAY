@@ -3,6 +3,13 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Modal Buat Device: Nama Tampilan paling atas
+
+Urutan field jadi Nama Tampilan -> Nomor HP -> Device Code -> Device ID.
+Nama satu-satunya field wajib, dan `Modal.open` memfokuskan input pertama,
+jadi kursor sekarang langsung di field wajib. Device ID (hanya untuk pindah
+dari program lama) paling bawah. `deviceResponsive.test.js` mengunci urutan.
+
 ## Devices: tabel Riwayat Device diringkas jadi 5 kolom
 
 Tabel 8 kolom + 5 tombol melebar di laptop dan di HP jadi 8 baris label per

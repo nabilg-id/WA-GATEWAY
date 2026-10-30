@@ -99,3 +99,14 @@ test('konten di layar lebar berada di tengah', () => {
   assert.ok(content && /margin:\s*0 auto/.test(content[0]),
     '.content harus margin: 0 auto supaya tidak mentok kiri di monitor lebar');
 });
+
+test('modal Buat Device: Nama Tampilan, Nomor HP, Device Code, lalu Device ID', () => {
+  // Nama paling atas karena itu satu-satunya yang wajib; Modal.open juga
+  // memfokuskan input pertama, jadi kursor langsung di field wajib.
+  const html = fs.readFileSync(path.join(PHP, 'app.html'), 'utf8');
+  const m = html.match(/<div class="modal-overlay" id="modalAddDevice">([\s\S]*?)<!-- Edit device -->/);
+  assert.ok(m, '#modalAddDevice tidak ditemukan');
+  const order = (m[1].match(/<input[^>]*id="(mAd[A-Za-z]+)"/g) || [])
+    .map((s) => s.match(/id="([^"]+)"/)[1]);
+  assert.deepEqual(order, ['mAdName', 'mAdPhone', 'mAdCode', 'mAdId']);
+});
