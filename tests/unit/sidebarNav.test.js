@@ -126,7 +126,6 @@ test('urutan di group Umum: Devices -> WA Sender -> Blast & Schedule -> Bot Auto
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
   const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === 'Devices');
   assert.equal(all.length, 1, 'Devices harus tepat satu entri');
-  assert.ok(!labelsIn('Manajemen').includes('Devices'));
 });
 
 test('WA Contact Saver tidak lagi muncul di sidebar', () => {
@@ -186,6 +185,46 @@ test('tidak ada item nav yang menggantung di luar group', () => {
 
 test('group yang ada tetap lengkap', () => {
   const titles = sidebar.map((g) => g.title);
-  assert.deepEqual(titles, ['Umum', 'Manajemen', 'Sistem'],
+  assert.deepEqual(titles, ['Umum'],
     'daftar group berubah - pastikan memang disengaja');
+});
+// ---------------------------------------------------------------------------
+// Menu profil (bawah sidebar)
+//
+// Riwayat, Template Pesan, Antrean, dan Pengaturan dipindah ke menu yang
+// dibuka dari kartu profil. Tetap .nav-item dengan data-nav: Router dan
+// penutup sidebar mobile menyapu semua .nav-item di halaman, jadi sorotan
+// menu aktif dan auto-close di HP tetap jalan tanpa kode tambahan.
+// ---------------------------------------------------------------------------
+
+const HTML = fs.readFileSync(APP_HTML, 'utf8');
+
+function userMenuHtml() {
+  const m = HTML.match(/<div class="user-menu" id="userMenu"[^>]*>([\s\S]*?)<\/div>\s*<button class="user-chip"/);
+  assert.ok(m, '#userMenu harus ada tepat di atas tombol .user-chip');
+  return m[1];
+}
+
+test('menu profil berisi Riwayat, Template Pesan, Antrean, Pengaturan', () => {
+  const menu = userMenuHtml();
+  const routes = (menu.match(/data-nav="([^"]+)"/g) || []).map((x) => x.slice(10, -1));
+  assert.deepEqual(routes, ['/riwayat', '/template', '/antrean', '/pengaturan']);
+  assert.ok(/class="nav-item"/.test(menu), 'item tetap .nav-item supaya Router menyorotnya');
+  assert.ok(/id="templateBadge"/.test(menu) && /id="queueBadge"/.test(menu),
+    'badge Template dan Antrean ikut pindah');
+});
+
+test('menu-menu itu tidak lagi ada di sidebar utama', () => {
+  const routes = sidebar.flatMap((g) => g.items).map((i) => i.route);
+  for (const r of ['/riwayat', '/template', '/antrean', '/pengaturan']) {
+    assert.ok(!routes.includes(r), r + ' masih ada di sidebar utama');
+  }
+});
+
+test('kartu profil adalah tombol yang bisa dibaca screen reader', () => {
+  assert.ok(/<button class="user-chip" id="userMenuToggle" type="button"[^>]*aria-expanded="false"[^>]*aria-controls="userMenu"/.test(HTML));
+  assert.ok(/<div class="user-menu" id="userMenu" hidden>/.test(HTML), 'menu tertutup saat awal');
+  const app = fs.readFileSync(path.join(__dirname, '..', '..', 'php', 'js', 'app.js'), 'utf8');
+  assert.ok(/userMenuToggle/.test(app) && /aria-expanded/.test(app), 'app.js harus membuka/menutup menu profil');
+  assert.ok(/hashchange/.test(app), 'menu terbuka sendiri kalau halaman aktif ada di dalamnya');
 });

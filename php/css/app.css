@@ -361,7 +361,33 @@ a:hover { text-decoration: underline; }
   border-radius: var(--r-sm);
   background: rgba(var(--tint-rgb), 0.035);
   margin-bottom: 8px;
+  /* Sekarang <button>: reset gaya bawaan browser. */
+  width: 100%;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+
+.user-chip:hover { background: rgba(var(--tint-rgb), 0.07); }
+.user-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.user-chevron { flex: 0 0 14px; opacity: 0.6; transition: transform 0.18s; }
+.user-chip[aria-expanded="true"] .user-chevron { transform: rotate(180deg); }
+
+.user-meta, .user-meta .name, .user-meta .role { display: block; }
+
+.user-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.user-menu[hidden] { display: none; }
 
 .avatar {
   width: 32px;

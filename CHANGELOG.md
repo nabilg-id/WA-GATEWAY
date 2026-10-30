@@ -3,6 +3,23 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Sidebar: Riwayat, Template, Antrean, Pengaturan pindah ke menu profil
+
+Kartu profil di bawah sidebar sekarang `<button id="userMenuToggle">` yang
+membuka `#userMenu` berisi Riwayat, Template Pesan, Antrean, dan
+Pengaturan. Group Manajemen dan Sistem dihapus; sidebar utama tinggal
+group Umum. Tombol Keluar tetap terlihat.
+
+- Item tetap `.nav-item` dengan `data-nav`, jadi sorotan menu aktif dari
+  Router dan auto-close sidebar di HP jalan tanpa kode tambahan. Badge
+  Template dan Antrean ikut pindah.
+- Menu terbuka sendiri kalau halaman aktif ada di dalamnya (saat load dan
+  `hashchange`) - kalau tidak, menu yang disorot tersembunyi.
+- `aria-expanded` / `aria-controls` untuk screen reader. Isi kartu diganti
+  dari `<div>` ke `<span>`: `<div>` di dalam `<button>` tidak valid.
+- `.user-menu[hidden] { display: none }` wajib ada: `display: flex` pada
+  `.user-menu` mengalahkan atribut `hidden` bawaan browser.
+
 ## Sidebar: Bot Auto Reply pindah ke group Umum, group WhatsApp dihapus
 
 Bot Auto Reply sekarang tepat di bawah Blast & Schedule (group Umum:

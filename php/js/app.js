@@ -66,6 +66,33 @@
     });
   }
 
+  /**
+   * Menu profil di bawah sidebar (Riwayat, Template, Antrean, Pengaturan).
+   *
+   * Terbuka sendiri kalau halaman aktif ada di dalamnya: kalau tidak, menu
+   * yang sedang disorot Router tersembunyi dan operator tidak tahu sedang
+   * di halaman mana.
+   */
+  function initUserMenu() {
+    const toggle = $id('userMenuToggle');
+    const menu = $id('userMenu');
+    if (!toggle || !menu) return;
+
+    function setOpen(open) {
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function syncWithRoute() {
+      const path = window.location.hash.replace(/^#/, '').split('?')[0];
+      if (path && menu.querySelector('.nav-item[data-nav="' + path + '"]')) setOpen(true);
+    }
+
+    toggle.addEventListener('click', function () { setOpen(menu.hidden); });
+    window.addEventListener('hashchange', syncWithRoute);
+    syncWithRoute();
+  }
+
   function renderUser(u) {
     WagwStore.user = u;
     const name = $id('userName');
@@ -81,6 +108,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     Toast.init();
     initSidebar();
+    initUserMenu();
 
     $all('[data-close]').forEach(function (btn) {
       btn.addEventListener('click', function () {
