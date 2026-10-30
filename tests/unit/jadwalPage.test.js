@@ -65,11 +65,13 @@ test('app.html memuat sheet.js sebelum halaman yang memakainya', () => {
     'sheet.js harus dimuat SEBELUM jadwal.js - urutan script menentukan mana yang terdefinisi');
 });
 
-test('app.html punya menu WA Schedule', () => {
+test('menu WA Schedule digabung ke WA Blast & Schedule, route #/jadwal tetap ada', () => {
+  // Menu dilepas, tapi halaman tetap bisa dibuka lewat URL: jadwal yang
+  // sudah diimport dari halaman lama hanya bisa dibatalkan per batch di sana.
   const html = read('app.html');
-  assert.ok(/href="#\/jadwal"/.test(html), 'sidebar harus punya link ke #/jadwal');
-  assert.ok(/data-nav="\/jadwal"/.test(html),
-    'link jadwal harus punya data-nav supaya Router bisa menyorot menu aktif');
+  assert.ok(!/href="#\/jadwal"/.test(html), 'sidebar tidak lagi punya link ke #/jadwal');
+  assert.ok(/Router\.register\('\/jadwal',\s*PageJadwal\)/.test(read('js', 'app.js')),
+    'route /jadwal harus tetap terdaftar');
 });
 
 // ---------------------------------------------------------------------------

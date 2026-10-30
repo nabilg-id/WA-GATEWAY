@@ -1,0 +1,104 @@
+'use strict';
+
+/**
+ * Test halaman WA Blast & Schedule (gabungan WA Blast + WA Schedule).
+ *
+ * Fungsi murni dimuat dengan stub el(), sama seperti kirimPage.test.js.
+ * Yang paling berbahaya kalau salah: delay. Jeda yang terlalu pendek
+ * membuat nomor pengirim diblokir WhatsApp, dan tidak ada yang kelihatan
+ * salah di dashboard sampai itu terjadi.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PHP = path.join(__dirname, '..', '..', 'php');
+const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
+const SRC = read('js', 'pages', 'blast.js');
+
+function load() {
+  const src = [read('js', 'core', 'helpers.js'), read('js', 'core', 'ui.js'), SRC].join('\n;\n');
+  const stubEl = (tag, attrs, kids) => ({
+    tag, attrs: attrs || {}, kids: Array.isArray(kids) ? kids : kids ? [kids] : [],
+  });
+  return new Function('__el', 'var document = {};\n' + src
+    + '\nel = __el; icon = function () { return null; };'
+    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState };')(stubEl);
+}
+
+const { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState } = load();
+
+function textOf(node) {
+  if (!node || typeof node !== 'object') return node == null ? '' : String(node);
+  return [node.attrs.text || ''].concat(node.kids.map(textOf)).join(' ');
+}
+
+test('judul halaman WA Blast & Schedule', () => {
+  assert.ok(/title:\s*'WA Blast & Schedule'/.test(SRC));
+  assert.ok(SRC.includes("'Buat Blast & Schedule'"), 'tombol Buat Blast & Schedule harus ada');
+});
+
+test('kartu: Pesan Terkirim, Pesan Gagal, Total Pesan; belum termuat tampil 0', () => {
+  const grid = blastStatsGrid({ sent: 4, failed: 1, total: 9, pending: 4 });
+  const [ok, fail, total] = grid.kids.map(textOf);
+  assert.match(ok, /Pesan Terkirim/); assert.match(ok, /\b4\b/);
+  assert.match(fail, /Pesan Gagal/); assert.match(fail, /\b1\b/);
+  assert.match(total, /Total Pesan/); assert.match(total, /\b9\b/);
+  assert.ok(!/undefined|NaN/.test(textOf(blastStatsGrid(undefined))));
+});
+
+test('delay preset = N menit + random 0-59 detik', () => {
+  assert.deepEqual(blastDelay('1'), { min: 60, max: 119 });
+  assert.deepEqual(blastDelay('2'), { min: 120, max: 179 });
+  assert.deepEqual(blastDelay('3'), { min: 180, max: 239 });
+});
+
+test('delay custom = jeda tetap dari jam/menit/detik', () => {
+  assert.deepEqual(blastDelay('custom', 0, 0, 10), { min: 10, max: 10 });
+  assert.deepEqual(blastDelay('custom', 1, 2, 3), { min: 3723, max: 3723 });
+  assert.equal(blastDelay('custom', 0, 0, 4), null, 'di bawah 5 detik ditolak (batas server)');
+  assert.equal(blastDelay('custom', 'a', '', undefined), null, 'input kosong/ngawur ditolak');
+  assert.equal(blastDelay('custom', 19, 0, 0), null, 'di atas 65535 detik ditolak (SMALLINT)');
+});
+
+test('daftar nomor manual: satu per baris, nama opsional setelah koma', () => {
+  assert.deepEqual(parseRecipientLines('0812-1, Ana\n\n  6281299 \n0813;Budi'), [
+    { phone: '0812-1', name: 'Ana' },
+    { phone: '6281299', name: '' },
+    { phone: '0813', name: 'Budi' },
+  ]);
+  assert.deepEqual(parseRecipientLines(undefined), []);
+});
+
+test('tanggal mulai: kosong = sekarang, ada tanggal tanpa jam ditolak', () => {
+  assert.equal(blastStartAt('', ''), '');
+  assert.equal(blastStartAt('2026-11-01', '08:30'), '2026-11-01 08:30:00');
+  assert.equal(blastStartAt('2026-11-01', ''), null);
+});
+
+test('status kampanye dari hitungan scheduled_messages', () => {
+  const now = new Date('2026-10-30T10:00:00');
+  assert.equal(campaignState({ pending_count: 3, start_at: '2026-11-01 08:00:00' }, now).label, 'Terjadwal');
+  assert.equal(campaignState({ pending_count: 3, start_at: '2026-10-30 09:00:00' }, now).label, 'Berjalan');
+  assert.equal(campaignState({ pending_count: 0, sent_count: 2 }, now).label, 'Selesai');
+  assert.equal(campaignState({}, now).label, 'Selesai');
+});
+
+test('modal memakai backend yang sudah ada', () => {
+  for (const fn of ['Api.blastStats(', 'Api.blastCampaigns(', 'Api.createBlastCampaign(',
+    'Api.blastRecipients(', 'Api.forwardBlastFeedback(', 'Api.previewScheduleImport(',
+    'Api.contacts(', 'Api.templatePicker(', 'Api.template(', 'Api.createTemplate(']) {
+    assert.ok(SRC.includes(fn), 'blast.js harus memanggil ' + fn);
+  }
+  const html = read('app.html');
+  for (const id of ['modalBlast', 'modalBlastTemplate', 'modalBlastDetail']) {
+    assert.ok(html.includes('id="' + id + '"'), 'app.html harus punya #' + id);
+  }
+});
+
+test('import xlsx lewat server, CSV juga - tidak ada parser ZIP di browser', () => {
+  assert.ok(/file_base64/.test(SRC), 'xlsx dikirim sebagai base64 ke /schedules/preview');
+  assert.ok(/body\.csv\s*=/.test(SRC), 'csv dikirim sebagai teks ke /schedules/preview');
+});

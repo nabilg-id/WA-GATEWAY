@@ -1,489 +1,660 @@
 /* =============================================================================
-   Halaman: WA Blast (1000+ Kontak) & Live Feedback Filter
-   Split View:
-     - Kiri  : Buat Kampanye Blast, Input Kontak (Manual/CSV/Excel), Jeda Anti-Ban (e.g. 1 Jam/kontak)
-     - Kanan : Filter Kontak yang Balas / Feedback Masuk, Forward ke WA Pemilik Bot
+   Halaman: WA Blast & Schedule
+
+   Gabungan WA Blast dan WA Schedule. Satu modal untuk membuat kirim massal
+   terjadwal: pilih device, nama, nomor tujuan (manual / import / kontak),
+   pesan, tanggal mulai, dan jeda antar nomor.
+
+   Nomor tujuan punya tiga sumber, dan hanya satu yang aktif pada satu waktu:
+     MANUAL  - ditulis sendiri, satu nomor per baris
+     IMPORT  - .xlsx/.csv, dibaca SERVER lewat /schedules/preview. File .xlsx
+               itu ZIP berisi XML dan tidak ada library-nya di browser, jadi
+               tidak bisa di-parse di sini.
+     KONTAK  - kontak tersimpan, yang di-blacklist tidak ditawarkan.
+
+   Yang dikirim ke server tetap satu daftar nomor; server menyaring ulang
+   nomor ngawur, dobel, dan blacklist sebelum menyimpan.
+
+   Jeda antar nomor adalah satu-satunya hal di halaman ini yang bisa membuat
+   nomor pengirim diblokir WhatsApp. Preset "N menit + random detik" memberi
+   jarak acak supaya polanya tidak rata; custom memberi jarak tetap.
    ========================================================================== */
 
 const PageBlast = {
-  title: 'WA Blast & Feedback Prospek',
-  sub: 'Broadcast massal 1000+ kontak dan filter siapa saja yang membalas untuk diteruskan ke WA pemilik',
+  title: 'WA Blast & Schedule',
+  sub: 'Kirim pesan ke banyak nomor dengan jeda aman',
 
-  currentCampaignId: null,
+  campaigns: [],
+  mode: 'manual',
+  contacts: [],
+  importRows: null,
 
   async render() {
-    const [devices, settings, campaignsRes, feedbacksRes] = await Promise.all([
-      loadDevices(true),
-      Api.settings().catch(function () { return {}; }),
-      Api.blastCampaigns({ limit: 10 }).catch(function () { return { items: [] }; }),
-      Api.blastFeedbacks({ limit: 50 }).catch(function () { return { items: [] }; })
-    ]);
-
-    const connected = connectedDevices();
-    const ownerPhone = settings.OWNER_PHONE || '';
-    const autoForward = (settings.FORWARD_FEEDBACK_ENABLED !== '0');
-
-    // ----------------------------------------------------------- Container
-    const container = el('div', { class: 'blast-page-wrap' });
-
-    // Header Ringkasan Pengaturan Pemilik
-    const ownerCard = el('div', { class: 'card', style: 'margin-bottom: 20px; border-left: 4px solid var(--accent);' }, [
-      el('div', { style: 'display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;' }, [
-        el('div', {}, [
-          el('h4', { style: 'margin: 0 0 4px 0;', text: 'Nomor WA Pemilik (Admin / Closing Marketing)' }),
-          el('div', { class: 'sub', text: 'Setiap kontak yang membalas broadcast akan otomatis diforward ke nomor ini agar marketing bisa langsung closing.' })
-        ]),
-        el('div', { style: 'display: flex; gap: 8px; align-items: center;' }, [
-          el('input', {
-            type: 'text',
-            id: 'blastOwnerInput',
-            value: ownerPhone,
-            placeholder: '081234567890',
-            style: 'width: 180px; padding: 6px 10px; font-size: 13px;'
-          }),
-          el('button', {
-            class: 'btn btn-primary btn-sm',
-            type: 'button',
-            onclick: async function () {
-              const val = $id('blastOwnerInput').value.trim();
-              try {
-                await Api.updateSettings({ OWNER_PHONE: val, FORWARD_FEEDBACK_ENABLED: '1' });
-                Toast.ok('Nomor WA Pemilik berhasil disimpan!');
-              } catch (e) {
-                Toast.apiError(e);
-              }
-            }
-          }, [icon('check', 13), 'Simpan Nomor'])
-        ])
-      ])
-    ]);
-    container.appendChild(ownerCard);
-
-    // Split Layout Grid 2 Kolom
-    const splitGrid = el('div', {
-      style: 'display: grid; grid-template-columns: minmax(360px, 1.2fr) minmax(340px, 1.1fr); gap: 20px; align-items: start;'
-    });
-
-    // =========================================================================
-    // KOLOM KIRI: FORM BROADCAST / BLAST & DAFTAR KAMPANYE
-    // =========================================================================
-    const leftCol = el('div', { class: 'blast-col-left' });
-
-    // Device Select
-    const devSelect = el('select', { id: 'blastDevice' });
-    if (!connected.length) {
-      devSelect.appendChild(el('option', { value: '', text: 'Tidak ada device terhubung' }));
-    } else {
-      connected.forEach(function (d) {
-        devSelect.appendChild(el('option', {
-          value: d.device_code,
-          text: d.name + ' (' + (d.pretty_phone || d.device_code) + ')'
-        }));
-      });
-    }
-
-    // Jeda Preset Select
-    const delaySelect = el('select', { id: 'blastDelayPreset' }, [
-      el('option', { value: '3600-3600', text: 'Sangat Aman: 1 Jam per kontak (Rekomendasi Blast Besar)' }),
-      el('option', { value: '1800-2400', text: 'Aman: 30 - 40 Menit per kontak' }),
-      el('option', { value: '600-900',   text: 'Moderat: 10 - 15 Menit per kontak' }),
-      el('option', { value: '120-300',   text: 'Cepat: 2 - 5 Menit per kontak' }),
-      el('option', { value: '30-90',     text: 'Super Cepat: 30 - 90 Detik (Hati-hati ban)' })
-    ]);
-
-    // Template Dropdown
-    const tplSelect = el('select', { id: 'blastTplSelect' }, [
-      el('option', { value: '', text: '-- Pilih Template (Opsional) --' })
-    ]);
-    Api.templatePicker().then(function (res) {
-      const items = res.items || res;
-      if (Array.isArray(items)) {
-        items.forEach(function (t) {
-          tplSelect.appendChild(el('option', { value: t.id, text: t.name }));
-        });
-      }
-    }).catch(function () {});
-
-    tplSelect.addEventListener('change', async function () {
-      if (!tplSelect.value) return;
-      try {
-        const t = await Api.template(tplSelect.value);
-        if (t && t.content) {
-          $id('blastMsgText').value = t.content;
-        }
-      } catch (e) {}
-    });
-
-    // Form Blast
-    const blastForm = el('form', {
-      id: 'formCreateBlast',
-      onsubmit: function (e) {
-        e.preventDefault();
-        PageBlast.handleStartBlast();
-      }
-    }, [
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Nama Kampanye Broadcast' }),
-        el('input', {
-          type: 'text',
-          id: 'blastName',
-          placeholder: 'Contoh: Promo Flash Sale 1000 Kontak',
-          required: true,
-          value: 'Broadcast ' + new Date().toLocaleDateString('id-ID')
-        })
-      ]),
-      el('div', { class: 'form-grid' }, [
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Device Pengirim *' }),
-          devSelect
-        ]),
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Jeda Waktu Antar Kontak *' }),
-          delaySelect
-        ])
-      ]),
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Template Pesan' }),
-        tplSelect
-      ]),
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Isi Pesan Broadcast *' }),
-        el('textarea', {
-          id: 'blastMsgText',
-          placeholder: 'Halo {nama}, kami memiliki promo menarik...',
-          style: 'height: 110px;',
-          required: true
-        }),
-        el('div', { class: 'help', text: 'Variabel dinamis: {nama} untuk nama kontak, {nomor} untuk nomor telepon.' })
-      ]),
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Daftar Nomor Kontak (1000+ Kontak) *' }),
-        el('textarea', {
-          id: 'blastContactsText',
-          placeholder: "Paste nomor per baris, contoh:\n081234567890, Budi\n085712345678, Ani\n082199998888",
-          style: 'height: 120px; font-family: monospace; font-size: 12px;',
-          required: true
-        }),
-        el('div', { class: 'help', text: 'Bisa paste langsung 1000 baris atau lebih. Format: nomor atau nomor, nama.' })
-      ]),
-      el('div', { style: 'margin-top: 15px;' }, [
-        el('button', {
-          class: 'btn btn-primary',
-          type: 'submit',
-          id: 'btnSubmitBlast',
-          disabled: !connected.length
-        }, [icon('send', 15), ' Mulai Jalankan WA Blast'])
-      ])
-    ]);
-
-    const formCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: '🚀 Jalankan Kampanye Blast' }),
-          el('div', { class: 'sub', text: 'Kirim promosi ke 1000 kontak atau lebih dengan ritme aman anti-ban.' })
-        ])
-      ]),
-      blastForm
-    ]);
-    leftCol.appendChild(formCard);
-
-    // Tabel Riwayat Kampanye Blast
-    const campCard = el('div', { class: 'card', style: 'margin-top: 20px;' }, [
-      el('div', { class: 'card-head' }, [
-        el('h3', { text: 'Riwayat Kampanye Blast' }),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: function () { PageBlast.reloadCampaigns(); }
-        }, [icon('refresh', 13), ' Refresh'])
-      ]),
-      el('div', { id: 'campaignsTableWrap' }, PageBlast.renderCampaignsTable(campaignsRes.items || []))
-    ]);
-    leftCol.appendChild(campCard);
-
-    // =========================================================================
-    // KOLOM KANAN: LIVE FEEDBACK FILTER (SIAPA YG BALAS DARI KIRI)
-    // =========================================================================
-    const rightCol = el('div', { class: 'blast-col-right' });
-
-    const feedbackCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [
-        el('div', {}, [
-          el('h3', { text: '🎯 Kontak yang Membalas (Feedback Masuk)' }),
-          el('div', { class: 'sub', text: 'Otomatis memfilter siapa saja yang membalas pesan WA bot dari kiriman blast.' })
-        ]),
-        el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: function () { PageBlast.reloadFeedbacks(); }
-        }, [icon('refresh', 13), ' Cek Balasan'])
-      ]),
-      el('div', { id: 'feedbacksListWrap' }, PageBlast.renderFeedbacksList(feedbacksRes.items || []))
-    ]);
-    rightCol.appendChild(feedbackCard);
-
-    splitGrid.appendChild(leftCol);
-    splitGrid.appendChild(rightCol);
-    container.appendChild(splitGrid);
+    await loadDevices(true);
+    setHeadActions(null);
 
     return {
-      node: container,
+      node: el('div', {}, [
+        el('div', { id: 'blastStats' }, blastStatsGrid()),
+        el('div', { class: 'page-action' }, el('button', {
+          class: 'btn btn-primary', type: 'button', onclick: PageBlast.openForm
+        }, [icon('plus', 15), 'Buat Blast & Schedule'])),
+        el('div', { class: 'card' }, [
+          el('div', { class: 'card-head' }, [
+            el('div', {}, [
+              el('h3', { text: 'Blast & Schedule' }),
+              el('div', { class: 'sub', id: 'blastCount', text: '' })
+            ]),
+            el('div', { class: 'spacer' }),
+            el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.load },
+              [icon('refresh', 14), 'Refresh'])
+          ]),
+          el('div', { id: 'blastList' }, loadingState('Memuat...'))
+        ])
+      ]),
       mount: function () {
-        const stop = startPolling(function () {
-          if (document.hidden) throw new Error('skip');
-          return PageBlast.reloadFeedbacks();
-        }, 8000);
-        return stop;
+        PageBlast.load();
+        return startPolling(PageBlast.load, 15000);
       }
     };
   },
 
-  // --------------------------------------------------------------------------
-  // Render Tabel Kampanye
-  // --------------------------------------------------------------------------
-  renderCampaignsTable(items) {
-    if (!items || !items.length) {
-      return emptyState('Belum ada kampanye blast', 'Buat kampanye pertama Anda melalui formulir di atas.');
-    }
+  load: function () {
+    return Promise.all([
+      Api.blastStats(),
+      Api.blastCampaigns({ limit: 50 })
+    ]).then(function (r) {
+      const stats = $id('blastStats');
+      if (stats) renderInto(stats, blastStatsGrid(r[0]));
 
-    const tbody = el('tbody');
-    items.forEach(function (c) {
-      const tr = el('tr', {}, [
-        el('td', {}, [
-          el('strong', { text: c.name }),
-          el('div', { class: 'sub', text: c.device_code + ' · ' + (c.created_at || '').substring(0, 16) })
-        ]),
-        el('td', { style: 'text-align:center;' }, [
-          el('span', { class: 'badge badge-info', text: (c.total_contacts || 0) + ' kontak' })
-        ]),
-        el('td', { style: 'text-align:center;' }, [
-          el('span', { class: 'badge badge-ok', text: (c.reply_actual || c.reply_count || 0) + ' balas' })
-        ]),
-        el('td', { style: 'text-align:right;' }, [
-          el('button', {
-            class: 'btn btn-sm',
-            type: 'button',
-            onclick: function () { PageBlast.showRecipientsModal(c.id, c.name); }
-          }, 'Detail')
-        ])
-      ]);
-      tbody.appendChild(tr);
+      PageBlast.campaigns = (r[1] && r[1].items) || [];
+      const cnt = $id('blastCount');
+      if (cnt) cnt.textContent = fmtNum((r[1] && r[1].total) || 0) + ' blast & schedule';
+
+      const list = $id('blastList');
+      if (list) renderInto(list, blastTable(PageBlast.campaigns));
+
+      const badge = $id('scheduleBadge');
+      if (badge) {
+        let pending = 0;
+        PageBlast.campaigns.forEach(function (c) { pending += Number(c.pending_count) || 0; });
+        badge.textContent = fmtNum(pending);
+        badge.style.display = pending > 0 ? '' : 'none';
+      }
+    }).catch(function (err) {
+      const list = $id('blastList');
+      if (list) renderInto(list, errorState(err, PageBlast.load));
     });
-
-    return el('table', { class: 'table' }, [
-      el('thead', {}, [
-        el('tr', {}, [
-          el('th', { text: 'Kampanye' }),
-          el('th', { style: 'text-align:center;', text: 'Target' }),
-          el('th', { style: 'text-align:center;', text: 'Respon' }),
-          el('th', { style: 'text-align:right;', text: 'Aksi' })
-        ])
-      ]),
-      tbody
-    ]);
-  },
-
-  // --------------------------------------------------------------------------
-  // Render Daftar Feedback Masuk (Kolom Kanan)
-  // --------------------------------------------------------------------------
-  renderFeedbacksList(items) {
-    if (!items || !items.length) {
-      return emptyState(
-        'Belum ada yang membalas',
-        'Ketika kontak penerima blast membalas WA bot, mereka akan otomatis muncul di sini dan diforward ke WA pemilik.'
-      );
-    }
-
-    const listWrap = el('div', { style: 'display: flex; flex-direction: column; gap: 12px; margin-top: 10px;' });
-
-    items.forEach(function (r) {
-      const phone = r.phone || '';
-      const name = r.name || 'Prospek';
-      const reply = r.last_reply_text || '(Pesan kosong/media)';
-      const time = (r.first_reply_at || r.updated_at || '').substring(11, 16);
-      const isFwd = !!r.forwarded_to_owner;
-
-      const itemCard = el('div', {
-        style: 'border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--bg-card); display: flex; flex-direction: column; gap: 8px;'
-      }, [
-        el('div', { style: 'display: flex; justify-content: space-between; align-items: flex-start;' }, [
-          el('div', {}, [
-            el('strong', { style: 'font-size: 14px; color: var(--text-heading);', text: name }),
-            el('span', { class: 'sub', style: 'margin-left: 6px;', text: '+' + phone })
-          ]),
-          el('div', { style: 'display: flex; align-items: center; gap: 6px;' }, [
-            el('span', { class: 'sub', text: time }),
-            isFwd
-              ? el('span', { class: 'badge badge-ok', style: 'font-size: 11px;', text: 'Forwarded ✓' })
-              : el('span', { class: 'badge badge-warn', style: 'font-size: 11px;', text: 'Belum Forward' })
-          ])
-        ]),
-
-        // Isi Chat Balasan
-        el('div', {
-          style: 'background: var(--bg-input); padding: 8px 12px; border-radius: 6px; font-size: 13px; color: var(--text); border-left: 3px solid #25D366;'
-        }, [
-          el('div', { style: 'font-style: italic;', text: '"' + reply + '"' })
-        ]),
-
-        // Aksi Marketing: Tombol Chat Langsung via wa.me & Tombol Kirim Ulang Forward
-        el('div', { style: 'display: flex; justify-content: space-between; align-items: center; margin-top: 4px;' }, [
-          el('span', { class: 'sub', style: 'font-size: 11px;', text: 'Kampanye: ' + (r.campaign_name || '-') }),
-          el('div', { style: 'display: flex; gap: 6px;' }, [
-            el('button', {
-              class: 'btn btn-sm',
-              type: 'button',
-              title: 'Kirim ulang notifikasi ke WA Pemilik',
-              onclick: async function () {
-                try {
-                  await Api.forwardBlastFeedback(r.id);
-                  Toast.ok('Berhasil diteruskan ke WA Pemilik!');
-                  PageBlast.reloadFeedbacks();
-                } catch (e) {
-                  Toast.apiError(e);
-                }
-              }
-            }, [icon('send', 12), ' Fwd']),
-            el('a', {
-              class: 'btn btn-primary btn-sm',
-              href: 'https://wa.me/' + phone,
-              target: '_blank',
-              style: 'text-decoration: none;'
-            }, [icon('chat', 13), ' Balas Chat (wa.me)'])
-          ])
-        ])
-      ]);
-
-      listWrap.appendChild(itemCard);
-    });
-
-    return listWrap;
-  },
-
-  // --------------------------------------------------------------------------
-  // Handle Submit Form Blast
-  // --------------------------------------------------------------------------
-  async handleStartBlast() {
-    const name = $id('blastName').value.trim();
-    const deviceCode = $id('blastDevice').value;
-    const msg = $id('blastMsgText').value.trim();
-    const contactsRaw = $id('blastContactsText').value.trim();
-    const delayParts = ($id('blastDelayPreset').value || '60-120').split('-');
-    const delayMin = parseInt(delayParts[0], 10) || 60;
-    const delayMax = parseInt(delayParts[1], 10) || 120;
-
-    if (!deviceCode) {
-      Toast.warn('Pilih device pengirim yang Connected.');
-      return;
-    }
-    if (!contactsRaw) {
-      Toast.warn('Masukkan daftar nomor kontak.');
-      return;
-    }
-
-    // Parsing baris kontak
-    const lines = contactsRaw.split('\n');
-    const recipients = [];
-    lines.forEach(function (l) {
-      const line = l.trim();
-      if (!line) return;
-      const parts = line.split(',');
-      const phone = (parts[0] || '').trim();
-      const contactName = (parts[1] || '').trim();
-      if (phone) {
-        recipients.push({ phone: phone, name: contactName });
-      }
-    });
-
-    if (!recipients.length) {
-      Toast.warn('Tidak ada nomor telepon valid yang ditemukan.');
-      return;
-    }
-
-    const btn = $id('btnSubmitBlast');
-    btn.disabled = true;
-    btn.textContent = 'Memproses ' + recipients.length + ' kontak...';
-
-    try {
-      const res = await Api.createBlastCampaign({
-        name: name,
-        device_code: deviceCode,
-        message: msg,
-        delay_min_sec: delayMin,
-        delay_max_sec: delayMax,
-        recipients: recipients
-      });
-
-      Toast.ok('Kampanye "' + res.name + '" berhasil dimulai dengan ' + res.total_contacts + ' kontak!');
-      $id('blastContactsText').value = '';
-      PageBlast.reloadCampaigns();
-    } catch (e) {
-      Toast.apiError(e);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = icon('send', 15) + ' Mulai Jalankan WA Blast';
-    }
-  },
-
-  async reloadCampaigns() {
-    try {
-      const res = await Api.blastCampaigns({ limit: 10 });
-      const wrap = $id('campaignsTableWrap');
-      if (wrap) {
-        wrap.innerHTML = '';
-        wrap.appendChild(PageBlast.renderCampaignsTable(res.items || []));
-      }
-    } catch (e) {}
-  },
-
-  async reloadFeedbacks() {
-    try {
-      const res = await Api.blastFeedbacks({ limit: 50 });
-      const wrap = $id('feedbacksListWrap');
-      if (wrap) {
-        wrap.innerHTML = '';
-        wrap.appendChild(PageBlast.renderFeedbacksList(res.items || []));
-      }
-      // Update badge sidebar jika ada balasan baru
-      const badge = $id('blastBadge');
-      if (badge && res.total > 0) {
-        badge.textContent = res.total;
-        badge.style.display = 'inline-flex';
-      }
-    } catch (e) {}
-  },
-
-  async showRecipientsModal(campaignId, campaignName) {
-    try {
-      const res = await Api.blastRecipients(campaignId, { limit: 100 });
-      const items = res.items || [];
-
-      const rows = items.map(function (r) {
-        const statusBadge = r.has_replied
-          ? '<span class="badge badge-ok">Membalas</span>'
-          : (r.status === 'sent' ? '<span class="badge badge-info">Terkirim</span>' : '<span class="badge badge-warn">Menunggu</span>');
-
-        return '<tr>' +
-          '<td>' + (r.name ? '<strong>' + r.name + '</strong><br>' : '') + r.phone + '</td>' +
-          '<td>' + (r.scheduled_at || '-').substring(0, 16) + '</td>' +
-          '<td>' + statusBadge + '</td>' +
-          '<td>' + (r.last_reply_text ? '<em style="font-size:12px;">' + r.last_reply_text + '</em>' : '-') + '</td>' +
-          '</tr>';
-      }).join('');
-
-      const tableHtml = '<table class="table" style="font-size:13px;">' +
-        '<thead><tr><th>Kontak</th><th>Jadwal Kirim</th><th>Status</th><th>Balasan</th></tr></thead>' +
-        '<tbody>' + (rows || '<tr><td colspan="4" style="text-align:center;">Belum ada data</td></tr>') + '</tbody>' +
-        '</table>';
-
-      alertDialog({
-        title: 'Target Kontak: ' + campaignName,
-        body: '<div style="max-height: 400px; overflow-y: auto;">' + tableHtml + '</div>'
-      });
-    } catch (e) {
-      Toast.apiError(e);
-    }
   }
 };
+
+/* --------------------------------------------------------------- kartu -- */
+
+function blastStatsGrid(q) {
+  const s = q || {};
+  return el('div', { class: 'grid grid-3', style: 'margin-bottom:18px' }, [
+    statCard('Pesan Terkirim', s.sent || 0, 'berhasil', 'send', 'accent'),
+    statCard('Pesan Gagal', s.failed || 0, 'gagal terkirim', 'send',
+             (s.failed || 0) > 0 ? 'danger' : ''),
+    statCard('Total Pesan', s.total || 0,
+             fmtNum(s.pending || 0) + ' menunggu jadwal', 'schedule', '')
+  ]);
+}
+
+/* -------------------------------------------------------------- daftar -- */
+
+/** Status kampanye dihitung dari jumlah pesan, bukan kolom status. */
+function campaignState(c, now) {
+  const pending = Number(c.pending_count) || 0;
+  if (pending === 0) return { label: 'Selesai', cls: 'badge-muted' };
+  const start = c.start_at ? new Date(String(c.start_at).replace(' ', 'T')) : null;
+  if (start && start > (now || new Date())) return { label: 'Terjadwal', cls: 'badge-info' };
+  return { label: 'Berjalan', cls: 'badge-ok' };
+}
+
+function blastTable(rows) {
+  if (!rows.length) {
+    return emptyState('Belum ada blast & schedule',
+      'Klik "Buat Blast & Schedule" untuk membuat yang pertama.', 'schedule');
+  }
+  const now = new Date();
+  return el('div', { class: 'table-wrap' }, [
+    el('table', { class: 'table-stack' }, [
+      el('thead', {}, el('tr', {}, [
+        el('th', { text: 'Nama' }),
+        el('th', { text: 'Mulai' }),
+        el('th', { text: 'Nomor' }),
+        el('th', { text: 'Terkirim' }),
+        el('th', { text: 'Status' }),
+        el('th', { class: 'actions', text: '' })
+      ])),
+      el('tbody', {}, rows.map(function (c) {
+        const st = campaignState(c, now);
+        return el('tr', {}, [
+          el('td', { 'data-label': 'Nama' }, [
+            el('div', { text: c.name || '-' }),
+            el('div', { class: 'cell-sub mono', text: c.device_code || '-' })
+          ]),
+          el('td', { class: 'nowrap', 'data-label': 'Mulai',
+            text: c.start_at ? fmtShort(c.start_at) : '-' }),
+          el('td', { 'data-label': 'Nomor', text: fmtNum(c.total_contacts || 0) }),
+          el('td', { 'data-label': 'Terkirim' }, [
+            el('span', { text: fmtNum(c.sent_count || 0) }),
+            Number(c.failed_count) > 0
+              ? el('div', { class: 'cell-sub', text: fmtNum(c.failed_count) + ' gagal' })
+              : null
+          ]),
+          el('td', { 'data-label': 'Status' }, el('span', { class: 'badge ' + st.cls, text: st.label })),
+          el('td', { class: 'actions', 'data-label': 'Detail' },
+            el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
+              PageBlast.openDetail(c);
+            } }, 'Detail'))
+        ]);
+      }))
+    ])
+  ]);
+}
+
+/* ------------------------------------------------------- hitungan form -- */
+
+/**
+ * Jeda antar nomor (detik).
+ *
+ * Preset: N menit + acak 0-59 detik. Custom: jeda tetap.
+ * null = input tidak bisa dipakai; pemanggil yang menampilkan pesannya.
+ */
+function blastDelay(preset, jam, menit, detik) {
+  if (preset !== 'custom') {
+    const m = Number(preset);
+    if (!isFinite(m) || m < 1) return null;
+    return { min: m * 60, max: m * 60 + 59 };
+  }
+  const h = Number(jam), mi = Number(menit), s = Number(detik);
+  if ([jam, menit, detik].some(function (v) { return v === undefined || String(v).trim() === ''; })
+      || !isFinite(h) || !isFinite(mi) || !isFinite(s)) {
+    return null;
+  }
+  const total = h * 3600 + mi * 60 + s;
+  // Batas bawah 5 detik = batas server. Batas atas = SMALLINT UNSIGNED
+  // di scheduled_messages.delay_*_sec; server memotongnya diam-diam.
+  if (total < 5 || total > 65535) return null;
+  return { min: total, max: total };
+}
+
+/** Satu nomor per baris, nama opsional setelah koma / titik koma. */
+function parseRecipientLines(text) {
+  return String(text || '').split('\n').map(function (line) {
+    const parts = line.split(/[,;]/);
+    return { phone: (parts[0] || '').trim(), name: (parts[1] || '').trim() };
+  }).filter(function (r) { return r.phone !== ''; });
+}
+
+/** Gabung tanggal + jam jadi format MySQL. null = tanggal tanpa jam. */
+function blastStartAt(tanggal, jam) {
+  const d = String(tanggal || '').trim();
+  const t = String(jam || '').trim();
+  if (d === '') return '';
+  if (t === '') return null;
+  return d + ' ' + (t.length === 5 ? t + ':00' : t);
+}
+
+/* ----------------------------------------------------------- buat form -- */
+
+PageBlast.openForm = function () {
+  const body = $id('blastFormBody');
+  if (!body) return;
+
+  const connected = connectedDevices();
+  const devSel = el('select', { id: 'blastDevice' }, connected.length
+    ? connected.map(function (d) {
+        return el('option', { value: d.device_code,
+          text: d.name + ' (' + (d.pretty_phone || d.device_code) + ')' });
+      })
+    : [el('option', { value: '', text: 'Tidak ada device terhubung' })]);
+
+  renderInto(body, el('div', {}, [
+    el('div', { class: 'form-row' }, [
+      el('label', { for: 'blastDevice', text: 'DEVICE *' }),
+      devSel,
+      el('div', { class: 'help', text: connected.length
+        ? 'Hanya device Connected yang bisa mengirim.'
+        : 'Pair device dulu di halaman Devices.' })
+    ]),
+    el('div', { class: 'form-row' }, [
+      el('label', { for: 'blastName', text: 'Nama Blast Schedule' }),
+      el('input', { type: 'text', id: 'blastName', maxlength: 191,
+        placeholder: 'Contoh: Promo Oktober' })
+    ]),
+    el('div', { class: 'form-row' }, [
+      el('label', { text: 'Nomor WA Tujuan *' }),
+      el('div', { class: 'chips', style: 'margin-bottom:10px' }, [
+        modeBtn('manual', 'MANUAL'),
+        modeBtn('import', 'Import (csv/xlsx)'),
+        modeBtn('kontak', 'Kontak')
+      ]),
+      el('div', { id: 'blastTargetBox' })
+    ]),
+    el('div', { class: 'form-row' }, [
+      el('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px' }, [
+        el('label', { for: 'blastMessage', text: 'PESAN *', style: 'margin:0' }),
+        el('button', { class: 'btn btn-sm', type: 'button', style: 'margin-left:auto',
+          onclick: PageBlast.openTemplate }, 'Pilih Template')
+      ]),
+      el('textarea', { id: 'blastMessage', style: 'min-height:100px',
+        placeholder: 'Tulis pesan... {nama} diganti nama kontak, {nomor} diganti nomornya.' })
+    ]),
+    el('div', { class: 'form-grid' }, [
+      el('div', { class: 'form-row' }, [
+        el('label', { for: 'blastDate', text: 'Tanggal Mulai' }),
+        el('input', { type: 'date', id: 'blastDate' }),
+        el('div', { class: 'help', text: 'Kosongkan untuk mulai sekarang.' })
+      ]),
+      el('div', { class: 'form-row' }, [
+        el('label', { for: 'blastTime', text: 'Jam Mulai' }),
+        el('input', { type: 'time', id: 'blastTime' })
+      ])
+    ]),
+    el('div', { class: 'form-row' }, [
+      el('label', { for: 'blastDelayPreset', text: 'Delay antar nomor *' }),
+      el('select', { id: 'blastDelayPreset', onchange: function () {
+        const box = $id('blastDelayCustom');
+        if (box) box.style.display = this.value === 'custom' ? '' : 'none';
+      } }, [
+        el('option', { value: '1', text: '1 menit + random detik' }),
+        el('option', { value: '2', text: '2 menit + random detik' }),
+        el('option', { value: '3', text: '3 menit + random detik' }),
+        el('option', { value: 'custom', text: 'Custom waktu' })
+      ]),
+      el('div', { id: 'blastDelayCustom', style: 'display:none;margin-top:10px' }, [
+        el('div', { class: 'chips' }, [
+          delayNum('blastDelayH', 'jam', 0),
+          delayNum('blastDelayM', 'menit', 0),
+          delayNum('blastDelayS', 'detik', 10)
+        ]),
+        el('div', { class: 'help', text: 'Jeda tetap sebesar ini untuk setiap nomor. Minimal 5 detik.' })
+      ])
+    ])
+  ]));
+
+  PageBlast.setMode('manual');
+  const submit = $id('blastSubmit');
+  if (submit) submit.onclick = PageBlast.submit;
+  Modal.open('modalBlast');
+};
+
+function modeBtn(mode, label) {
+  return el('button', { class: 'btn btn-sm', type: 'button', id: 'blastMode_' + mode,
+    onclick: function () { PageBlast.setMode(mode); } }, label);
+}
+
+function delayNum(id, label, def) {
+  return el('div', {}, [
+    el('label', { for: id, text: label, class: 'help' }),
+    el('input', { type: 'number', id: id, min: 0, value: String(def), style: 'width:80px' })
+  ]);
+}
+
+PageBlast.setMode = function (mode) {
+  PageBlast.mode = mode;
+  PageBlast.importRows = null;
+  ['manual', 'import', 'kontak'].forEach(function (m) {
+    const b = $id('blastMode_' + m);
+    if (b) b.className = 'btn btn-sm' + (m === mode ? ' btn-primary' : '');
+  });
+
+  const box = $id('blastTargetBox');
+  if (!box) return;
+
+  if (mode === 'manual') {
+    renderInto(box, el('div', {}, [
+      el('textarea', { id: 'blastNumbers', style: 'min-height:90px',
+        placeholder: '0812xxxxxxx, Ana\n0813xxxxxxx, Budi' }),
+      el('div', { class: 'help', text: 'Satu nomor per baris. Nama setelah koma, opsional.' })
+    ]));
+    return;
+  }
+
+  if (mode === 'import') {
+    renderInto(box, el('div', {}, [
+      el('input', { type: 'file', id: 'blastFile', accept: '.xlsx,.csv,.tsv,.txt',
+        onchange: PageBlast.readFile }),
+      el('div', { class: 'help', text: 'Baris pertama berisi judul kolom, minimal "nomor". '
+        + 'Isi pesan diambil dari kolom PESAN di bawah.' }),
+      el('div', { id: 'blastImportInfo', style: 'margin-top:8px' })
+    ]));
+    return;
+  }
+
+  renderInto(box, loadingState('Memuat kontak...'));
+  Api.contacts({ blacklisted: 0, limit: 500 }).then(function (r) {
+    if (PageBlast.mode !== 'kontak') return;
+    const items = ((r && r.items) || []).filter(function (c) {
+      return Number(c.is_group) !== 1 && (c.phone_number || '') !== '';
+    });
+    PageBlast.contacts = items;
+    if (!items.length) {
+      renderInto(box, emptyState('Belum ada kontak', 'Kontak terisi otomatis dari pesan masuk.', 'contact'));
+      return;
+    }
+    renderInto(box, el('div', {}, [
+      el('div', { class: 'table-wrap', style: 'max-height:220px;overflow:auto' },
+        el('table', {}, el('tbody', {}, items.map(function (c, i) {
+          return el('tr', {}, [
+            el('td', { style: 'width:32px' },
+              el('input', { type: 'checkbox', class: 'blastContact', value: String(i),
+                'aria-label': 'Pilih ' + (c.display_name || c.phone_number) })),
+            el('td', { text: c.display_name || c.pretty_phone || c.phone_number }),
+            el('td', { class: 'mono cell-sub', text: c.pretty_phone || c.phone_number })
+          ]);
+        })))),
+      el('div', { class: 'help', text: 'Centang kontak yang mau dikirimi.' })
+    ]));
+  }).catch(function (err) {
+    renderInto(box, errorState(err, function () { PageBlast.setMode('kontak'); }));
+  });
+};
+
+/**
+ * Baca file import lewat server.
+ *
+ * Preview TIDAK menulis apa pun, jadi aman dipanggil tiap kali file dipilih.
+ * Pesan dan tanggal dikirim sebagai pengisi supaya validasi preview lolos;
+ * yang dipakai dari hasilnya hanya daftar nomornya.
+ */
+PageBlast.readFile = function () {
+  const input = $id('blastFile');
+  const info = $id('blastImportInfo');
+  const file = input && input.files && input.files[0];
+  if (!file || !info) return;
+
+  const device = val('blastDevice');
+  if (!device) { Toast.warn('Pilih device dulu.'); input.value = ''; return; }
+
+  renderInto(info, loadingState('Membaca file...'));
+  const reader = new FileReader();
+  const isXlsx = /\.xlsx$/i.test(file.name);
+
+  reader.onerror = function () { renderInto(info, errorState(new Error('File gagal dibaca.'))); };
+  reader.onload = function () {
+    const body = {
+      device_code: device,
+      message: 'x',
+      start_at: '2099-01-01 08:00',
+      delay_min_sec: 60,
+      delay_max_sec: 60
+    };
+    if (isXlsx) {
+      body.file_base64 = String(reader.result).split(',')[1] || '';
+    } else {
+      let text = String(reader.result);
+      // Daftar nomor polos tanpa judul kolom: parser server butuh header.
+      if (!/[a-z]/i.test(text.split('\n')[0] || '')) text = 'nomor\n' + text;
+      body.csv = text;
+    }
+
+    Api.previewScheduleImport(body).then(function (r) {
+      PageBlast.importRows = (r.items || []).map(function (i) {
+        return { phone: i.phone, name: '' };
+      });
+      const rejected = r.rejected || [];
+      renderInto(info, el('div', {}, [
+        el('span', { class: 'badge badge-ok',
+          text: fmtNum(PageBlast.importRows.length) + ' nomor terbaca' }),
+        rejected.length
+          ? el('div', { class: 'cell-sub', text: fmtNum(rejected.length) + ' baris dilewati: '
+              + rejected.slice(0, 3).map(function (x) {
+                  return 'baris ' + x.row + ' (' + (x.errors || []).join(', ') + ')';
+                }).join('; ') })
+          : null
+      ]));
+    }).catch(function (err) {
+      PageBlast.importRows = null;
+      renderInto(info, errorState(err));
+    });
+  };
+
+  if (isXlsx) reader.readAsDataURL(file); else reader.readAsText(file);
+};
+
+/* ------------------------------------------------------------ template -- */
+
+PageBlast.openTemplate = function () {
+  Modal.open('modalBlastTemplate');
+  PageBlast.loadTemplates();
+};
+
+PageBlast.loadTemplates = function () {
+  const body = $id('blastTemplateBody');
+  if (!body) return;
+  renderInto(body, loadingState('Memuat template...'));
+
+  Api.templatePicker().then(function (r) {
+    const items = (r && r.items) || [];
+    renderInto(body, el('div', {}, [
+      el('div', { style: 'display:flex;margin-bottom:12px' },
+        el('button', { class: 'btn btn-sm', type: 'button', style: 'margin-left:auto',
+          onclick: PageBlast.newTemplate }, [icon('plus', 14), 'Buat baru'])),
+      el('div', { id: 'blastTemplateForm' }),
+      items.length
+        ? el('div', { class: 'table-wrap' }, el('table', {}, el('tbody', {}, items.map(function (t) {
+            return el('tr', {}, [
+              el('td', {}, [
+                el('button', { class: 'btn btn-sm', type: 'button', title: 'Klik untuk preview',
+                  onclick: function () { PageBlast.previewTemplate(t.id); } }, t.name),
+                el('div', { class: 'cell-sub', id: 'blastTplPrev_' + t.id })
+              ]),
+              el('td', { class: 'actions' },
+                el('button', { class: 'btn btn-sm btn-primary', type: 'button',
+                  onclick: function () { PageBlast.useTemplate(t.id); } }, 'Pakai'))
+            ]);
+          }))))
+        : emptyState('Belum ada template', 'Klik "Buat baru" untuk membuat template pesan.', 'send')
+    ]));
+  }).catch(function (err) {
+    renderInto(body, errorState(err, PageBlast.loadTemplates));
+  });
+};
+
+PageBlast.previewTemplate = function (id) {
+  const box = $id('blastTplPrev_' + id);
+  if (!box) return;
+  box.textContent = 'Memuat...';
+  Api.template(id).then(function (t) {
+    box.textContent = truncate((t && t.body) || '', 160);
+  }).catch(function () { box.textContent = 'Gagal memuat isi template.'; });
+};
+
+PageBlast.useTemplate = function (id) {
+  Api.template(id).then(function (t) {
+    const ta = $id('blastMessage');
+    if (ta) ta.value = (t && t.body) || '';
+    Modal.close('modalBlastTemplate');
+    Toast.ok('Template dipakai.');
+  }).catch(Toast.apiError);
+};
+
+PageBlast.newTemplate = function () {
+  const box = $id('blastTemplateForm');
+  if (!box) return;
+  renderInto(box, el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px' }, [
+    el('div', { class: 'form-row' }, [
+      el('label', { for: 'blastTplName', text: 'Nama Template *' }),
+      el('input', { type: 'text', id: 'blastTplName', maxlength: 191 })
+    ]),
+    el('div', { class: 'form-row' }, [
+      el('label', { for: 'blastTplBody', text: 'Isi Pesan *' }),
+      el('textarea', { id: 'blastTplBody', style: 'min-height:80px' })
+    ]),
+    el('div', { class: 'chips' }, [
+      el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: function () {
+        const name = val('blastTplName');
+        const text = $id('blastTplBody').value;
+        if (!name.trim()) { Toast.warn('Isi nama template.'); return; }
+        if (!text.trim()) { Toast.warn('Isi pesan template.'); return; }
+        Api.createTemplate({ name: name, body: text }).then(function () {
+          Toast.ok('Template dibuat.');
+          PageBlast.loadTemplates();
+        }).catch(Toast.apiError);
+      } }, 'Simpan'),
+      el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { clear(box); } }, 'Batal')
+    ])
+  ]));
+};
+
+/* -------------------------------------------------------------- simpan -- */
+
+function blastRecipients() {
+  if (PageBlast.mode === 'manual') {
+    const ta = $id('blastNumbers');
+    return parseRecipientLines(ta && ta.value);
+  }
+  if (PageBlast.mode === 'import') return PageBlast.importRows || [];
+  return $all('.blastContact').filter(function (cb) { return cb.checked; }).map(function (cb) {
+    const c = PageBlast.contacts[Number(cb.value)] || {};
+    return { phone: c.phone_number || '', name: c.display_name || '' };
+  });
+}
+
+PageBlast.submit = function () {
+  const device = val('blastDevice');
+  const message = $id('blastMessage').value;
+  if (!device) { Toast.warn('Pilih device dulu.'); return; }
+
+  const recipients = blastRecipients();
+  if (!recipients.length) { Toast.warn('Belum ada nomor tujuan.'); return; }
+  if (!message.trim()) { Toast.warn('Isi pesan dulu.'); $id('blastMessage').focus(); return; }
+
+  const startAt = blastStartAt(val('blastDate'), val('blastTime'));
+  if (startAt === null) { Toast.warn('Isi jam mulai, atau kosongkan tanggalnya.'); return; }
+
+  const delay = blastDelay(val('blastDelayPreset'),
+    val('blastDelayH'), val('blastDelayM'), val('blastDelayS'));
+  if (delay === null) { Toast.warn('Delay tidak valid. Minimal 5 detik, maksimal 18 jam.'); return; }
+
+  const submit = $id('blastSubmit');
+  if (submit) submit.disabled = true;
+
+  const data = {
+    device_code: device,
+    message: message,
+    recipients: recipients,
+    start_at: startAt,
+    delay_min_sec: delay.min,
+    delay_max_sec: delay.max
+  };
+  if (val('blastName').trim()) data.name = val('blastName').trim();
+
+  Api.createBlastCampaign(data).then(function (r) {
+    Toast.ok('"' + r.name + '" dijadwalkan untuk ' + fmtNum(r.total_contacts) + ' nomor'
+      + (r.skipped ? ', ' + fmtNum(r.skipped) + ' nomor dilewati (tidak valid, dobel, atau blacklist)' : '')
+      + '.');
+    Modal.close('modalBlast');
+    PageBlast.load();
+  }).catch(Toast.apiError).then(function () {
+    if (submit) submit.disabled = false;
+  });
+};
+
+/* -------------------------------------------------------------- detail -- */
+
+PageBlast.openDetail = function (c) {
+  const title = $id('blastDetailTitle');
+  if (title) title.textContent = c.name || 'Detail';
+  Modal.open('modalBlastDetail');
+  PageBlast.loadDetail(c);
+};
+
+PageBlast.loadDetail = function (c) {
+  const body = $id('blastDetailBody');
+  if (!body) return;
+  renderInto(body, loadingState('Memuat...'));
+
+  Promise.all([
+    Api.blastRecipients(c.id, { limit: 200 }),
+    Api.settings().catch(function () { return {}; })
+  ]).then(function (res) {
+    const items = (res[0] && res[0].items) || [];
+    const replied = items.filter(function (r) { return Number(r.has_replied) === 1; }).length;
+
+    renderInto(body, el('div', {}, [
+      el('div', { class: 'chips', style: 'margin-bottom:12px' }, [
+        el('span', { class: 'badge badge-info', text: fmtNum(c.total_contacts || 0) + ' nomor' }),
+        el('span', { class: 'badge badge-ok', text: fmtNum(c.sent_count || 0) + ' terkirim' }),
+        el('span', { class: 'badge badge-warn', text: fmtNum(c.failed_count || 0) + ' gagal' }),
+        el('span', { class: 'badge badge-muted', text: fmtNum(c.pending_count || 0) + ' menunggu' }),
+        el('span', { class: 'badge badge-info', text: fmtNum(replied) + ' membalas' })
+      ]),
+      el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px' }, [
+        el('div', { class: 'cell-sub', text: 'Isi pesan' }),
+        el('div', { text: c.message || '-', style: 'white-space:pre-wrap' })
+      ]),
+      ownerPhoneRow((res[1] && res[1].OWNER_PHONE) || ''),
+      items.length
+        ? el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
+            el('thead', {}, el('tr', {}, [
+              el('th', { text: 'Nomor' }),
+              el('th', { text: 'Jadwal' }),
+              el('th', { text: 'Status' }),
+              el('th', { text: 'Balasan' }),
+              el('th', { class: 'actions', text: '' })
+            ])),
+            el('tbody', {}, items.map(detailRow))
+          ]))
+        : emptyState('Belum ada nomor', 'Daftar nomor kampanye ini kosong.', 'contact')
+    ]));
+  }).catch(function (err) {
+    renderInto(body, errorState(err, function () { PageBlast.loadDetail(c); }));
+  });
+};
+
+/** Tanpa nomor pemilik, tombol Teruskan selalu ditolak server. */
+function ownerPhoneRow(current) {
+  return el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px' }, [
+    el('div', { style: 'flex:1;min-width:200px' }, [
+      el('label', { for: 'blastOwnerPhone', class: 'help', text: 'WA Pemilik (tujuan balasan yang diteruskan)' }),
+      el('input', { type: 'text', id: 'blastOwnerPhone', value: current, placeholder: '0812xxxxxxx' })
+    ]),
+    el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
+      const phone = val('blastOwnerPhone').trim();
+      if (!phone) { Toast.warn('Isi nomor WA pemilik.'); return; }
+      Api.updateSettings({ OWNER_PHONE: phone, FORWARD_FEEDBACK_ENABLED: '1' })
+        .then(function () { Toast.ok('Nomor WA pemilik disimpan.'); })
+        .catch(Toast.apiError);
+    } }, 'Simpan')
+  ]);
+}
+
+function detailRow(r) {
+  const replied = Number(r.has_replied) === 1;
+  const forwarded = Number(r.forwarded_to_owner) === 1;
+  return el('tr', {}, [
+    el('td', { class: 'nowrap', 'data-label': 'Nomor' }, [
+      el('div', { class: 'mono', text: r.phone || '-' }),
+      r.name ? el('div', { class: 'cell-sub', text: r.name }) : null
+    ]),
+    el('td', { class: 'nowrap', 'data-label': 'Jadwal', text: r.send_at ? fmtShort(r.send_at) : '-' }),
+    el('td', { 'data-label': 'Status' }, [
+      statusBadge(r.send_status || 'pending'),
+      r.send_error ? el('div', { class: 'cell-sub', text: truncate(r.send_error, 60) }) : null
+    ]),
+    el('td', { 'data-label': 'Balasan' }, replied
+      ? el('div', {}, [
+          el('div', { text: truncate(r.last_reply_text || '', 80) }),
+          r.first_reply_at ? el('div', { class: 'cell-sub', text: fmtShort(r.first_reply_at) }) : null
+        ])
+      : el('span', { class: 'cell-sub', text: '-' })),
+    el('td', { class: 'actions', 'data-label': 'Aksi' }, replied
+      ? el('button', {
+          class: 'btn btn-sm', type: 'button', disabled: forwarded,
+          onclick: function () {
+            const btn = this;
+            Api.forwardBlastFeedback(r.id).then(function () {
+              Toast.ok('Balasan diteruskan ke WA pemilik.');
+              btn.disabled = true;
+              btn.textContent = 'Diteruskan';
+            }).catch(Toast.apiError);
+          }
+        }, forwarded ? 'Diteruskan' : 'Teruskan')
+      : null)
+  ]);
+}

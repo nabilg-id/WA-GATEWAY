@@ -29,8 +29,9 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
     $name         = Validate::str($body, 'name', 'Broadcast ' . date('d M Y H:i'));
     $deviceCode   = Validate::str($body, 'device_code', '');
     $message      = Validate::str($body, 'message', '');
-    $delayMinSec  = max(5, Validate::int($body, 'delay_min_sec', 60));
-    $delayMaxSec  = max($delayMinSec, Validate::int($body, 'delay_max_sec', 120));
+    // Batas atas = SMALLINT UNSIGNED di scheduled_messages.delay_*_sec.
+    $delayMinSec  = min(65535, max(5, Validate::int($body, 'delay_min_sec', 60)));
+    $delayMaxSec  = min(65535, max($delayMinSec, Validate::int($body, 'delay_max_sec', 120)));
     $startAt      = Validate::str($body, 'start_at', '');
     $recipients   = is_array($body['recipients'] ?? null) ? $body['recipients'] : [];
 
@@ -40,8 +41,14 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
     if ($message === '') {
         ApiResponse::validation(['fields' => ['message' => 'Pesan broadcast wajib diisi.']]);
     }
-    if (empty($recipients)) {
-        ApiResponse::validation(['fields' => ['recipients' => 'Daftar kontak penerima tidak boleh kosong.']]);
+    if ($startAt !== '' && strtotime($startAt) === false) {
+        ApiResponse::validation(['fields' => ['start_at' => 'Format tanggal mulai tidak valid.']]);
+    }
+
+    $filtered = BlastRepo::filterRecipients($recipients);
+    if (empty($filtered['items'])) {
+        ApiResponse::validation(['fields' => ['recipients' =>
+            'Tidak ada nomor tujuan yang sah (kosong, tidak valid, atau semuanya di blacklist).']]);
     }
 
     $campaign = BlastRepo::createCampaign([
@@ -52,15 +59,25 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
         'delay_max_sec' => $delayMaxSec,
         'start_at'      => $startAt,
         'created_by'    => (int) $user['id'],
-    ], $recipients);
+    ], $filtered['items']);
+    $campaign['skipped'] = $filtered['skipped'];
 
     Audit::log('blast.campaign_created', 'broadcast_campaigns', (string) $campaign['id'], [
         'name'           => $name,
         'device_code'    => $deviceCode,
         'total_contacts' => $campaign['total_contacts'],
+        'skipped'        => $filtered['skipped'],
     ]);
 
-    ApiResponse::ok($campaign, 201);
+    ApiResponse::ok($campaign, null, 201);
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/blast/stats - Terkirim / gagal / total pesan blast
+// ---------------------------------------------------------------------------
+$R->get('/api/v1/blast/stats', function (array $p): void {
+    Auth::require();
+    ApiResponse::ok(BlastRepo::stats());
 });
 
 // ---------------------------------------------------------------------------

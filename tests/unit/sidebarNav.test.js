@@ -90,30 +90,19 @@ function labelsIn(title) {
 // Group
 // ---------------------------------------------------------------------------
 
-test('WA Schedule ada di group WhatsApp', () => {
-  assert.ok(labelsIn('WhatsApp').includes('WA Schedule'),
-    'WA Schedule harus di group WhatsApp. Isi sekarang: ' +
-    labelsIn('WhatsApp').join(', '));
+const MERGED = 'WA Blast & Schedule';
+
+test('WA Blast & Schedule ada di group WhatsApp, tepat satu kali', () => {
+  const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === MERGED);
+  assert.equal(all.length, 1, 'menu gabungan harus tepat satu entri');
+  assert.ok(labelsIn('WhatsApp').includes(MERGED),
+    'menu gabungan harus di group WhatsApp. Isi sekarang: ' + labelsIn('WhatsApp').join(', '));
 });
 
-test('WA Schedule tidak lagi ada di group Manajemen', () => {
-  assert.ok(!labelsIn('Manajemen').includes('WA Schedule'),
-    'WA Schedule masih terdaftar di Manajemen. Isi: ' +
-    labelsIn('Manajemen').join(', '));
-});
-
-test('WA Schedule hanya muncul sekali di seluruh sidebar', () => {
-  const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === 'WA Schedule');
-  assert.equal(all.length, 1,
-    'WA Schedule harus tepat satu entri, ditemukan ' + all.length);
-});
-
-test('WA Schedule hanya ada di satu group', () => {
-  const inGroups = sidebar
-    .filter((g) => g.items.some((i) => i.label === 'WA Schedule'))
-    .map((g) => g.title);
-  assert.deepEqual(inGroups, ['WhatsApp'],
-    'WA Schedule hanya boleh di group WhatsApp');
+test('menu lama WA Schedule dan WA Blast sudah tidak ada', () => {
+  const all = sidebar.flatMap((g) => g.items).map((i) => i.label);
+  assert.ok(!all.includes('WA Schedule'), 'menu WA Schedule lama masih ada');
+  assert.ok(!all.includes('WA Blast'), 'menu WA Blast lama masih ada');
 });
 
 // ---------------------------------------------------------------------------
@@ -134,9 +123,8 @@ test('urutan di group Umum: Devices -> WA Sender', () => {
     'WA Sender sekarang di group Umum, setelah Devices');
 });
 
-test('urutan di group WhatsApp: Schedule -> Blast -> Bot Auto Reply', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Schedule', 'WA Blast', 'Bot Auto Reply'],
-    'Bot Auto Reply pindah ke group WhatsApp bersama schedule dan blast');
+test('urutan di group WhatsApp: Blast & Schedule -> Bot Auto Reply', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), [MERGED, 'Bot Auto Reply']);
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
@@ -156,14 +144,12 @@ test('WA Contact Saver tidak lagi muncul di sidebar', () => {
     'masih ada tautan #/kontak yang menuju halaman yang sudah dihapus');
 });
 
-test('badge jadwal menempel pada item WA Schedule', () => {
+test('badge jadwal menempel pada item WA Blast & Schedule', () => {
   const g = sidebar.find((x) => x.title === 'WhatsApp');
-  const item = g.items.find((i) => i.label === 'WA Schedule');
-  assert.ok(item, 'item WA Schedule tidak ditemukan');
+  const item = g.items.find((i) => i.label === MERGED);
+  assert.ok(item, 'item WA Blast & Schedule tidak ditemukan');
   assert.equal(item.badge, 'scheduleBadge',
     'badge harus ikut pindah bersama itemnya, kalau tidak badge hilang');
-  assert.ok(/id="scheduleBadge"/.test(item.raw),
-    'scheduleBadge harus ada di dalam tag <a> WA Schedule');
 });
 
 // ---------------------------------------------------------------------------
@@ -176,11 +162,10 @@ test('setiap route nav unik', () => {
   assert.deepEqual(dupes, [], 'route nav duplikat: ' + dupes.join(', '));
 });
 
-test('route WA Schedule tetap #/jadwal', () => {
+test('route menu gabungan memakai #/blast', () => {
   const g = sidebar.find((x) => x.title === 'WhatsApp');
-  const item = g.items.find((i) => i.label === 'WA Schedule');
-  assert.equal(item.route, '/jadwal',
-    'pindah posisi tidak boleh mengganti route - router masih pakai #/jadwal');
+  const item = g.items.find((i) => i.label === MERGED);
+  assert.equal(item.route, '/blast');
 });
 
 test('semua item punya route yang diawali /', () => {

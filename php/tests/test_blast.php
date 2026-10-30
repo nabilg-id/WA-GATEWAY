@@ -1,0 +1,116 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Test WA Blast & Schedule: penyaringan penerima, statistik, detail.
+ *
+ * Kampanye blast menulis ke scheduled_messages, dan cron jadwal yang
+ * mengirimnya. Status di broadcast_recipients tidak pernah diperbarui siapa
+ * pun, jadi angka di dashboard WAJIB dihitung dari scheduled_messages -
+ * kalau tidak, semua kampanye tampak "0 terkirim" selamanya.
+ */
+
+require __DIR__ . '/harness.php';
+
+$root = dirname(__DIR__);
+chdir($root);
+$CFG = require $root . '/config.php';
+
+require $root . '/lib/db.php';
+require $root . '/lib/response.php';
+require $root . '/lib/settings.php';
+require $root . '/lib/validate.php';
+require $root . '/lib/repository.php';
+require $root . '/lib/blast_migration.php';
+require $root . '/lib/blast_repo.php';
+
+T::group('WA Blast & Schedule - repo');
+
+if (TestDb::pdo() === null) {
+    T::skip('seluruh test blast', 'koneksi database tidak tersedia');
+    exit(T::summary());
+}
+
+Db::connect($CFG['db']);
+BlastMigration::ensureTables();
+
+$blackPhone = '6289900' . random_int(100000, 999999);
+$blackJid   = $blackPhone . '@s.whatsapp.net';
+Db::query(
+    'INSERT INTO contacts (jid, phone_number, display_name, is_group, is_blacklisted, created_at, updated_at)
+     VALUES (?, ?, ?, 0, 1, NOW(), NOW())',
+    [$blackJid, $blackPhone, 'Uji Blacklist']
+);
+
+$campaignIds = [];
+register_shutdown_function(static function () use (&$campaignIds, $blackJid): void {
+    foreach ($campaignIds as $id) {
+        Db::query('DELETE FROM scheduled_messages WHERE batch_code LIKE ?', ['blast_' . $id . '_%']);
+        Db::query('DELETE FROM broadcast_recipients WHERE campaign_id = ?', [$id]);
+        Db::query('DELETE FROM broadcast_campaigns WHERE id = ?', [$id]);
+    }
+    Db::query('DELETE FROM contacts WHERE jid = ?', [$blackJid]);
+});
+
+// --- penyaringan -----------------------------------------------------------
+
+$f = BlastRepo::filterRecipients([
+    ['phone' => '0812-1111-0001', 'name' => 'Ana'],
+    ['phone' => '6281211110001', 'name' => 'Ana dobel'],
+    ['phone' => $blackPhone],
+    ['phone' => 'bukan nomor'],
+    ['phone' => '081211110002'],
+]);
+T::eq('hanya nomor sah, unik, dan bukan blacklist yang lolos',
+    ['6281211110001', '6281211110002'], array_column($f['items'], 'phone'));
+T::eq('nama dari baris pertama dipertahankan', 'Ana', $f['items'][0]['name'] ?? null);
+T::eq('jumlah yang dilewati dilaporkan', 3, $f['skipped']);
+
+// --- statistik + detail dari scheduled_messages ----------------------------
+
+$before = BlastRepo::stats();
+
+$c = BlastRepo::createCampaign([
+    'name' => 'Uji Blast', 'device_code' => 'test_blast_dev', 'message' => 'Halo {nama}',
+    'delay_min_sec' => 60, 'delay_max_sec' => 119, 'start_at' => '2099-01-01 08:00:00',
+], $f['items']);
+$campaignIds[] = (int) $c['id'];
+
+// Kampanye lain dengan id berawalan sama tidak boleh ikut terhitung
+// (LIKE 'blast_1_%' juga cocok dengan 'blast_12_...').
+$other = BlastRepo::createCampaign([
+    'name' => 'Uji Blast Lain', 'device_code' => 'test_blast_dev', 'message' => 'x',
+    'start_at' => '2099-01-01 08:00:00',
+], [['phone' => '081211110009']]);
+$campaignIds[] = (int) $other['id'];
+
+$like = 'blast_' . (int) $c['id'] . '_%';
+Db::query("UPDATE scheduled_messages SET status = 'sent' WHERE batch_code LIKE ? AND target_phone = ?",
+    [$like, '6281211110001']);
+Db::query("UPDATE scheduled_messages SET status = 'failed', error = 'Nomor tidak terdaftar' WHERE batch_code LIKE ? AND target_phone = ?",
+    [$like, '6281211110002']);
+
+$after = BlastRepo::stats();
+T::eq('stats: terkirim +1', 1, $after['sent'] - $before['sent']);
+T::eq('stats: gagal +1', 1, $after['failed'] - $before['failed']);
+T::eq('stats: total +3 (dua kampanye)', 3, $after['total'] - $before['total']);
+
+$list = BlastRepo::listCampaigns(50, 0);
+$row = null;
+foreach ($list['items'] as $it) {
+    if ((int) $it['id'] === (int) $c['id']) {
+        $row = $it;
+    }
+}
+T::ok('kampanye ada di daftar', $row !== null);
+T::eq('daftar: sent dari scheduled_messages', 1, (int) ($row['sent_count'] ?? -1));
+T::eq('daftar: failed dari scheduled_messages', 1, (int) ($row['failed_count'] ?? -1));
+T::eq('daftar: jadwal mulai', '2099-01-01 08:00:00', $row['start_at'] ?? null);
+
+$rec = BlastRepo::listRecipients((int) $c['id']);
+$byPhone = array_column($rec['items'], null, 'phone');
+T::eq('detail: status kirim ikut scheduled_messages', 'sent', $byPhone['6281211110001']['send_status'] ?? null);
+T::eq('detail: alasan gagal tampil', 'Nomor tidak terdaftar', $byPhone['6281211110002']['send_error'] ?? null);
+T::eq('detail: tidak tercampur kampanye lain', 2, count($rec['items']));
+
+exit(T::summary());

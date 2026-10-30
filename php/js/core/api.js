@@ -346,6 +346,7 @@ const Api = {
 
   // ------------------------------------------------------------- blast ---
 
+  blastStats() { return Api.get('/blast/stats'); },
   blastCampaigns(params) { return Api.get('/blast/campaigns' + qs(params)); },
   createBlastCampaign(data) { return Api.post('/blast/campaigns', data); },
   blastRecipients(campaignId, params) {

@@ -60,7 +60,7 @@ final class BlastRepo
             $rowIdx = 1;
             foreach ($recipients as $item) {
                 $rawPhone = (string) ($item['phone'] ?? '');
-                $phone = Validate::normalizePhone($rawPhone);
+                $phone = (string) Validate::normalizePhone($rawPhone);
                 if ($phone === '') {
                     continue;
                 }
@@ -120,20 +120,92 @@ final class BlastRepo
     }
 
     /**
-     * Ambil statistik dan daftar kampanye.
+     * Buang nomor yang tidak sah, dobel, atau di-blacklist sebelum kampanye dibuat.
+     *
+     * WA Sender dan import jadwal sudah menolak nomor blacklist; tanpa ini,
+     * blast menjadi satu-satunya jalan mengirim ke orang yang minta berhenti.
+     *
+     * @param array<int,array<string,mixed>> $recipients
+     * @return array{items:array<int,array{phone:string,name:string}>,skipped:int}
+     */
+    public static function filterRecipients(array $recipients): array
+    {
+        $items = [];
+        $seen  = [];
+        foreach ($recipients as $r) {
+            $phone = (string) Validate::normalizePhone((string) ($r['phone'] ?? ''));
+            if ($phone === '' || isset($seen[$phone])
+                || Repo::contacts()->isBlacklisted($phone . '@s.whatsapp.net')) {
+                continue;
+            }
+            $seen[$phone] = true;
+            $items[] = ['phone' => $phone, 'name' => trim((string) ($r['name'] ?? ''))];
+        }
+        return ['items' => $items, 'skipped' => count($recipients) - count($items)];
+    }
+
+    /**
+     * Terkirim / gagal / total seluruh pesan blast.
+     *
+     * Dihitung dari scheduled_messages karena di sanalah cron menulis
+     * status kirim; broadcast_recipients.status tidak pernah diperbarui.
+     *
+     * @return array{sent:int,failed:int,pending:int,cancelled:int,total:int}
+     */
+    public static function stats(): array
+    {
+        $rows = Db::fetchAll(
+            "SELECT status, COUNT(*) AS c FROM scheduled_messages
+             WHERE batch_code LIKE 'blast\\_%' GROUP BY status"
+        );
+        $out = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'cancelled' => 0, 'total' => 0];
+        foreach ($rows as $r) {
+            $n = (int) $r['c'];
+            $key = $r['status'] === 'queued' ? 'pending' : (string) $r['status'];
+            if (isset($out[$key])) {
+                $out[$key] += $n;
+            }
+            $out['total'] += $n;
+        }
+        return $out;
+    }
+
+    /**
+     * Daftar kampanye beserta hitungan kirim dari scheduled_messages.
+     *
+     * batch_code kampanye berbentuk blast_{id}_{hex}. Pencocokan memakai
+     * SUBSTRING_INDEX, bukan LIKE 'blast_{id}_%': di LIKE, '_' itu wildcard,
+     * sehingga kampanye 1 ikut menghitung pesan kampanye 12.
      *
      * @return array<string,mixed>
      */
     public static function listCampaigns(int $limit = 50, int $offset = 0): array
     {
-        $rows = Db::fetchAll('
-            SELECT c.*,
-                   (SELECT COUNT(*) FROM broadcast_recipients r WHERE r.campaign_id = c.id AND r.status = "sent") as sent_actual,
-                   (SELECT COUNT(*) FROM broadcast_recipients r WHERE r.campaign_id = c.id AND r.has_replied = 1) as reply_actual
+        $rows = Db::fetchAll("
+            SELECT c.id, c.name, c.device_code, c.message, c.delay_min_sec, c.delay_max_sec,
+                   c.status, c.total_contacts, c.created_at,
+                   COALESCE(s.sent, 0)      AS sent_count,
+                   COALESCE(s.failed, 0)    AS failed_count,
+                   COALESCE(s.pending, 0)   AS pending_count,
+                   COALESCE(s.cancelled, 0) AS cancelled_count,
+                   s.start_at,
+                   (SELECT COUNT(*) FROM broadcast_recipients r
+                     WHERE r.campaign_id = c.id AND r.has_replied = 1) AS reply_count
             FROM broadcast_campaigns c
+            LEFT JOIN (
+                SELECT SUBSTRING_INDEX(batch_code, '_', 2) AS k,
+                       SUM(status = 'sent') AS sent,
+                       SUM(status = 'failed') AS failed,
+                       SUM(status IN ('pending', 'queued')) AS pending,
+                       SUM(status = 'cancelled') AS cancelled,
+                       MIN(scheduled_at) AS start_at
+                FROM scheduled_messages
+                WHERE batch_code LIKE 'blast\\_%'
+                GROUP BY k
+            ) s ON s.k = CONCAT('blast_', c.id)
             ORDER BY c.id DESC
             LIMIT ? OFFSET ?
-        ', [$limit, $offset]);
+        ", [$limit, $offset]);
 
         $total = (int) Db::fetchValue('SELECT COUNT(*) FROM broadcast_campaigns');
 
@@ -144,32 +216,39 @@ final class BlastRepo
     }
 
     /**
-     * Ambil daftar penerima / kontak dalam kampanye beserta status feedback-nya.
+     * Penerima satu kampanye: status kirim dari scheduled_messages,
+     * balasan dari broadcast_recipients.
      *
      * @return array<string,mixed>
      */
     public static function listRecipients(int $campaignId, string $statusFilter = '', int $limit = 100, int $offset = 0): array
     {
-        $where = ['campaign_id = ?'];
-        $params = [$campaignId];
+        // '_' di-escape supaya LIKE tidak ikut mencocokkan kampanye lain.
+        $batchLike = 'blast\\_' . $campaignId . '\\_%';
+        $where  = ['r.campaign_id = ?'];
+        $params = [$batchLike, $campaignId];
 
         if ($statusFilter === 'replied') {
-            $where[] = 'has_replied = 1';
+            $where[] = 'r.has_replied = 1';
         } elseif ($statusFilter !== '') {
-            $where[] = 'status = ?';
+            $where[] = 's.status = ?';
             $params[] = $statusFilter;
         }
 
         $sqlWhere = implode(' AND ', $where);
+        $from = "FROM broadcast_recipients r
+                 LEFT JOIN scheduled_messages s
+                   ON s.batch_code LIKE ? AND s.target_phone = r.phone
+                 WHERE {$sqlWhere}";
 
         $rows = Db::fetchAll("
-            SELECT * FROM broadcast_recipients
-            WHERE {$sqlWhere}
-            ORDER BY has_replied DESC, id ASC
+            SELECT r.*, s.status AS send_status, s.error AS send_error, s.scheduled_at AS send_at
+            {$from}
+            ORDER BY r.has_replied DESC, r.id ASC
             LIMIT {$limit} OFFSET {$offset}
         ", $params);
 
-        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM broadcast_recipients WHERE {$sqlWhere}", $params);
+        $total = (int) Db::fetchValue("SELECT COUNT(*) {$from}", $params);
 
         return [
             'items' => $rows,
