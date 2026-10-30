@@ -3,6 +3,27 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Semua modal: tombol X dan klik di luar untuk menutup
+
+Modal yang dibuat `buildModal()` sudah punya tombol X dan menutup saat area
+blur diklik, tapi 12 modal statis di `app.html` belum - satu-satunya jalan
+keluar adalah tombol Batal di bawah, yang di modal panjang harus di-scroll
+dulu. `wireModalDismiss()` di `ui.js` memasang keduanya, dan `app.js`
+memanggilnya untuk semua `.modal-overlay` saat start, jadi modal baru ikut
+otomatis.
+
+- Hanya klik pada overlay itu sendiri yang menutup (`e.target === overlay`);
+  klik di dalam modal diabaikan.
+- Modal yang sudah punya tombol `.modal-x` tidak ditambahi lagi.
+- Modal QR berhenti polling sendiri begitu kelas `open` hilang, jadi aman
+  ditutup lewat jalur baru ini.
+- Klik di luar akan membuang isi form yang belum disimpan. Diminta user,
+  tapi perlu diingat kalau ada keluhan "form saya hilang".
+
+Mutation test: pengecekan `e.target === overlay` dihapus ->
+`modalDismiss.test.js` 1 FAIL ("klik di dalam modal tidak boleh menutup");
+dipasang lagi -> 4 PASS.
+
 ## Blast & Schedule: jam mulai selalu 24 jam
 
 `<input type="time">` tampil mengikuti locale browser/Windows, jadi di

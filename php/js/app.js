@@ -88,6 +88,10 @@
       });
     });
 
+    // Menyapu semua .modal-overlay, bukan per id: modal baru yang ditambah
+    // ke app.html ikut dapat tombol X tanpa perlu mendaftarkannya di sini.
+    $all('.modal-overlay').forEach(wireModalDismiss);
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') Modal.closeAll();
     });

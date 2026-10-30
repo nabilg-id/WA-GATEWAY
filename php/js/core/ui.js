@@ -279,7 +279,7 @@ function buildModal(o) {
   });
 
   const closeBtn = el('button', {
-    class: 'btn btn-ghost btn-icon', type: 'button', 'aria-label': 'Tutup',
+    class: 'btn btn-ghost btn-icon modal-x', type: 'button', 'aria-label': 'Tutup',
     onclick: function () {
       Modal.close(o.id);
       if (o.onClose) o.onClose();
@@ -304,6 +304,32 @@ function buildModal(o) {
 
   document.body.appendChild(overlay);
   return overlay;
+}
+
+/**
+ * Pasang tombol X + tutup-saat-klik-di-luar pada modal statis di app.html.
+ *
+ * buildModal() sudah memasang keduanya sendiri; ini untuk modal yang
+ * ditulis langsung di HTML. Hanya overlay itu sendiri yang menutup - klik
+ * yang berasal dari dalam .modal punya e.target lain dan diabaikan.
+ */
+function wireModalDismiss(overlay) {
+  function close() {
+    overlay.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  const head = overlay.querySelector('.modal-head');
+  if (head && !head.querySelector('.modal-x')) {
+    head.appendChild(el('button', {
+      class: 'btn btn-ghost btn-icon modal-x', type: 'button', 'aria-label': 'Tutup',
+      onclick: close
+    }, [icon('x', 16)]));
+  }
+
+  overlay.addEventListener('click', function (e) {
+    if (e.target === overlay) close();
+  });
 }
 
 /* --------------------------------------------------------- kartu stat -- */
