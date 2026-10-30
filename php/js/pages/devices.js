@@ -122,7 +122,8 @@ function deviceRow(d) {
     // ID tetap terlihat: ini devices.id (angka, bisa diubah lewat "Ubah ID"),
     // bukan device_code (nama folder session) - keduanya sering tertukar.
     el('td', { 'data-label': 'Device' }, [
-      el('div', { class: 'cell-strong', text: d.name || d.device_code }),
+      el('button', { class: 'link-btn cell-strong', type: 'button', title: 'Lihat detail',
+        text: d.name || d.device_code, onclick: function () { showDeviceDetail(d); } }),
       el('div', { class: 'cell-sub mono', text: '#' + d.id + ' · ' + d.device_code })
     ]),
     el('td', { class: 'nowrap', 'data-label': 'Nomor' }, d.pretty_phone
@@ -132,8 +133,10 @@ function deviceRow(d) {
       statusBadge(d.status),
       el('div', { class: 'cell-sub',
         text: d.last_seen_at ? 'aktif ' + fmtAgo(d.last_seen_at) : 'belum pernah aktif' }),
+      // Dipotong di tabel; klik untuk membaca utuh di detail.
       d.gateway_status_note
-        ? el('div', { class: 'cell-sub', text: truncate(d.gateway_status_note, 40) })
+        ? el('button', { class: 'link-btn cell-sub', type: 'button', title: 'Lihat catatan lengkap',
+            text: truncate(d.gateway_status_note, 40), onclick: function () { showDeviceDetail(d); } })
         : null
     ]),
     el('td', { class: 'nowrap', 'data-label': 'Aktivitas' },
@@ -144,6 +147,7 @@ function deviceRow(d) {
         // Belum terhubung = langkah berikutnya pasti scan QR, jadi tombolnya
         // ditonjolkan; kalau sudah terhubung QR hanya tombol biasa.
         deviceActionBtn('QR', 'qr', d, showQr, d.status !== 'connected'),
+        deviceActionBtn('Detail', 'search', d, showDeviceDetail),
         deviceActionBtn('Edit', 'edit', d, openEditDevice),
         deviceActionBtn('Ubah ID', 'hash', d, changeDeviceId),
         deviceActionBtn('Restart', 'refresh', d, restartDevice),
@@ -165,6 +169,43 @@ function deviceActionBtn(label, iconName, d, handler, primary) {
     onclick: function () { handler(d); }
   }, [icon(iconName, 13), label]);
   return btn;
+}
+
+/* --------------------------------------------------------------- detail -- */
+
+/** Semua info satu device, tanpa dipotong seperti di tabel. */
+function showDeviceDetail(d) {
+  const kv = function (label, value) {
+    return el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: label }),
+      el('span', { class: 'v', style: 'white-space:pre-wrap', text: value })
+    ]);
+  };
+  const title = $id('devDetailTitle');
+  if (title) title.textContent = d.name || d.device_code;
+
+  renderInto($id('devDetailBody'), el('div', {}, [
+    el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: 'Status' }),
+      el('span', { class: 'v' }, statusBadge(d.status))
+    ]),
+    d.gateway_status_note
+      ? el('div', { class: 'alert alert-info', style: 'white-space:pre-wrap;word-break:break-word;margin:10px 0' },
+          ['Catatan gateway: ' + d.gateway_status_note])
+      : null,
+    kv('Nama', d.name || '-'),
+    kv('Device ID', '#' + d.id),
+    kv('Device Code', d.device_code || '-'),
+    kv('Nomor', d.pretty_phone || 'belum diisi'),
+    kv('Terakhir aktif', d.last_seen_at
+      ? fmtDateTime(d.last_seen_at) + ' (' + fmtAgo(d.last_seen_at) + ')' : 'belum pernah aktif'),
+    kv('Rule aktif', fmtNum(d.active_replies || 0)),
+    kv('Total pesan', fmtNum(d.message_count || 0)),
+    kv('Catatan', d.notes || '-'),
+    kv('Dibuat', d.created_at ? fmtDateTime(d.created_at) : '-'),
+    kv('Diperbarui', d.updated_at ? fmtDateTime(d.updated_at) : '-')
+  ]));
+  Modal.open('modalDeviceDetail');
 }
 
 /* ---------------------------------------------------------------- modal -- */

@@ -110,3 +110,36 @@ test('modal Buat Device: Nama Tampilan, Nomor HP, Device Code, lalu Device ID', 
     .map((s) => s.match(/id="([^"]+)"/)[1]);
   assert.deepEqual(order, ['mAdName', 'mAdPhone', 'mAdCode', 'mAdId']);
 });
+
+// ---------------------------------------------------------------------------
+// Detail device
+//
+// Kolom Status memotong catatan gateway dengan truncate(..., 40), jadi alasan
+// device offline berakhir "...". Operator butuh teks lengkapnya.
+// ---------------------------------------------------------------------------
+
+test('ada tombol Detail, dan nama + catatan status bisa diklik', () => {
+  const row = fnBody('deviceRow');
+  assert.ok(/deviceActionBtn\('Detail'/.test(row), 'tombol Detail di kolom Aksi');
+  const klik = (row.match(/showDeviceDetail\(d\)/g) || []).length;
+  assert.ok(klik >= 2, 'nama device dan catatan status juga membuka detail, ada ' + klik);
+});
+
+test('modal detail device ada di app.html', () => {
+  const html = fs.readFileSync(path.join(PHP, 'app.html'), 'utf8');
+  assert.ok(html.includes('id="modalDeviceDetail"'));
+  assert.ok(html.includes('id="devDetailBody"'));
+  assert.ok(html.includes('id="devDetailTitle"'));
+});
+
+test('detail menampilkan catatan gateway UTUH, bukan dipotong', () => {
+  const JSNOW = fs.readFileSync(path.join(PHP, 'js', 'pages', 'devices.js'), 'utf8');
+  const start = JSNOW.indexOf('function showDeviceDetail(');
+  assert.ok(start > -1, 'showDeviceDetail tidak ada');
+  const body = JSNOW.slice(start, JSNOW.indexOf('\n}\n', start));
+  assert.ok(/gateway_status_note/.test(body), 'catatan gateway harus ditampilkan');
+  assert.ok(!/truncate\(/.test(body), 'di detail tidak boleh ada truncate()');
+  for (const f of ['device_code', 'last_seen_at', 'created_at', 'notes']) {
+    assert.ok(body.includes(f), 'detail harus memuat ' + f);
+  }
+});

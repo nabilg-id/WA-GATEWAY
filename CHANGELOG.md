@@ -3,6 +3,22 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Devices: detail device lengkap
+
+Kolom Status memotong catatan gateway (`truncate(..., 40)`), jadi alasan
+device offline berakhir "...". Sekarang ada tiga jalan ke modal
+**Detail Device** (`#modalDeviceDetail`, `showDeviceDetail()`):
+
+- tombol **Detail** di kolom Aksi,
+- klik nama device,
+- klik catatan status yang terpotong.
+
+Modal menampilkan status + catatan gateway utuh, nama, Device ID, Device
+Code, nomor, terakhir aktif (tanggal + "x lalu"), rule aktif, total pesan,
+catatan device, dibuat, dan diperbarui. Teks yang bisa diklik memakai
+`.link-btn` (button tanpa gaya bawaan, garis bawah saat hover) supaya bisa
+dijangkau keyboard.
+
 ## Bot Auto Reply: cari rule di LIST RULE
 
 Modal LIST RULE punya kotak cari (`#ruleSearch`). `filterRuleRows()`
