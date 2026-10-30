@@ -57,7 +57,7 @@ function loadBot() {
   });
   return new Function('__el', 'var document = {};\n' + src
     + '\nel = __el; icon = function () { return null; };'
-    + '\nreturn { botStatsGrid, mergeBotHistory, aiKeyWarning };')(stubEl);
+    + '\nreturn { botStatsGrid, mergeBotHistory, aiKeyWarning, filterRuleRows };')(stubEl);
 }
 
 function textOf(node) {
@@ -178,4 +178,37 @@ test('status kunci diambil dari endpoint ai-rules, bukan dari user yang login', 
   assert.ok(!/'api_key'|geminiKeyFor/.test(getRoute), 'nilai kunci tidak boleh ikut terkirim');
   const bot = read('js', 'pages', 'bot.js');
   assert.ok(/botAiWarn/.test(bot) && /aiKeyWarning\(/.test(bot));
+});
+
+// ---------------------------------------------------------------------------
+// Pencarian rule di LIST RULE
+// ---------------------------------------------------------------------------
+
+test('cari rule: cocok di teks rule, tidak peduli huruf besar/kecil', () => {
+  const { filterRuleRows } = loadBot();
+  const rows = [
+    { isAi: true, text: 'Kalau ditanya HARGA, jawab mulai 10rb' },
+    { isAi: false, text: '"ongkir" -> Ongkir gratis' },
+    { isAi: false, text: '"jam buka" -> Buka 08.00' },
+  ];
+  assert.equal(filterRuleRows(rows, 'harga').length, 1);
+  assert.equal(filterRuleRows(rows, 'ONGKIR')[0].text, '"ongkir" -> Ongkir gratis');
+  assert.equal(filterRuleRows(rows, '').length, 3, 'kosong = semua');
+  assert.equal(filterRuleRows(rows, '   ').length, 3, 'spasi saja = semua');
+  assert.equal(filterRuleRows(rows, 'tidak ada').length, 0);
+});
+
+test('cari rule: kata "ai" / "manual" menyaring kategori', () => {
+  const { filterRuleRows } = loadBot();
+  const rows = [{ isAi: true, text: 'x' }, { isAi: false, text: 'y' }, { isAi: false, text: 'z' }];
+  assert.equal(filterRuleRows(rows, 'manual').length, 2);
+  assert.equal(filterRuleRows(rows, 'ai').length, 1);
+  assert.deepEqual(filterRuleRows(undefined, 'x'), []);
+});
+
+test('modal LIST RULE punya kotak cari', () => {
+  const html = read('app.html');
+  const m = html.match(/<div class="modal-overlay" id="modalRuleList">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(m && /id="ruleSearch"/.test(m[1]), '#ruleSearch harus di dalam #modalRuleList');
+  assert.ok(/id="ruleListContent"/.test(m[1]), 'daftar tetap di #ruleListContent');
 });

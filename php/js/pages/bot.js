@@ -248,10 +248,29 @@ PageBot.saveRule = function () {
 /* ---------------------------------------------------------- list rule -- */
 
 PageBot.openRuleList = function () {
+  const search = $id('ruleSearch');
+  if (search) {
+    search.value = '';
+    search.oninput = renderRuleList;
+  }
   Modal.open('modalRuleList');
   renderRuleList();
   PageBot.load();
 };
+
+/**
+ * Saring baris LIST RULE. Cocok di teks rule (isi AI, keyword, balasan);
+ * kata "ai" / "manual" saja menyaring kategori. Di browser, bukan server:
+ * kedua daftar sudah dimuat utuh untuk kartu statistik.
+ */
+function filterRuleRows(rows, q) {
+  const list = Array.isArray(rows) ? rows : [];
+  const term = String(q || '').trim().toLowerCase();
+  if (!term) return list;
+  if (term === 'ai') return list.filter(function (r) { return r.isAi; });
+  if (term === 'manual') return list.filter(function (r) { return !r.isAi; });
+  return list.filter(function (r) { return String(r.text || '').toLowerCase().indexOf(term) !== -1; });
+}
 
 function renderRuleList() {
   const content = $id('ruleListContent');
@@ -269,6 +288,14 @@ function renderRuleList() {
     return;
   }
 
+  const search = $id('ruleSearch');
+  const q = search ? search.value : '';
+  const shown = filterRuleRows(rows, q);
+  if (!shown.length) {
+    renderInto(content, emptyState('Tidak ada rule yang cocok', 'Coba kata kunci lain.', 'bot'));
+    return;
+  }
+
   renderInto(content, el('div', { class: 'table-wrap' }, [
     el('table', { class: 'table-stack' }, [
       el('thead', {}, el('tr', {}, [
@@ -277,7 +304,7 @@ function renderRuleList() {
         el('th', { text: 'Status' }),
         el('th', { class: 'actions', text: 'Aksi' })
       ])),
-      el('tbody', {}, rows.map(ruleListRow))
+      el('tbody', {}, shown.map(ruleListRow))
     ])
   ]));
 }

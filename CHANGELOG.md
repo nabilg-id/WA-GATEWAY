@@ -3,6 +3,15 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: cari rule di LIST RULE
+
+Modal LIST RULE punya kotak cari (`#ruleSearch`). `filterRuleRows()`
+mencocokkan isi rule AI, keyword, dan balasan manual (tidak peduli huruf
+besar/kecil); mengetik "ai" atau "manual" saja menyaring kategori.
+Disaring di browser karena kedua daftar sudah dimuat utuh untuk kartu
+statistik. Polling 15 detik membaca isi kotak cari saat merender ulang, jadi
+hasil cari tidak hilang. Kotak dikosongkan setiap modal dibuka.
+
 ## Blast & Schedule: tombol Kontak membuka modal List Kontak
 
 Tombol **Kontak** di modal Blast & Schedule sekarang membuka modal **List
