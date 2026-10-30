@@ -91,3 +91,10 @@ test('tombol Buat Pesan membuka modal kirim, riwayat dan kartu tetap ada', () =>
 test('queueStatBoxes tetap ada karena dipakai halaman Antrean', () => {
   assert.ok(/^function queueStatBoxes\(/m.test(SRC));
 });
+
+test('modal Buat Pesan tanpa kotak peringatan anti-ban', () => {
+  // Batasnya tetap berlaku di Node.js; hanya kotaknya yang disembunyikan.
+  // Api.settings() ikut dibuang karena satu-satunya pemakainya kotak itu.
+  assert.ok(!/Batas anti-ban/.test(SRC), 'kotak peringatan anti-ban masih ada');
+  assert.ok(!/Api\.settings\(/.test(SRC), 'settings tidak dipakai lagi, jangan dimuat');
+});

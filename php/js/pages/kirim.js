@@ -7,11 +7,10 @@ const PageKirim = {
   sub: 'Kirim pesan manual ke satu nomor',
 
   async render() {
-    const [devices, stats, history, settings] = await Promise.all([
+    const [devices, stats, history] = await Promise.all([
       loadDevices(true),
       Api.queueStats({ source: 'manual' }),
-      Api.queue({ source: 'manual', limit: 50 }),
-      Api.settings().catch(function () { return {}; })
+      Api.queue({ source: 'manual', limit: 50 })
     ]);
 
     setHeadActions(null);

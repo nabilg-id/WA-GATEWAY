@@ -3,6 +3,13 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## WA Sender: kotak peringatan anti-ban di modal Buat Pesan dihapus
+
+Supaya modal lebih bersih. Batasnya tetap berlaku di Node.js dan tetap
+bisa diatur di Pengaturan > Batas Anti-Ban; yang dihapus hanya kotak
+informasinya. `Api.settings()` di `kirim.js` ikut dibuang karena satu-satunya
+pemakainya kotak itu - halaman ini sekarang satu request lebih sedikit.
+
 ## Modal Buat Device: Nama Tampilan paling atas
 
 Urutan field jadi Nama Tampilan -> Nomor HP -> Device Code -> Device ID.
