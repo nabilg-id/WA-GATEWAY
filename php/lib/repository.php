@@ -1659,11 +1659,14 @@ Db::query(
     }
 
     /**
+     * @param string|null $source batasi ke satu sumber (mis. 'manual'); null = semua
      * @return array<string,int>
      */
-    public function stats(): array
+    public function stats(?string $source = null): array
     {
-        $rows = Db::fetchAll('SELECT status, COUNT(*) AS c FROM message_queue GROUP BY status');
+        $rows = $source === null
+            ? Db::fetchAll('SELECT status, COUNT(*) AS c FROM message_queue GROUP BY status')
+            : Db::fetchAll('SELECT status, COUNT(*) AS c FROM message_queue WHERE source = ? GROUP BY status', [$source]);
 
         $out = [
             'pending' => 0, 'processing' => 0, 'sent' => 0,

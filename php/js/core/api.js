@@ -289,7 +289,7 @@ const Api = {
 
   sendMessage(data) { return Api.post('/send-message', data); },
   queue(params) { return Api.get('/queue' + qs(params)); },
-  queueStats() { return Api.get('/queue/stats'); },
+  queueStats(params) { return Api.get('/queue/stats' + qs(params)); },
 
   // -------------------------------------------------------- WA SCHEDULE ---
 

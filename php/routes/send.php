@@ -95,5 +95,12 @@ $R->get('/api/v1/queue', function (array $p): void {
 });
 
 $R->get('/api/v1/queue/stats', function (array $p): void {
-    ApiResponse::ok(Repo::queue()->stats());
+    $source = Validate::query()['source'] ?? '';
+    if ($source === '') {
+        ApiResponse::ok(Repo::queue()->stats());
+    }
+    if (!in_array($source, ['manual', 'api', 'broadcast', 'schedule', 'bot'], true)) {
+        ApiResponse::validation(['fields' => ['source' => 'Sumber tidak dikenal.']]);
+    }
+    ApiResponse::ok(Repo::queue()->stats((string) $source));
 });

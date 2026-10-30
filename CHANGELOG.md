@@ -3,6 +3,36 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## WA Sender: kartu Terkirim / Gagal / Total + Riwayat Pesan manual
+
+Halaman WA Sender sekarang memakai pola yang sama dengan Devices dan hanya
+untuk **pesan manual**: tiga kartu (Pesan Terkirim, Pesan Gagal, Total
+Pesan), tombol **Buat Pesan** yang membuka form kirim, lalu **Riwayat Pesan**
+(waktu, device, nomor, isi, status + alasan gagal). Kartu dan riwayat
+diperbarui tiap 8 detik.
+
+**Sumber datanya `message_queue`, bukan `messages`.** `/send-message` hanya
+memasukkan pesan ke antrean; pesan yang gagal tidak pernah sampai ke tabel
+`messages`. Kalau kartu dihitung dari `/messages`, angka Gagal akan selalu 0.
+
+**`GET /queue/stats` menerima `?source=`** (`manual|api|broadcast|schedule|bot`,
+selain itu 422). Tanpa parameter perilakunya sama seperti dulu, jadi badge
+antrean di sidebar tidak berubah. `QueueRepo::stats(?string $source = null)`.
+
+Yang keluar dari halaman ini: **antrean massal** (sumbernya `broadcast`,
+bukan manual), kartu Status Antrean, dan kartu Aturan Anti-Ban. Batas
+anti-ban dipindah jadi keterangan di dalam form Buat Pesan, karena di situlah
+operator memutuskan mengirim atau tidak. `queueStatBoxes()` tetap di
+`kirim.js` karena dipakai halaman Antrean.
+
+Polling memanggil `loadSenderPanels()` tanpa toast; tombol Refresh memakai
+fungsi yang sama dengan toast. Kalau polling memunculkan toast, operator
+yang offline dapat notifikasi error tiap 8 detik.
+
+**Mutation test:** filter `WHERE source = ?` dihapus dari `stats()`; 3
+assertion di `test_http.php` FAIL (baris `schedule` ikut terhitung).
+Dikembalikan, 48/48 PASS.
+
 ## Menu Dashboard dihapus, Devices jadi halaman awal
 
 Menu dan halaman Dashboard dihapus dari sidebar. Setelah login, `#/`, dan

@@ -383,6 +383,46 @@ if ($envToken === '') {
 }
 
 // ===========================================================================
+T::group('Statistik antrean per sumber - kartu WA Sender');
+
+// Kartu Terkirim/Gagal/Total di WA Sender hanya untuk pesan manual. Tanpa
+// filter source, blast + schedule + bot ikut terhitung dan angkanya menipu.
+if (!TestDb::available()) {
+    T::skip('statistik per sumber', 'database uji tidak tersedia');
+} else {
+    $pdo  = TestDb::pdo();
+    $code = '__test_kirim_stats';
+    $pdo->prepare('DELETE FROM message_queue WHERE device_code = ?')->execute([$code]);
+
+    $before = Http::req('GET', '/api.php/api/v1/queue/stats?source=manual', $jar);
+    $b = $before['json']['data'] ?? [];
+
+    $ins = $pdo->prepare(
+        "INSERT INTO message_queue (device_code, target_jid, target_phone, text, source, status, created_at)
+         VALUES (?, '6281200000000@s.whatsapp.net', '6281200000000', 'uji', ?, ?, NOW())"
+    );
+    $ins->execute([$code, 'manual', 'sent']);
+    $ins->execute([$code, 'manual', 'failed']);
+    $ins->execute([$code, 'schedule', 'sent']);
+
+    $r = Http::req('GET', '/api.php/api/v1/queue/stats?source=manual', $jar);
+    $a = $r['json']['data'] ?? [];
+    T::eq('stats manual -> 200', 200, $r['code']);
+    T::eq('manual sent bertambah 1, schedule tidak ikut', ($b['sent'] ?? 0) + 1, $a['sent'] ?? null);
+    T::eq('manual failed bertambah 1', ($b['failed'] ?? 0) + 1, $a['failed'] ?? null);
+    T::eq('manual total bertambah 2', ($b['total'] ?? 0) + 2, $a['total'] ?? null);
+
+    $all = Http::req('GET', '/api.php/api/v1/queue/stats', $jar);
+    T::ok('tanpa source tetap menghitung semua sumber',
+        ($all['json']['data']['total'] ?? 0) >= ($a['total'] ?? 0) + 1);
+
+    $bad = Http::req('GET', '/api.php/api/v1/queue/stats?source=ngawur', $jar);
+    T::eq('source tidak dikenal ditolak', 422, $bad['code']);
+
+    $pdo->prepare('DELETE FROM message_queue WHERE device_code = ?')->execute([$code]);
+}
+
+// ===========================================================================
 T::group('Endpoint yang tidak ada');
 
 $r = Http::req('GET', '/api.php/api/v1/tidak-ada', $jar);
