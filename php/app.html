@@ -243,6 +243,43 @@
   </div>
 </div>
 
+<!-- Buat Rule (Bot Auto Reply) -->
+<div class="modal-overlay" id="modalCreateRule">
+  <div class="modal">
+    <div class="modal-head"><h3>Rule</h3></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:10px;margin-bottom:16px">
+        <button class="btn" type="button" id="ruleTypeManual" style="flex:1">MANUAL</button>
+        <button class="btn" type="button" id="ruleTypeAi" style="flex:1">AI</button>
+      </div>
+      <div class="form-row">
+        <label>PESAN *</label>
+        <textarea id="ruleMessage" placeholder="Ketik keyword atau pesan..." style="min-height:100px"></textarea>
+      </div>
+      <div style="margin-top:12px">
+        <button class="btn btn-sm" type="button" onclick="Modal.open('modalRuleList')">LIST RULE (Yg Pernah Dibuat)</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalCreateRule">Batal</button>
+      <button class="btn btn-primary" type="button" id="ruleSave">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- List Rule -->
+<div class="modal-overlay" id="modalRuleList" style="display:none">
+  <div class="modal">
+    <div class="modal-head"><h3>Daftar Rule</h3></div>
+    <div class="modal-body" id="ruleListContent">
+      <div>Memuat...</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalRuleList">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <!-- Ganti password -->
 <div class="modal-overlay" id="modalPassword">
   <div class="modal narrow">

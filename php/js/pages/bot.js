@@ -44,11 +44,11 @@ const PageBot = {
         el('div', { class: 'page-action' }, [
           el('button', {
             class: 'btn btn-primary', type: 'button',
-            onclick: function () { PageBot.openForm(null); }
+            onclick: function () { PageBot.openRuleModal(); }
           }, [icon('plus', 15), 'Buat Rule']),
           el('button', {
             class: 'btn', type: 'button',
-            onclick: function () { $id('ruleListCard').style.display = ''; }
+            onclick: function () { Modal.open('modalRuleList'); PageBot.loadRuleList(); }
           }, 'List Rule (Yg Sudah Pernah Di Buat)')
         ]),
         aiCard(),
@@ -61,7 +61,6 @@ const PageBot = {
             el('div', { class: 'spacer' }),
             botDeviceSelect()
           ]),
-          el('div', { id: 'botForm' }),
           el('div', { id: 'botList' }, [loadingState('Memuat rule...')])
         ])
       ]),
@@ -313,3 +312,94 @@ PageBot.deleteRule = function (id) {
       .catch(Toast.apiError);
   });
 }
+
+PageBot.openRuleModal = function () {
+  const ruleType = $id('ruleTypeManual');
+  const ruleTypeAi = $id('ruleTypeAi');
+  const msg = $id('ruleMessage');
+  const submit = $id('ruleSave');
+
+  if (!ruleType || !ruleTypeAi || !msg || !submit) return;
+
+  msg.value = '';
+  ruleType.className = 'btn btn-primary';
+  ruleTypeAi.className = 'btn';
+  PageBot.currentRuleType = 'manual';
+
+  ruleType.onclick = function () {
+    PageBot.currentRuleType = 'manual';
+    ruleType.className = 'btn btn-primary';
+    ruleTypeAi.className = 'btn';
+  };
+
+  ruleTypeAi.onclick = function () {
+    PageBot.currentRuleType = 'ai';
+    ruleTypeAi.className = 'btn btn-primary';
+    ruleType.className = 'btn';
+  };
+
+  submit.onclick = function () {
+    const text = msg.value.trim();
+    if (!text) {
+      Toast.warn('Isi pesan dulu.');
+      msg.focus();
+      return;
+    }
+    const data = {
+      keyword: text,
+      answer: '',
+      type: PageBot.currentRuleType || 'manual'
+    };
+    Api.createReply(PageBot.deviceId, data)
+      .then(function () {
+        Toast.ok('Rule ditambahkan.');
+        Modal.close('modalCreateRule');
+        PageBot.load();
+      })
+      .catch(Toast.apiError);
+  };
+
+  Modal.open('modalCreateRule');
+  msg.focus();
+};
+
+PageBot.loadRuleList = function () {
+  if (!PageBot.deviceId) return;
+  const content = $id('ruleListContent');
+  if (!content) return;
+
+  renderInto(content, loadingState('Memuat...'));
+
+  Api.replies(PageBot.deviceId).then(function (r) {
+    const rules = Array.isArray(r) ? r : ((r && r.items) || []);
+    if (!rules.length) {
+      renderInto(content, emptyState('Belum ada rule', 'Buat rule baru untuk mulai.', 'bot'));
+      return;
+    }
+    renderInto(content, el('div', { class: 'table-wrap' }, [
+      el('table', { class: 'table-stack' }, [
+        el('thead', {}, [
+          el('tr', {}, [
+            el('th', { text: 'Keyword' }),
+            el('th', { text: 'Tipe' }),
+            el('th', { class: 'actions', text: 'Aksi' })
+          ])
+        ]),
+        el('tbody', {}, rules.map(function (r) {
+          return el('tr', {}, [
+            el('td', { 'data-label': 'Keyword', text: truncate(r.keyword || '', 50) }),
+            el('td', { 'data-label': 'Tipe' }, el('span', { class: 'badge', text: r.type })),
+            el('td', { class: 'actions' }, [
+              el('button', { class: 'btn btn-sm', type: 'button',
+                onclick: function () { PageBot.deleteRule(r.id); Modal.close('modalRuleList'); }
+              }, 'Hapus')
+            ])
+          ]);
+        }))
+      ])
+    ]));
+  }).catch(function (err) {
+    renderInto(content, errorState(err, PageBot.loadRuleList));
+  });
+};
+
