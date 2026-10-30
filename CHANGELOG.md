@@ -3,6 +3,17 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Devices pindah ke paling atas sidebar
+
+Langkah pertama rombakan menu (Device, WA Sender, Blast & Schedule, Bot Auto
+Reply, Contact Management). Devices sekarang item pertama di grup "Umum", di
+atas Dashboard, karena alur pakai dimulai dari scan QR. Route `#/devices` dan
+`deviceBadge` tidak berubah.
+
+`sidebarNav.test.js` ditambah dua test: Devices item pertama, dan Devices
+tidak lagi ada di Manajemen. Keduanya FAIL sebelum `app.html` diubah
+("item pertama sekarang: Dashboard").
+
 ## Fix: tombol "Buka di jendela baru" Link QR membuka 404
 
 Link QR (bisa dibuka di HP) menunjuk ke `/qr.html?...` di root Apache, bukan
