@@ -3,6 +3,31 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Template: fitur aktif/nonaktif dihapus, pilih template lewat centang
+
+Menu Template Pesan tidak lagi punya kolom Status dan tombol aktif/nonaktif
+(ikon X / kaca pembesar yang mudah tertekan tanpa sengaja). Pencarian tetap
+ada.
+
+- Karena template yang terlanjur nonaktif tidak bisa diaktifkan lagi dari UI,
+  filter `is_active` di `/templates/picker` dan penolakan "template nonaktif"
+  di import jadwal dilepas. Kolom `is_active` dan field-nya di API tetap ada.
+  `test_template_http.php` sekarang mengharapkan template nonaktif tetap
+  muncul di picker.
+- Modal Pilih Template di Blast & Schedule: kotak cari, klik nama untuk
+  preview isi (klik lagi untuk menutup), checkbox untuk memilih, tombol
+  Gunakan. 1 template = isinya masuk kolom PESAN (masih bisa diedit).
+  2+ template = tiap nomor dapat salah satu secara acak (`assignTemplates`),
+  kolom PESAN dikunci, pilihan bisa dibatalkan.
+- `BlastRepo::filterRecipients()` sebelumnya membuang `message` per nomor,
+  jadi pengacakan tidak akan pernah berefek. Sekarang dipertahankan.
+- Blast hanya mengganti `{nama}`/`{nomor}`; template boleh berisi `{promo}`,
+  `{harga}`, dst. Sebelum dikirim, `unknownPlaceholders()` menolak pesan yang
+  punya placeholder lain - tanpa itu pelanggan menerima "Diskon {promo}".
+
+Mutation test: pengacakan di `assignTemplates` dimatikan ->
+`blastPage.test.js` 1 FAIL; dipasang lagi -> 15 PASS.
+
 ## Halaman Riwayat dihapus seluruhnya
 
 Menu, route `#/riwayat`, `js/pages/riwayat.js`, CSS `.chat-*` (tampilan

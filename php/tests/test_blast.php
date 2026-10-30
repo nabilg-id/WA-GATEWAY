@@ -66,6 +66,11 @@ T::eq('hanya nomor sah, unik, dan bukan blacklist yang lolos',
 T::eq('nama dari baris pertama dipertahankan', 'Ana', $f['items'][0]['name'] ?? null);
 T::eq('jumlah yang dilewati dilaporkan', 3, $f['skipped']);
 
+// Pesan per nomor (template diacak) harus ikut, kalau tidak semua nomor
+// mendapat pesan default dan pilihan template di modal tidak berefek.
+$fm = BlastRepo::filterRecipients([['phone' => '081211110003', 'message' => 'Halo varian B']]);
+T::eq('pesan per nomor dipertahankan', 'Halo varian B', $fm['items'][0]['message'] ?? null);
+
 // --- statistik + detail dari scheduled_messages ----------------------------
 
 $before = BlastRepo::stats();

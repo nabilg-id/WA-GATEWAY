@@ -126,7 +126,7 @@ final class BlastRepo
      * blast menjadi satu-satunya jalan mengirim ke orang yang minta berhenti.
      *
      * @param array<int,array<string,mixed>> $recipients
-     * @return array{items:array<int,array{phone:string,name:string}>,skipped:int}
+     * @return array{items:array<int,array<string,string>>,skipped:int}
      */
     public static function filterRecipients(array $recipients): array
     {
@@ -139,7 +139,13 @@ final class BlastRepo
                 continue;
             }
             $seen[$phone] = true;
-            $items[] = ['phone' => $phone, 'name' => trim((string) ($r['name'] ?? ''))];
+            $item = ['phone' => $phone, 'name' => trim((string) ($r['name'] ?? ''))];
+            // Pesan per nomor = template yang diacak di modal. createCampaign
+            // memakainya kalau ada, kalau tidak jatuh ke pesan default.
+            if (isset($r['message']) && trim((string) $r['message']) !== '') {
+                $item['message'] = (string) $r['message'];
+            }
+            $items[] = $item;
         }
         return ['items' => $items, 'skipped' => count($recipients) - count($items)];
     }

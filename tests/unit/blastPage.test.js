@@ -25,10 +25,11 @@ function load() {
   });
   return new Function('__el', 'var document = {};\n' + src
     + '\nel = __el; icon = function () { return null; };'
-    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock };')(stubEl);
+    + '\nreturn { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock, assignTemplates, unknownPlaceholders };')(stubEl);
 }
 
-const { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock } = load();
+const { blastStatsGrid, blastDelay, parseRecipientLines, blastStartAt, campaignState, blastClock,
+  assignTemplates, unknownPlaceholders } = load();
 
 function textOf(node) {
   if (!node || typeof node !== 'object') return node == null ? '' : String(node);
@@ -111,4 +112,47 @@ test('modal memakai backend yang sudah ada', () => {
 test('import xlsx lewat server, CSV juga - tidak ada parser ZIP di browser', () => {
   assert.ok(/file_base64/.test(SRC), 'xlsx dikirim sebagai base64 ke /schedules/preview');
   assert.ok(/body\.csv\s*=/.test(SRC), 'csv dikirim sebagai teks ke /schedules/preview');
+});
+
+// ---------------------------------------------------------------------------
+// Pilih Template: centang banyak, diacak per nomor
+// ---------------------------------------------------------------------------
+
+test('dua template atau lebih: tiap nomor dapat salah satunya', () => {
+  const seq = [0.1, 0.9, 0.5];
+  let i = 0;
+  const rnd = () => seq[i++ % seq.length];
+  const out = assignTemplates(
+    [{ phone: '1', name: 'A' }, { phone: '2', name: '' }, { phone: '3', name: '' }],
+    ['Halo satu', 'Halo dua'], rnd);
+  assert.deepEqual(out.map((r) => r.message), ['Halo satu', 'Halo dua', 'Halo dua']);
+  assert.equal(out[0].name, 'A', 'nama penerima tidak boleh hilang');
+});
+
+test('nol atau satu template: pesan per nomor tidak diisi (pakai kolom PESAN)', () => {
+  const r = [{ phone: '1', name: '' }];
+  assert.ok(!('message' in assignTemplates(r, [], Math.random)[0]));
+  assert.ok(!('message' in assignTemplates(r, ['satu'], Math.random)[0]));
+});
+
+test('placeholder yang tidak diganti blast terdeteksi', () => {
+  // Blast hanya mengganti {nama} dan {nomor}. Sisanya terkirim apa adanya
+  // ke pelanggan, misalnya "Diskon {promo}".
+  assert.deepEqual(unknownPlaceholders('Halo {nama}, {promo} {nama:Kak} {nomor} {harga}'),
+    ['promo', 'nama:Kak', 'harga']);
+  assert.deepEqual(unknownPlaceholders('Halo {name} {phone}'), []);
+  assert.deepEqual(unknownPlaceholders(undefined), []);
+});
+
+test('modal Pilih Template: cari, klik nama untuk preview, centang untuk memilih', () => {
+  assert.ok(/blastTplSearch/.test(SRC), 'harus ada kotak cari template');
+  assert.ok(/blastTplCheck/.test(SRC), 'pemilihan lewat checkbox');
+  assert.ok(!/'Pakai'/.test(SRC), 'tombol Pakai per baris diganti centang');
+  assert.ok(read('app.html').includes('id="blastTplUse"'), 'footer modal punya tombol Gunakan');
+});
+
+test('menu Template Pesan tidak lagi punya fitur aktif/nonaktif', () => {
+  const tpl = read('js', 'pages', 'template.js');
+  assert.ok(!/toggleTemplate|Nonaktifkan|'Status'/.test(tpl),
+    'tombol dan kolom status aktif/nonaktif harus dihapus');
 });

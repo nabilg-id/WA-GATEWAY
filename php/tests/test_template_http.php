@@ -203,7 +203,8 @@ $r = Http::req('PUT', '/api.php/api/v1/templates/' . $ngawurId, $JAR, [
 ], $csrf);
 T::eq('ubah ke nama yang terpakai -> 422', 422, $r['code']);
 
-// Nonaktifkan lalu tidak muncul di picker.
+// Nonaktif tetap muncul di picker: tombol aktif/nonaktif sudah dihapus dari
+// UI, jadi template nonaktif tidak bisa diaktifkan lagi dari dashboard.
 $r = Http::req('PUT', '/api.php/api/v1/templates/' . $tplId, $JAR,
     ['is_active' => false], $csrf);
 T::eq('nonaktifkan -> 200', 200, $r['code']);
@@ -211,7 +212,7 @@ T::eq('status jadi nonaktif', 0, (int) ($r['json']['data']['is_active'] ?? -1));
 
 $r = Http::req('GET', '/api.php/api/v1/templates/picker', $JAR);
 $pickIds = array_column((array) ($r['json']['data']['items'] ?? []), 'id');
-T::ok('template nonaktif tidak ada di picker', !in_array($tplId, array_map('intval', $pickIds), true),
+T::ok('template nonaktif tetap ada di picker', in_array($tplId, array_map('intval', $pickIds), true),
     json_encode($pickIds));
 
 // Aktifkan lagi.

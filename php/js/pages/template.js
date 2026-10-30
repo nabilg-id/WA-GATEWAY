@@ -183,7 +183,6 @@ function templateTable(items) {
         el('th', { text: 'Placeholder' }),
         el('th', { text: 'Pratinjau' }),
         el('th', { text: 'Dipakai' }),
-        el('th', { text: 'Status' }),
         el('th', { text: '' }),
       ])
     ]),
@@ -207,20 +206,11 @@ function templateTable(items) {
           el('div', { class: 'cell-sub', text: truncate(t.preview ? t.preview.rendered : '', 90) })
         ]),
         el('td', { text: fmtNum(t.usage_count || 0) }),
-        el('td', {}, [t.is_active
-          ? el('span', { class: 'badge badge-ok' }, ['aktif'])
-          : el('span', { class: 'badge badge-muted' }, ['nonaktif'])
-        ]),
         el('td', { class: 'cell-actions' }, [
           el('button', {
             class: 'btn btn-sm', type: 'button', title: 'Muat ke editor',
             onclick: function () { editTemplate(t.id); }
           }, [icon('edit', 13)]),
-          el('button', {
-            class: 'btn btn-sm', type: 'button',
-            title: t.is_active ? 'Nonaktifkan' : 'Aktifkan',
-            onclick: function () { toggleTemplate(t); }
-          }, [icon(t.is_active ? 'x' : 'search', 13)]),
           el('button', {
             class: 'btn btn-sm btn-danger', type: 'button', title: 'Hapus',
             onclick: function () { deleteTemplate(t); }
@@ -370,15 +360,6 @@ function editTemplate(id) {
     clear($id('tplPreview'));   // kosongkan pratinjau lama
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }).catch(Toast.apiError);
-}
-
-function toggleTemplate(t) {
-  Api.updateTemplate(t.id, { is_active: !t.is_active })
-    .then(function () {
-      Toast.ok(t.is_active ? 'Template dinonaktifkan.' : 'Template diaktifkan.');
-      PageTemplate.load();
-    })
-    .catch(Toast.apiError);
 }
 
 function deleteTemplate(t) {

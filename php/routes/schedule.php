@@ -436,9 +436,11 @@ $R->get('/api/v1/templates', function (array $p): void {
 $R->get('/api/v1/templates/picker', function (array $p): void {
     Auth::require();
 
+    // Tanpa filter is_active: tombol aktif/nonaktif sudah dihapus dari menu
+    // Template Pesan, jadi template yang terlanjur nonaktif tidak bisa
+    // diaktifkan lagi - kalau disaring, template itu hilang selamanya.
     $rows = Db::query(
-        'SELECT id, name FROM message_templates
-         WHERE is_active = 1 ORDER BY usage_count DESC, name ASC'
+        'SELECT id, name FROM message_templates ORDER BY usage_count DESC, name ASC'
     )->fetchAll(PDO::FETCH_ASSOC);
 
     ApiResponse::ok(['items' => array_map(static function (array $r): array {
@@ -721,12 +723,6 @@ function sched_parse(array $body): array
         if ($tpl === null) {
             ApiResponse::validation([
                 'fields' => ['template_id' => 'Template pesan tidak ditemukan.'],
-            ]);
-        }
-        if ((int) ($tpl['is_active'] ?? 0) !== 1) {
-            ApiResponse::validation([
-                'fields' => ['template_id' => 'Template "' . $tpl['name']
-                    . '" sedang nonaktif. Aktifkan dulu di halaman Template Pesan.'],
             ]);
         }
 

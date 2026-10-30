@@ -28,6 +28,7 @@ const PageBlast = {
   mode: 'manual',
   contacts: [],
   importRows: null,
+  tplPicked: [],
 
   async render() {
     await loadDevices(true);
@@ -219,6 +220,7 @@ PageBlast.openForm = function () {
   if (!body) return;
 
   const connected = connectedDevices();
+  PageBlast.tplPicked = [];
   const devSel = el('select', { id: 'blastDevice' }, connected.length
     ? connected.map(function (d) {
         return el('option', { value: d.device_code,
@@ -255,7 +257,8 @@ PageBlast.openForm = function () {
           onclick: PageBlast.openTemplate }, 'Pilih Template')
       ]),
       el('textarea', { id: 'blastMessage', style: 'min-height:100px',
-        placeholder: 'Tulis pesan... {nama} diganti nama kontak, {nomor} diganti nomornya.' })
+        placeholder: 'Tulis pesan... {nama} diganti nama kontak, {nomor} diganti nomornya.' }),
+      el('div', { id: 'blastTplChosen' })
     ]),
     el('div', { class: 'form-grid' }, [
       el('div', { class: 'form-row' }, [
@@ -442,7 +445,34 @@ PageBlast.readFile = function () {
 
 /* ------------------------------------------------------------ template -- */
 
+/** Kalau 2+ template dipilih, tiap nomor dapat salah satunya secara acak. */
+function assignTemplates(recipients, bodies, rnd) {
+  const list = Array.isArray(recipients) ? recipients : [];
+  if (!Array.isArray(bodies) || bodies.length < 2) return list.slice();
+  return list.map(function (r) {
+    const k = Math.min(bodies.length - 1, Math.floor(rnd() * bodies.length));
+    return Object.assign({}, r, { message: bodies[k] });
+  });
+}
+
+/**
+ * Placeholder yang TIDAK diganti blast. Blast hanya mengenal {nama}/{name}
+ * dan {nomor}/{phone}; sisanya terkirim apa adanya, mis. "Diskon {promo}".
+ */
+function unknownPlaceholders(text) {
+  const known = ['nama', 'name', 'nomor', 'phone'];
+  const out = [];
+  String(text || '').replace(/\{([^{}]+)\}/g, function (all, inner) {
+    const k = inner.trim();
+    if (known.indexOf(k) === -1 && out.indexOf(k) === -1) out.push(k);
+    return all;
+  });
+  return out;
+}
+
 PageBlast.openTemplate = function () {
+  const use = $id('blastTplUse');
+  if (use) use.onclick = PageBlast.applyTemplates;
   Modal.open('modalBlastTemplate');
   PageBlast.loadTemplates();
 };
@@ -452,50 +482,95 @@ PageBlast.loadTemplates = function () {
   if (!body) return;
   renderInto(body, loadingState('Memuat template...'));
 
+  const picked = PageBlast.tplPicked.map(function (t) { return String(t.id); });
+
   Api.templatePicker().then(function (r) {
     const items = (r && r.items) || [];
     renderInto(body, el('div', {}, [
-      el('div', { style: 'display:flex;margin-bottom:12px' },
-        el('button', { class: 'btn btn-sm', type: 'button', style: 'margin-left:auto',
-          onclick: PageBlast.newTemplate }, [icon('plus', 14), 'Buat baru'])),
+      el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, [
+        el('input', { type: 'search', id: 'blastTplSearch', placeholder: 'Cari template...',
+          'aria-label': 'Cari template', style: 'flex:1;min-width:160px',
+          oninput: PageBlast.filterTemplates }),
+        el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.newTemplate },
+          [icon('plus', 14), 'Buat baru'])
+      ]),
       el('div', { id: 'blastTemplateForm' }),
       items.length
         ? el('div', { class: 'table-wrap' }, el('table', {}, el('tbody', {}, items.map(function (t) {
-            return el('tr', {}, [
+            return el('tr', { class: 'blastTplRow', 'data-name': String(t.name).toLowerCase() }, [
               el('td', {}, [
-                el('button', { class: 'btn btn-sm', type: 'button', title: 'Klik untuk preview',
+                el('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'Klik untuk preview',
+                  style: 'padding-left:0;text-align:left',
                   onclick: function () { PageBlast.previewTemplate(t.id); } }, t.name),
-                el('div', { class: 'cell-sub', id: 'blastTplPrev_' + t.id })
+                el('div', { class: 'cell-sub', id: 'blastTplPrev_' + t.id, style: 'white-space:pre-wrap' })
               ]),
-              el('td', { class: 'actions' },
-                el('button', { class: 'btn btn-sm btn-primary', type: 'button',
-                  onclick: function () { PageBlast.useTemplate(t.id); } }, 'Pakai'))
+              el('td', { style: 'width:40px;text-align:center' },
+                el('input', { type: 'checkbox', class: 'blastTplCheck', value: String(t.id),
+                  'aria-label': 'Pilih template ' + t.name,
+                  checked: picked.indexOf(String(t.id)) !== -1 }))
             ]);
           }))))
-        : emptyState('Belum ada template', 'Klik "Buat baru" untuk membuat template pesan.', 'send')
+        : emptyState('Belum ada template', 'Klik "Buat baru" untuk membuat template pesan.', 'send'),
+      el('div', { class: 'help', style: 'margin-top:8px',
+        text: 'Klik nama untuk melihat isinya. Centang lebih dari satu: tiap nomor dapat salah satu secara acak.' })
     ]));
   }).catch(function (err) {
     renderInto(body, errorState(err, PageBlast.loadTemplates));
   });
 };
 
+PageBlast.filterTemplates = function () {
+  const q = val('blastTplSearch').trim().toLowerCase();
+  $all('.blastTplRow').forEach(function (row) {
+    row.style.display = !q || row.getAttribute('data-name').indexOf(q) !== -1 ? '' : 'none';
+  });
+};
+
 PageBlast.previewTemplate = function (id) {
   const box = $id('blastTplPrev_' + id);
   if (!box) return;
+  if (box.textContent) { box.textContent = ''; return; }
   box.textContent = 'Memuat...';
   Api.template(id).then(function (t) {
-    box.textContent = truncate((t && t.body) || '', 160);
+    box.textContent = (t && t.body) || '(kosong)';
   }).catch(function () { box.textContent = 'Gagal memuat isi template.'; });
 };
 
-PageBlast.useTemplate = function (id) {
-  Api.template(id).then(function (t) {
+/** Terapkan centang: 1 template = isi kolom PESAN, 2+ = diacak per nomor. */
+PageBlast.applyTemplates = function () {
+  const checked = $all('.blastTplCheck').filter(function (cb) { return cb.checked; });
+  Promise.all(checked.map(function (cb) { return Api.template(cb.value); })).then(function (rows) {
+    const list = rows.map(function (t) { return { id: t.id, name: t.name, body: t.body || '' }; });
     const ta = $id('blastMessage');
-    if (ta) ta.value = (t && t.body) || '';
+    if (list.length === 1) {
+      PageBlast.tplPicked = [];
+      if (ta) ta.value = list[0].body;
+    } else {
+      PageBlast.tplPicked = list;
+    }
+    renderTplChosen();
     Modal.close('modalBlastTemplate');
-    Toast.ok('Template dipakai.');
   }).catch(Toast.apiError);
 };
+
+function renderTplChosen() {
+  const box = $id('blastTplChosen');
+  const ta = $id('blastMessage');
+  const list = PageBlast.tplPicked;
+  if (ta) ta.disabled = list.length >= 2;
+  if (!box) return;
+  if (list.length < 2) { clear(box); return; }
+  renderInto(box, el('div', { class: 'alert alert-info', style: 'margin-top:8px' }, [
+    el('div', { text: fmtNum(list.length) + ' template dipilih, diacak per nomor:' }),
+    el('div', { class: 'chips', style: 'margin:6px 0' }, list.map(function (t) {
+      return el('span', { class: 'badge badge-info', text: t.name });
+    })),
+    el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
+      PageBlast.tplPicked = [];
+      renderTplChosen();
+    } }, 'Batalkan pilihan')
+  ]));
+}
 
 PageBlast.newTemplate = function () {
   const box = $id('blastTemplateForm');
@@ -541,12 +616,20 @@ function blastRecipients() {
 
 PageBlast.submit = function () {
   const device = val('blastDevice');
-  const message = $id('blastMessage').value;
   if (!device) { Toast.warn('Pilih device dulu.'); return; }
 
-  const recipients = blastRecipients();
+  const bodies = PageBlast.tplPicked.map(function (t) { return t.body; });
+  const recipients = assignTemplates(blastRecipients(), bodies, Math.random);
   if (!recipients.length) { Toast.warn('Belum ada nomor tujuan.'); return; }
+  const message = bodies.length >= 2 ? bodies[0] : $id('blastMessage').value;
   if (!message.trim()) { Toast.warn('Isi pesan dulu.'); $id('blastMessage').focus(); return; }
+
+  const unknown = unknownPlaceholders([message].concat(bodies).join(' '));
+  if (unknown.length) {
+    Toast.warn('Placeholder {' + unknown.join('}, {') + '} tidak diganti oleh Blast dan akan '
+      + 'terkirim apa adanya. Hanya {nama} dan {nomor} yang didukung.');
+    return;
+  }
 
   const startAt = blastStartAt(val('blastDate'), blastClock(val('blastHour'), val('blastMinute')));
   if (startAt === null) { Toast.warn('Isi jam mulai, atau kosongkan tanggalnya.'); return; }
