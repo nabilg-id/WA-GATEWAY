@@ -126,6 +126,21 @@ test('urutan di group WhatsApp: Sender -> Schedule -> Blast -> WA Bot', () => {
     + 'lalu blast feedback, lalu bot balasan otomatis');
 });
 
+test('Devices adalah item pertama sidebar', () => {
+  // Alur pakai dimulai dari scan QR; tanpa device terhubung menu lain belum
+  // bisa dipakai, jadi Devices tidak boleh tenggelam di bawah Manajemen.
+  const first = sidebar.flatMap((g) => g.items)[0];
+  assert.equal(first.label, 'Devices', 'item pertama sekarang: ' + first.label);
+  assert.equal(first.route, '/devices');
+  assert.equal(first.badge, 'deviceBadge', 'badge device harus ikut pindah');
+});
+
+test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
+  const all = sidebar.flatMap((g) => g.items).filter((i) => i.label === 'Devices');
+  assert.equal(all.length, 1, 'Devices harus tepat satu entri');
+  assert.ok(!labelsIn('Manajemen').includes('Devices'));
+});
+
 test('WA Contact Saver tidak lagi muncul di sidebar', () => {
   // Halamannya dihapus, tapi tabel contacts TIDAK: Riwayat masih membacanya
   // untuk nama percakapan, dan blacklist masih memakainya di WA Sender dan
