@@ -3,6 +3,56 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## WA Blast & Schedule: dua menu digabung, buat lewat modal
+
+Menu WA Schedule dan WA Blast jadi satu: **WA Blast & Schedule** (`#/blast`).
+Blast sejak awal sudah menulis ke `scheduled_messages` (satu `batch_code`
+`blast_{id}_{hex}` per kampanye), jadi yang digabung hanya tampilannya - cron
+jadwal tetap yang mengirim.
+
+- Halaman: kartu Pesan Terkirim / Gagal / Total, tombol **Buat Blast &
+  Schedule**, daftar kampanye dengan tombol **Detail**.
+- Modal: Device, Nama, Nomor WA tujuan (MANUAL / Import csv-xlsx / Kontak),
+  Pesan + **Pilih Template** (modal Template Pesan: klik preview, Pakai,
+  Buat baru), Tanggal + Jam Mulai, Delay (1/2/3 menit + random 0-59 detik,
+  atau custom jam/menit/detik = jeda tetap), **MULAI SCHEDULE**.
+- Import memakai `/schedules/preview` (tidak menulis apa pun) untuk membaca
+  .xlsx di server; CSV tanpa judul kolom diberi header `nomor` di browser.
+- Detail: status kirim + alasan gagal per nomor, balasan, tombol Teruskan,
+  dan input WA Pemilik. Panel "Kontak yang Membalas" pindah ke sini.
+- Badge `scheduleBadge` (sebelumnya tidak pernah diisi siapa pun) sekarang
+  menampilkan jumlah pesan blast yang masih menunggu.
+- Menu WA Schedule dilepas, tapi route `#/jadwal` tetap terdaftar: jadwal
+  yang diimport dari halaman lama hanya bisa dibatalkan per batch di sana.
+
+Bug lama yang ikut diperbaiki:
+
+- `POST /blast/campaigns` memanggil `ApiResponse::ok($campaign, 201)` di
+  file `strict_types=1`. Argumen kedua bertipe `?array`, jadi setiap kampanye
+  berakhir **TypeError 500 setelah datanya tersimpan** - user melihat gagal,
+  lalu mengulang, dan nomor yang sama dikirimi dua kali.
+- Status di `broadcast_recipients` tidak pernah diperbarui siapa pun, jadi
+  semua kampanye tampak "0 terkirim". Hitungan dan status per nomor sekarang
+  diambil dari `scheduled_messages`. Pencocokan memakai
+  `SUBSTRING_INDEX`/LIKE dengan `_` di-escape; tanpa itu kampanye 1 ikut
+  menghitung pesan kampanye 12.
+- Blast tidak memeriksa blacklist dan nomor dobel; sekarang
+  `BlastRepo::filterRecipients()` menyaringnya dan jumlah yang dilewati
+  dilaporkan.
+- `Validate::normalizePhone()` mengembalikan `null` untuk nomor ngawur,
+  sedangkan `createCampaign` hanya mengecek `''` - nomor ngawur lolos sampai
+  insert gagal dengan `Column 'phone' cannot be null`.
+- Delay dibatasi 65535 detik (SMALLINT UNSIGNED); di atas itu MySQL
+  memotongnya diam-diam.
+
+Test: `php/tests/test_blast.php` (baru, 13 assertion), `blastPage.test.js`
+(baru), `sidebarNav.test.js` dan `jadwalPage.test.js` diperbarui untuk menu
+gabungan. Test di `blastPage.test.js` sempat salah sendiri: regex `csv:`
+tidak pernah cocok dengan `body.csv =`.
+
+Mutation test: cek blacklist di `filterRecipients()` dimatikan ->
+`test_blast.php` 4 FAIL dari 13; dipasang lagi -> 13 PASS.
+
 ## Bot Auto Reply: rule AI bisa banyak, kartu Konfigurasi AI dihapus
 
 Rule AI sekarang dibuat dari modal Buat Rule yang sama dengan rule manual,
