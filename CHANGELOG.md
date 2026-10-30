@@ -3,6 +3,27 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Template Pesan: pola kartu + tombol Buat + daftar, form di modal
+
+Halaman Template Pesan disamakan dengan Devices / WA Sender:
+
+- Satu kartu **Total Template**. Total diambil tanpa filter: `total` dari
+  `/templates` ikut terfilter pencarian, jadi saat mencari kartu akan
+  menampilkan jumlah hasil cari kalau tidak diambil ulang.
+- Tombol **Buat Template Pesan** (dan **Buat baru** di kepala daftar)
+  membuka `#modalTemplate`: Nama Template, Pesan, Bersihkan, Pratinjau,
+  SIMPAN. Edit memakai modal yang sama.
+- **List Template Pesan**: kotak cari, klik nama untuk melihat isi, tombol
+  Edit / Hapus bertulisan (bukan ikon), `table-stack` untuk HP.
+- Dibersihkan: chip placeholder, input nilai contoh, kolom Placeholder dan
+  Pratinjau di tabel. Pratinjau di modal memakai nilai contoh tetap
+  (`nama = Budi`), dan memperingatkan placeholder selain `{nama}`/`{nomor}`
+  karena Blast & Schedule menolaknya.
+- `editTemplate()` / `resetEditor()` tetap bernama sama dan tetap memakai
+  `clear($id('tplPreview'))` - dijaga `renderInto.test.js`.
+
+Test: `tests/unit/templatePage.test.js` (baru, 5 test).
+
 ## Template: fitur aktif/nonaktif dihapus, pilih template lewat centang
 
 Menu Template Pesan tidak lagi punya kolom Status dan tombol aktif/nonaktif

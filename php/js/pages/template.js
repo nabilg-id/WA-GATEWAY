@@ -1,352 +1,195 @@
 /* =============================================================================
    Halaman: Template Pesan
 
-   Potongan teks yang disimpan lalu dipakai ulang di WA Sender dan WA
-   Schedule. Placeholder ditulis {nama}, {promo}, {tanggal}, dst.
+   Potongan teks yang disimpan lalu dipakai ulang di Blast & Schedule.
+   Pola halaman sama dengan Devices: satu kartu Total Template, tombol Buat,
+   lalu daftar. Form buat/ubah ada di modal #modalTemplate.
 
-   Dua hal yang dijaga di halaman ini:
-   1. Pratinjau memakai endpoint yang sama dengan penyimpanan, jadi hasil
-      di layar ini PERSIS apa yang akan terkirim. Kalau pratinjau dibuat
-      terpisah dari logika server, keduanya akan menyimpang.
-   2. Placeholder yang tidak diisi dibuang di server, jadi pratinjau ikut
-      menampilkannya sebagai kosong - bukan "{nama}".
+   Pratinjau memakai endpoint server (/templates/preview), jadi hasilnya
+   PERSIS apa yang akan terkirim. Nilai contoh {nama}/{nomor} diisi tetap,
+   supaya pratinjau tidak tampil "Halo , ..." karena placeholder kosong.
    ========================================================================== */
-
-/**
- * Placeholder yang ditawarkan lewat chip.
- *
- * Daftar ini SAMA PERSIS dengan Template::PLACEHOLDERS di PHP. Kalau berbeda,
- * chip menawarkan nama yang server tidak kenal, dan user akan melihat
- * "placeholder tidak dikenal" padahal dia cuma klik chip yang ada.
- */
-const TemplateHints = [
-  'nama', 'produk', 'kode', 'promo', 'harga',
-  'diskon', 'tanggal', 'jam', 'link', 'nomor',
-];
 
 const PageTemplate = {
   title: 'Template Pesan',
-  sub: 'Simpan sekali, pakai berulang di WA Sender dan Jadwal',
+  sub: 'Simpan sekali, pakai berulang di Blast & Schedule',
 
   filter: { q: '' },
   editingId: 0,
 
   async render() {
     const data = await Api.templates({ q: PageTemplate.filter.q });
+    const total = await templateTotal(data);
+    setHeadActions(null);
+    wireTemplateModal();
 
     return {
       node: el('div', {}, [
-        editorCard(),
-        listCard(data.items || [], data.total || 0)
-      ]),
-      mount: function () {
-        // Nilai contoh dibangun ulang setelah render supaya placeholder yang
-        // baru diketik langsung punya input.
-        buildValueInputs();
-      },
+        el('div', { id: 'tplStats' }, templateStatsGrid(total)),
+        el('div', { class: 'page-action' }, el('button', {
+          class: 'btn btn-primary', type: 'button', onclick: function () { openTemplateModal(); }
+        }, [icon('plus', 15), 'Buat Template Pesan'])),
+        el('div', { class: 'card' }, [
+          el('div', { class: 'card-head', style: 'flex-wrap:wrap;gap:10px' }, [
+            el('h3', { text: 'List Template Pesan' }),
+            el('div', { class: 'spacer' }),
+            el('input', {
+              type: 'search', id: 'tplSearch', placeholder: 'Cari nama atau isi...',
+              'aria-label': 'Cari template', value: PageTemplate.filter.q,
+              style: 'width:auto;min-width:180px',
+              oninput: debounce(function () {
+                PageTemplate.filter.q = val('tplSearch');
+                PageTemplate.load();
+              }, 350)
+            }),
+            el('button', { class: 'btn btn-sm', type: 'button',
+              onclick: function () { openTemplateModal(); } }, [icon('plus', 14), 'Buat baru'])
+          ]),
+          el('div', { id: 'tplList' }, templateTable(data.items || []))
+        ])
+      ])
     };
   },
 
-  /** Muat ulang daftar tanpa kehilangan isi editor. */
+  /** Muat ulang kartu + daftar tanpa merender ulang kotak cari (fokus tidak hilang). */
   load: function () {
-    Api.templates({ q: PageTemplate.filter.q }).then(function (data) {
-      const card = document.querySelector('.card:last-of-type');
-      if (!card) { return; }
-      const fresh = listCard(data.items || [], data.total || 0);
-      card.replaceWith(fresh);
-    }).catch(function (err) { Toast.apiError(err); });
-  },
+    return Api.templates({ q: PageTemplate.filter.q }).then(function (data) {
+      const list = $id('tplList');
+      if (list) renderInto(list, templateTable(data.items || []));
+      return templateTotal(data);
+    }).then(function (total) {
+      const stats = $id('tplStats');
+      if (stats) renderInto(stats, templateStatsGrid(total));
+    }).catch(Toast.apiError);
+  }
 };
 
-/* ------------------------------------------------------------- editor ---- */
+/**
+ * Total SEMUA template. `total` dari /templates ikut terfilter pencarian,
+ * jadi saat sedang mencari kartu "Total Template" akan menampilkan jumlah
+ * hasil cari - satu request tambahan hanya saat filter aktif.
+ */
+function templateTotal(data) {
+  if (!PageTemplate.filter.q) return Promise.resolve((data && data.total) || 0);
+  return Api.templates({}).then(function (all) { return (all && all.total) || 0; });
+}
 
-function editorCard() {
-  const editing = PageTemplate.editingId ? Api.template(PageTemplate.editingId) : Promise.resolve(null);
-
-  return el('div', { class: 'card', style: 'margin-bottom:18px' }, [
-el('div', { class: 'card-head' }, [
-        icon('empty', 15),
-        el('h3', { id: 'tplEditorTitle', text: 'Template Baru', style: 'margin-left:8px' })
-      ]),
-    el('div', {}, [
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Nama Template *' }),
-        el('input', { type: 'text', id: 'tplName', maxlength: '64',
-          placeholder: 'Promo Ramadan' }),
-        el('div', { class: 'help', text: 'Harus unik. Dipakai untuk mengenali template di daftar.' })
-      ]),
-      el('div', { class: 'form-row' }, [
-        el('label', { text: 'Isi Pesan *' }),
-        el('textarea', {
-          id: 'tplBody', style: 'min-height:150px',
-          placeholder: 'Halo {nama}, ada promo di {produk}! Kode: {kode}',
-          // Input nilai contoh dibangun ulang tiap kali placeholder berubah.
-          // Kalau hanya saat render, placeholder yang diketik setelahnya
-          // tidak akan punya input pratinjau.
-          oninput: debounce(buildValueInputs, 400)
-        }),
-        el('div', { class: 'help', text:
-          'Placeholder: ' + placeholderHint() + '. Yang tidak diisi akan dihapus '
-          + 'saat pesan dikirim - bukan dikirim apa adanya sebagai "{nama}".' })
-      ]),
-      el('div', { class: 'chips', id: 'tplPlaceholders' }, placeholderChips()),
-      el('div', { class: 'form-row', id: 'tplValuesRow', style: 'margin-top:12px' },
-        placeholderValueInputs()),
-      el('div', { class: 'chips' }, [
-        el('button', {
-          class: 'btn', type: 'button', onclick: doPreview
-        }, [icon('search', 14), 'Pratinjau']),
-        el('button', {
-          class: 'btn btn-primary', type: 'button', onclick: doSave, id: 'tplSaveBtn'
-        }, [icon('check', 14), 'Simpan Template']),
-        el('button', {
-          class: 'btn', type: 'button', onclick: resetEditor, id: 'tplResetBtn'
-        }, 'Bersihkan')
-      ]),
-      el('div', { id: 'tplPreview', style: 'margin-top:14px' })
-    ])
+function templateStatsGrid(total) {
+  return el('div', { class: 'grid grid-3', style: 'margin-bottom:18px' }, [
+    statCard('Total Template', total || 0, 'template tersimpan', 'empty', '')
   ]);
-}
-
-function placeholderHint() {
-  return (typeof TemplateHints !== 'undefined' && TemplateHints.length
-    ? TemplateHints
-    : ['nama', 'produk', 'kode', 'promo', 'harga', 'diskon', 'tanggal', 'jam', 'link', 'nomor']
-  ).map(function (p) { return '{' + p + '}'; }).join(' ');
-}
-
-/** Chip yang menyisipkan placeholder ke kursor di textarea. */
-function placeholderChips() {
-  const list = typeof TemplateHints !== 'undefined' && TemplateHints.length
-    ? TemplateHints
-    : ['nama', 'produk', 'kode', 'promo', 'harga', 'diskon', 'tanggal', 'jam', 'link', 'nomor'];
-
-  return list.map(function (name) {
-    return el('button', {
-      class: 'btn btn-sm', type: 'button',
-      title: 'Sisipkan {' + name + '}',
-      onclick: function () { insertAtCursor($id('tplBody'), '{' + name + '}'); }
-    }, ['{' + name + '}']);
-  });
-}
-
-/** Input nilai contoh per placeholder yang dipakai di template. */
-function placeholderValueInputs() {
-  const wrap = el('div', { class: 'form-grid', id: 'tplValues' }, [
-    el('div', { class: 'help', text:
-      'Isi nilai contoh untuk melihat hasil pratinjau. Ini HANYA untuk '
-      + 'pratinjau - tidak ikut tersimpan.' })
-  ]);
-
-  // Placeholder di dalam template baru diketahui setelah diketik, jadi
-  // pembaruan input dibuat lazy: cukup pesan "belum ada".
-  return wrap;
 }
 
 /* ---------------------------------------------------------------- list --- */
 
-function listCard(items, total) {
-  const search = el('input', {
-    type: 'search', id: 'tplSearch', placeholder: 'Cari nama atau isi template...',
-    value: PageTemplate.filter.q,
-    oninput: debounce(function () {
-      PageTemplate.filter.q = val('tplSearch');
-      PageTemplate.load();
-    }, 350),
-  });
-
-  return el('div', { class: 'card' }, [
-    el('div', { class: 'card-head' }, [
-      icon('contact', 15),
-      el('h3', { text: 'Daftar Template', style: 'margin-left:8px' }),
-      el('div', { class: 'spacer' }),
-      el('span', { class: 'badge badge-muted', text: total + ' template' }),
-      el('div', { style: 'min-width:220px;margin-left:8px' }, [search])
-    ]),
-    items.length
-      ? el('div', { class: 'table-wrap' }, [templateTable(items)])
-      : emptyState(
-          'Belum ada template',
-          PageTemplate.filter.q
-            ? 'Tidak ada template yang cocok dengan pencarian.'
-            : 'Buat template di atas supaya tidak mengetik pesan yang sama berulang.',
-          'empty'
-        )
-  ]);
-}
-
 function templateTable(items) {
-  return el('table', {}, [
-    el('thead', {}, [
-      el('tr', {}, [
-        el('th', { text: 'Nama' }),
-        el('th', { text: 'Placeholder' }),
-        el('th', { text: 'Pratinjau' }),
-        el('th', { text: 'Dipakai' }),
-        el('th', { text: '' }),
-      ])
-    ]),
+  if (!items.length) {
+    return emptyState('Belum ada template',
+      PageTemplate.filter.q
+        ? 'Tidak ada template yang cocok dengan pencarian.'
+        : 'Klik "Buat Template Pesan" supaya tidak mengetik pesan yang sama berulang.',
+      'empty');
+  }
+  return el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
+    el('thead', {}, el('tr', {}, [
+      el('th', { text: 'Nama' }),
+      el('th', { text: 'Dipakai' }),
+      el('th', { class: 'actions', text: 'Aksi' })
+    ])),
     el('tbody', {}, items.map(function (t) {
       return el('tr', {}, [
-        el('td', {}, [
-          el('div', { class: 'cell-strong', text: t.name }),
-          t.unknown && t.unknown.length
-            ? el('div', { class: 'cell-sub', style: 'color:var(--warn)' },
-                ['placeholder tak dikenal: ' + t.unknown.join(', ')])
-            : null
+        el('td', { 'data-label': 'Nama' }, [
+          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'Klik untuk preview',
+            style: 'padding-left:0;text-align:left',
+            onclick: function () { toggleListPreview(t); } }, t.name),
+          el('div', { class: 'cell-sub', id: 'tplPrev_' + t.id, style: 'white-space:pre-wrap' })
         ]),
-        el('td', {}, [
-          t.placeholders && t.placeholders.length
-            ? el('div', { class: 'chips' }, t.placeholders.map(function (p) {
-                return el('span', { class: 'badge badge-info', text: '{' + p + '}' });
-              }))
-            : el('span', { class: 'cell-sub', text: '-' })
-        ]),
-        el('td', {}, [
-          el('div', { class: 'cell-sub', text: truncate(t.preview ? t.preview.rendered : '', 90) })
-        ]),
-        el('td', { text: fmtNum(t.usage_count || 0) }),
-        el('td', { class: 'cell-actions' }, [
-          el('button', {
-            class: 'btn btn-sm', type: 'button', title: 'Muat ke editor',
-            onclick: function () { editTemplate(t.id); }
-          }, [icon('edit', 13)]),
-          el('button', {
-            class: 'btn btn-sm btn-danger', type: 'button', title: 'Hapus',
-            onclick: function () { deleteTemplate(t); }
-          }, [icon('trash', 13)]),
+        el('td', { 'data-label': 'Dipakai', text: fmtNum(t.usage_count || 0) + 'x' }),
+        el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+          el('button', { class: 'btn btn-sm', type: 'button',
+            onclick: function () { editTemplate(t.id); } }, 'Edit'),
+          el('button', { class: 'btn btn-sm btn-danger', type: 'button',
+            onclick: function () { deleteTemplate(t); } }, 'Hapus')
         ])
       ]);
     }))
-  ]);
+  ]));
 }
 
-/* ------------------------------------------------------------- actions --- */
-
-/**
- * Sisipkan teks di posisi kursor.
- *
- * Kalau textarea tidak difokus, teks ditambahkan di akhir - bukan di awal.
- * Menempelkan di awal tanpa kursor membuat placeholder masuk ke tempat yang
- * tidak dikehendaki, lalu user harus memindahkannya sendiri.
- */
-function insertAtCursor(area, text) {
-  if (!area) { return; }
-  const start = area.selectionStart || 0;
-  const end = area.selectionEnd || 0;
-  const v = area.value || '';
-  area.value = v.slice(0, start) + text + v.slice(end);
-  const pos = start + text.length;
-  area.focus();
-  try { area.setSelectionRange(pos, pos); } catch (e) { /* bukan semua browser */ }
+function toggleListPreview(t) {
+  const box = $id('tplPrev_' + t.id);
+  if (!box) return;
+  box.textContent = box.textContent ? '' : (t.body || '(kosong)');
 }
 
-/** Kumpulkan nilai placeholder dari input pratinjau. */
-function collectValues() {
-  const wrap = $id('tplValues');
-  const out = {};
-  if (!wrap) { return out; }
-  $all('[data-ph]', wrap).forEach(function (inp) {
-    out[inp.getAttribute('data-ph')] = inp.value;
-  });
-  return out;
+/* --------------------------------------------------------------- modal --- */
+
+/** Tombol modal statis dipasang lewat onclick: render() bisa jalan berkali-kali. */
+function wireTemplateModal() {
+  const save = $id('tplSaveBtn');
+  const prev = $id('tplPreviewBtn');
+  const reset = $id('tplResetBtn');
+  if (save) save.onclick = doSave;
+  if (prev) prev.onclick = doPreview;
+  if (reset) reset.onclick = resetEditor;
 }
 
-/** Bangun input nilai untuk setiap placeholder yang ada di template. */
-function buildValueInputs() {
-  const wrap = $id('tplValues');
-  if (!wrap) { return; }
-  clear(wrap);
-
-  const body = val('tplBody') || '';
-  const names = (String(body).match(/\{\s*([A-Za-z0-9_]+)\s*\}/g) || [])
-    .map(function (m) { return m.replace(/[{}\s]/g, '').toLowerCase(); })
-    .filter(function (v, i, a) { return a.indexOf(v) === i; });
-
-  wrap.appendChild(el('div', { class: 'help', style: 'grid-column:1/-1' },
-    names.length
-      ? ['Nilai contoh untuk pratinjau (tidak ikut tersimpan):']
-      : ['Template ini belum punya placeholder. Pratinjau akan menampilkan '
-         + 'teks apa adanya.']));
-
-  names.forEach(function (n) {
-    wrap.appendChild(el('div', { class: 'form-row' }, [
-      el('label', { text: '{' + n + '}' }),
-      el('input', { type: 'text', 'data-ph': n, placeholder: 'nilai contoh' })
-    ]));
-  });
+function openTemplateModal() {
+  resetEditor();
+  PageTemplate.editingId = 0;
+  $id('tplModalTitle').textContent = 'Template Pesan';
+  Modal.open('modalTemplate');
 }
 
 function doPreview() {
   const body = val('tplBody');
-  if (!body) {
-    Toast.show('Isi template dulu.', 'warn');
-    return;
-  }
+  if (!body.trim()) { Toast.warn('Isi pesan dulu.'); return; }
 
   renderInto($id('tplPreview'), loadingState('Menyusun pratinjau...'));
-  Api.previewTemplate({ body: body, values: collectValues() })
+  Api.previewTemplate({ body: body, values: { nama: 'Budi', nomor: '6281234567890' } })
     .then(function (r) {
-      renderInto($id('tplPreview'), previewPanel(r));
+      const other = (String(body).match(/\{([^{}]+)\}/g) || [])
+        .map(function (m) { return m.slice(1, -1).trim(); })
+        .filter(function (n, i, a) { return n !== 'nama' && n !== 'nomor' && a.indexOf(n) === i; });
+      renderInto($id('tplPreview'), el('div', {}, [
+        el('div', { class: 'cell-sub', text: 'Pratinjau (contoh: nama = Budi):' }),
+        el('div', { class: 'alert alert-info', style: 'white-space:pre-wrap;word-break:break-word' },
+          [r.rendered || '(kosong)']),
+        other.length
+          ? el('div', { class: 'alert alert-warn' }, ['Blast & Schedule hanya mengganti {nama} dan {nomor}. '
+              + 'Template berisi {' + other.join('}, {') + '} akan ditolak saat dikirim.'])
+          : null
+      ]));
     })
     .catch(function (err) {
-      renderInto($id('tplPreview'),
-        el('div', { class: 'alert alert-danger', text: Toast.apiError(err) }));
+      clear($id('tplPreview'));
+      Toast.apiError(err);
     });
-}
-
-function previewPanel(r) {
-  const kids = [];
-
-  kids.push(el('div', { class: 'card-head' }, [
-    icon('search', 15),
-    el('h3', { text: 'Pratinjau', style: 'margin-left:8px' })
-  ]));
-
-  kids.push(el('div', {
-    class: 'alert alert-info',
-    style: 'white-space:pre-wrap;word-break:break-word'
-  }, [r.rendered || '(kosong)']));
-
-  if (r.unknown && r.unknown.length) {
-    kids.push(el('div', { class: 'alert alert-warn' }, [
-      'Placeholder tidak dikenal: ' + r.unknown.join(', ')
-      + '. Ketik ulang, atau biarkan - yang tidak diisi akan dihapus saat kirim.'
-    ]));
-  }
-
-  return el('div', { class: 'card' }, kids);
 }
 
 function doSave() {
   const name = val('tplName');
   const body = val('tplBody');
+  if (!name.trim()) { Toast.warn('Nama template wajib diisi.'); return; }
+  if (!body.trim()) { Toast.warn('Pesan wajib diisi.'); return; }
 
-  if (!name) { Toast.show('Nama template wajib diisi.', 'warn'); return; }
-  if (!body) { Toast.show('Isi template wajib diisi.', 'warn'); return; }
-
-  const req = PageTemplate.editingId
-    ? Api.updateTemplate(PageTemplate.editingId, { name: name, body: body })
+  const editing = PageTemplate.editingId;
+  const req = editing
+    ? Api.updateTemplate(editing, { name: name, body: body })
     : Api.createTemplate({ name: name, body: body });
 
-  req.then(function (t) {
-    Toast.ok(PageTemplate.editingId ? 'Template diperbarui.' : 'Template disimpan.');
-    if (t && t.unknown && t.unknown.length) {
-      Toast.show('Placeholder tidak dikenal: ' + t.unknown.join(', '), 'warn', 6000);
-    }
+  req.then(function () {
+    Toast.ok(editing ? 'Template diperbarui.' : 'Template disimpan.');
     PageTemplate.editingId = 0;
+    Modal.close('modalTemplate');
     PageTemplate.load();
   }).catch(Toast.apiError);
 }
 
 function resetEditor() {
-  PageTemplate.editingId = 0;
   const n = $id('tplName'); if (n) { n.value = ''; }
   const b = $id('tplBody'); if (b) { b.value = ''; }
-  const t = $id('tplEditorTitle'); if (t) { t.textContent = 'Template Baru'; }
-  const r = $id('tplResetBtn'); if (r) { r.style.display = 'none'; }
-  clear($id('tplPreview'));   // kosongkan pratinjau
-  buildValueInputs();
+  clear($id('tplPreview'));
 }
 
 function editTemplate(id) {
@@ -354,11 +197,9 @@ function editTemplate(id) {
     PageTemplate.editingId = t.id;
     $id('tplName').value = t.name;
     $id('tplBody').value = t.body;
-    $id('tplEditorTitle').textContent = 'Ubah: ' + t.name;
-    $id('tplResetBtn').style.display = '';
-    buildValueInputs();
-    clear($id('tplPreview'));   // kosongkan pratinjau lama
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    $id('tplModalTitle').textContent = 'Ubah: ' + t.name;
+    clear($id('tplPreview'));
+    Modal.open('modalTemplate');
   }).catch(Toast.apiError);
 }
 
@@ -373,8 +214,7 @@ function deleteTemplate(t) {
   }).then(function (yes) {
     if (!yes) { return; }
     Api.deleteTemplate(t.id).then(function (r) {
-      Toast.ok(r.message || 'Template dihapus.');
-      if (PageTemplate.editingId === t.id) { resetEditor(); }
+      Toast.ok((r && r.message) || 'Template dihapus.');
       PageTemplate.load();
     }).catch(Toast.apiError);
   });
