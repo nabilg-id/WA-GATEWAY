@@ -23,6 +23,7 @@ const { Gateway } = require('../gateway/client');
 const aiBot = require('./aiBot');
 const menuFlow = require('./menuFlow');
 const humanTyping = require('./humanTyping');
+const { resolveSenderPhone } = require('./senderPhone');
 
 /**
  * @param {string} deviceCode
@@ -60,11 +61,9 @@ async function handleMessage(deviceCode, sock, msg, gw) {
     senderJid = msg.key.participant;
   }
 
-  // Nomor telepon dari JID personal (kalau bukan @lid atau grup)
-  let senderPhone = null;
-  if (senderJid.endsWith('@s.whatsapp.net')) {
-    senderPhone = senderJid.split('@')[0];
-  }
+  // Nomor telepon pengirim. Untuk @lid diambil dari remoteJidAlt /
+  // participantAlt / lidMapping - tanpa ini kontak tersimpan tanpa nomor.
+  const senderPhone = await resolveSenderPhone(sock, msg.key, senderJid, jid.endsWith('@g.us'));
 
   // Tipe pesan (untuk statistik sederhana)
   let messageType = 'text';

@@ -1293,6 +1293,27 @@ final class ContactRepo
         if (!in_array('category', $cols, true)) {
             Db::query('ALTER TABLE contacts ADD COLUMN `category` VARCHAR(32) NULL AFTER `source`');
         }
+        if (!in_array('device_id', $cols, true)) {
+            Db::query('ALTER TABLE contacts ADD COLUMN `device_id` INT UNSIGNED NULL AFTER `category`');
+            // Backfill sekali, hanya saat kolom baru dibuat. Sebelum perbaikan,
+            // pesan di grup ikut menyimpan PESERTA grup sebagai kontak pribadi;
+            // yang tidak pernah chat langsung ke device ditandai 'group' supaya
+            // tidak tampil sebagai "Pesan Masuk". Tidak dihapus: blacklist
+            // mencocokkan jid, dan barisnya bisa naik lagi kalau dia chat langsung.
+            Db::query(
+                "UPDATE contacts c SET c.source = 'group'
+                 WHERE c.is_group = 0 AND c.source = 'whatsapp'
+                   AND NOT EXISTS (SELECT 1 FROM messages m
+                                   WHERE m.direction = 'in' AND m.chat_jid = c.jid)"
+            );
+            Db::query(
+                "UPDATE contacts c
+                 JOIN (SELECT chat_jid, MIN(device_id) AS d FROM messages
+                       WHERE direction = 'in' GROUP BY chat_jid) x ON x.chat_jid = c.jid
+                 SET c.device_id = x.d
+                 WHERE c.is_group = 0 AND c.device_id IS NULL"
+            );
+        }
         self::$ensured = true;
     }
 
@@ -1307,7 +1328,7 @@ final class ContactRepo
         $row = Db::fetchOne(
             "SELECT COUNT(*) AS total,
                     SUM(display_name IS NOT NULL AND TRIM(display_name) <> '') AS with_name
-             FROM contacts WHERE is_group = 0"
+             FROM contacts WHERE is_group = 0 AND source <> 'group' AND phone_number IS NOT NULL"
         ) ?? [];
         $total = (int) ($row['total'] ?? 0);
         $with  = (int) ($row['with_name'] ?? 0);
@@ -1350,8 +1371,9 @@ final class ContactRepo
      * dan gagal menyimpan kontak tidak boleh membuat blast tampak gagal.
      *
      * @param array<int,array<string,mixed>> $items [['phone' => '62..', 'name' => ''], ...]
+     * @param int|null $deviceId device pengirim blast; tidak menimpa device yang sudah tercatat
      */
-    public function saveFromBlast(array $items): void
+    public function saveFromBlast(array $items, ?int $deviceId = null): void
     {
         try {
             $this->ensureColumns();
@@ -1363,19 +1385,97 @@ final class ContactRepo
                 }
                 $name = trim((string) ($it['name'] ?? ''));
                 Db::query(
-                    "INSERT INTO contacts (jid, phone_number, display_name, is_group, source, created_at, updated_at)
-                     VALUES (?, ?, ?, 0, 'blast', ?, ?)
+                    "INSERT INTO contacts (jid, phone_number, display_name, is_group, source, device_id, created_at, updated_at)
+                     VALUES (?, ?, ?, 0, 'blast', ?, ?, ?)
                      ON DUPLICATE KEY UPDATE
                         display_name = IF(display_name IS NULL OR TRIM(display_name) = '',
                                           VALUES(display_name), display_name),
                         phone_number = COALESCE(phone_number, VALUES(phone_number)),
+                        device_id    = COALESCE(device_id, VALUES(device_id)),
                         updated_at   = VALUES(updated_at)",
-                    [$phone . '@s.whatsapp.net', $phone, $name !== '' ? mb_substr($name, 0, 191) : null, $now, $now]
+                    [$phone . '@s.whatsapp.net', $phone, $name !== '' ? mb_substr($name, 0, 191) : null,
+                     $deviceId, $now, $now]
                 );
             }
         } catch (Throwable $e) {
             error_log('[wagw-contacts] simpan dari blast gagal: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Simpan pengirim pesan masuk sebagai kontak - HANYA kalau dia chat
+     * langsung ke nomor device (chat pribadi).
+     *
+     * Pesan di grup membawa sender_jid personal; kalau ikut disimpan, semua
+     * peserta grup tampil sebagai "Pesan Masuk" padahal tidak pernah
+     * menghubungi device. Kontak lama bersumber 'group' naik jadi 'whatsapp'
+     * begitu dia benar-benar chat langsung.
+     */
+    public function recordIncoming(string $senderJid, string $chatJid, string $name, ?string $phone, int $deviceId): void
+    {
+        if ($senderJid === '' || preg_match('/@(g\.us|newsletter|broadcast)$/', $chatJid)) {
+            return;
+        }
+        try {
+            $this->ensureColumns();
+            $now  = date('Y-m-d H:i:s');
+            $name = trim($name);
+            $jid  = $this->canonicalJid($senderJid, $phone);
+            Db::query(
+                "INSERT INTO contacts (jid, phone_number, display_name, is_group, source, device_id,
+                                       last_message_at, message_count, created_at, updated_at)
+                 VALUES (?, ?, ?, 0, 'whatsapp', ?, ?, 1, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    phone_number    = COALESCE(VALUES(phone_number), phone_number),
+                    display_name    = IF(VALUES(display_name) IS NOT NULL AND VALUES(display_name) != '',
+                                         VALUES(display_name), display_name),
+                    source          = IF(source = 'group', 'whatsapp', source),
+                    device_id       = COALESCE(device_id, VALUES(device_id)),
+                    last_message_at = VALUES(last_message_at),
+                    message_count   = message_count + 1,
+                    updated_at      = VALUES(updated_at)",
+                [$jid, $phone ?: null, $name !== '' ? mb_substr($name, 0, 191) : null,
+                 $deviceId > 0 ? $deviceId : null, $now, $now, $now]
+            );
+        } catch (Throwable $e) {
+            error_log('[wagw-contacts] simpan pesan masuk gagal: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Kunci kontak = JID nomor (628..@s.whatsapp.net) kalau nomornya diketahui.
+     *
+     * Kalau @lid dipakai sebagai kunci, orang yang sama tersimpan dua kali:
+     * sekali dari chat (@lid) dan sekali dari blast (nomor). Baris @lid lama
+     * dipindah ke JID nomor; kalau JID nomor sudah ada, keduanya digabung dan
+     * blacklist / nama / kategori dari baris @lid ikut terbawa.
+     */
+    private function canonicalJid(string $senderJid, ?string $phone): string
+    {
+        if (!$phone || substr($senderJid, -4) !== '@lid') {
+            return $senderJid;
+        }
+        $pnJid = $phone . '@s.whatsapp.net';
+        $lidId = Db::fetchValue('SELECT id FROM contacts WHERE jid = ? LIMIT 1', [$senderJid]);
+        if ($lidId === null) {
+            return $pnJid;
+        }
+        $pnId = Db::fetchValue('SELECT id FROM contacts WHERE jid = ? LIMIT 1', [$pnJid]);
+        if ($pnId === null) {
+            Db::query('UPDATE contacts SET jid = ?, phone_number = ? WHERE id = ?', [$pnJid, $phone, (int) $lidId]);
+            return $pnJid;
+        }
+        Db::query(
+            "UPDATE contacts p JOIN contacts l ON l.id = ?
+             SET p.is_blacklisted = GREATEST(p.is_blacklisted, l.is_blacklisted),
+                 p.display_name   = COALESCE(NULLIF(TRIM(p.display_name), ''), l.display_name),
+                 p.category       = COALESCE(p.category, l.category),
+                 p.device_id      = COALESCE(p.device_id, l.device_id)
+             WHERE p.id = ?",
+            [(int) $lidId, (int) $pnId]
+        );
+        Db::query('DELETE FROM contacts WHERE id = ?', [(int) $lidId]);
+        return $pnJid;
     }
 
     public function delete(int $id): void
@@ -1396,7 +1496,10 @@ final class ContactRepo
         $params = [];
 
         if (isset($q['personal']) && (string) $q['personal'] === '1') {
-            $where[] = 'is_group = 0';
+            // 'group' = peserta grup yang tidak pernah chat langsung ke device.
+            // Tanpa nomor (@lid yang belum terbaca) tidak tampil: nomor wajib
+            // terlihat di Contact Management, dan tanpa nomor tidak bisa diblast.
+            $where[] = "is_group = 0 AND source <> 'group' AND phone_number IS NOT NULL";
         }
         if (!empty($q['source']) && in_array((string) $q['source'], self::SOURCES, true)) {
             $where[] = 'source = ?';
@@ -1437,7 +1540,21 @@ final class ContactRepo
             $params
         );
 
+        // Nama device diambil terpisah, bukan JOIN: kolom WHERE di atas tidak
+        // berprefix, dan devices juga punya name / phone_number.
+        $devIds = array_values(array_unique(array_filter(array_map(static function ($r) {
+            return (int) ($r['device_id'] ?? 0);
+        }, $rows))));
+        $devNames = [];
+        if ($devIds) {
+            $in = implode(',', array_fill(0, count($devIds), '?'));
+            foreach (Db::fetchAll("SELECT id, name FROM devices WHERE id IN ({$in})", $devIds) as $d) {
+                $devNames[(int) $d['id']] = (string) $d['name'];
+            }
+        }
+
         foreach ($rows as $i => $r) {
+            $rows[$i]['device_name'] = $devNames[(int) ($r['device_id'] ?? 0)] ?? null;
             $rows[$i]['pretty_phone'] = $r['phone_number'] !== null
                 ? Validate::prettyPhone((string) $r['phone_number'])
                 : null;

@@ -25,7 +25,7 @@ function load() {
   });
   return new Function('__el', 'var document = {};\n' + src
     + '\nel = __el; icon = function () { return null; };'
-    + '\nreturn { contactStatsGrid, contactSourceLabel, contactName, CONTACT_CATEGORIES };')(stubEl);
+    + '\nreturn { contactStatsGrid, contactSourceLabel, contactSourceNote, contactName, CONTACT_CATEGORIES };')(stubEl);
 }
 
 function textOf(node) {
@@ -33,7 +33,7 @@ function textOf(node) {
   return [node.attrs.text || ''].concat(node.kids.map(textOf)).join(' ');
 }
 
-const { contactStatsGrid, contactSourceLabel, contactName, CONTACT_CATEGORIES } = load();
+const { contactStatsGrid, contactSourceLabel, contactSourceNote, contactName, CONTACT_CATEGORIES } = load();
 
 test('tiga kartu: Nomor Tanpa Nama, Nomor Dengan Nama, Total Nomor', () => {
   const grid = contactStatsGrid({ no_name: 4, with_name: 6, total: 10 });
@@ -83,5 +83,19 @@ test('menu Contact Management, route, modal, dan API terpasang', () => {
 });
 
 test('Blast & Schedule menyimpan nomor tujuan ke kontak', () => {
-  assert.ok(/saveFromBlast\(\$filtered\['items'\]\)/.test(read('routes', 'blast.php')));
+  const blast = read('routes', 'blast.php');
+  assert.ok(/saveFromBlast\(\$filtered\['items'\], \$sender \?/.test(blast),
+    'nomor tujuan tersimpan beserta device pengirimnya');
+  assert.ok(/recordIncoming\(/.test(read('routes', 'gateway.php')),
+    'pesan masuk disimpan lewat recordIncoming (chat langsung saja)');
+  assert.ok(!/upsertFromMessage\(\[\s*'jid'\s*=> \$senderJid/.test(read('routes', 'gateway.php')),
+    'pengirim di grup tidak boleh lagi disimpan sebagai kontak pribadi');
+});
+
+test('sumber menyebut device: pesan masuk "ke", blast "via"', () => {
+  assert.equal(contactSourceNote({ source: 'whatsapp', device_name: 'Nabil' }), 'ke Nabil');
+  assert.equal(contactSourceNote({ source: 'blast', device_name: 'Toko' }), 'via Toko');
+  assert.equal(contactSourceNote({ source: 'manual', device_name: 'Toko' }), '',
+    'kontak manual tidak terikat device');
+  assert.equal(contactSourceNote({ source: 'whatsapp' }), '', 'device belum tercatat: kosong, bukan "ke undefined"');
 });

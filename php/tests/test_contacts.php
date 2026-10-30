@@ -90,6 +90,81 @@ $list = $repo->list(['search' => $pB, 'personal' => '1']);
 T::eq('list menemukan kontak', 1, count($list['items']));
 T::eq('list menandai nama fallback', true, !empty($list['items'][0]['name_is_fallback']));
 
+// --- pesan masuk: hanya chat LANGSUNG ke device ---------------------------
+//
+// Pesan di grup punya sender_jid personal. Kalau itu disimpan, semua peserta
+// grup tampil sebagai "Pesan Masuk" padahal tidak pernah chat ke device.
+$dev = Repo::devices()->create([
+    'device_code' => 'test_contact_' . bin2hex(random_bytes(4)),
+    'name' => 'Uji Kontak', 'phone_number' => null, 'created_by' => null,
+]);
+$devId = (int) $dev['id'];
+register_shutdown_function(static function () use ($devId): void {
+    Db::query('DELETE FROM devices WHERE id = ?', [$devId]);
+});
+
+$pD = $base . '4';
+$pE = $base . '5';
+register_shutdown_function(static function () use ($pD, $pE): void {
+    Db::query('DELETE FROM contacts WHERE phone_number IN (?, ?)', [$pD, $pE]);
+});
+$jidD = $pD . '@s.whatsapp.net';
+$jidE = $pE . '@s.whatsapp.net';
+
+$repo->recordIncoming($jidD, '120363000000000000@g.us', 'Dodi Grup', $pD, $devId);
+$rowD = Db::fetchOne('SELECT * FROM contacts WHERE jid = ?', [$jidD]);
+T::ok('pesan di grup tidak membuat kontak pribadi', $rowD === null);
+
+$repo->recordIncoming($jidE, $jidE, 'Eka Langsung', $pE, $devId);
+$rowE = Db::fetchOne('SELECT * FROM contacts WHERE jid = ?', [$jidE]);
+T::eq('chat langsung tersimpan sebagai pesan masuk', 'whatsapp', $rowE['source'] ?? null);
+T::eq('device penerima tercatat', $devId, (int) ($rowE['device_id'] ?? 0));
+
+// Peserta grup lama (dari sebelum perbaikan) ditandai 'group' dan tersembunyi.
+// Begitu dia chat langsung, sumbernya naik jadi pesan masuk.
+Db::query("UPDATE contacts SET source = 'group', device_id = NULL WHERE jid = ?", [$jidE]);
+$hidden = $repo->list(['search' => $pE, 'personal' => '1']);
+T::eq('sumber group tidak tampil di Contact Management', 0, count($hidden['items']));
+$repo->recordIncoming($jidE, $jidE, '', $pE, $devId);
+$rowE2 = Db::fetchOne('SELECT source, device_id FROM contacts WHERE jid = ?', [$jidE]);
+T::eq('chat langsung menaikkan group -> pesan masuk', 'whatsapp', $rowE2['source'] ?? null);
+T::eq('device diisi kalau sebelumnya kosong', $devId, (int) ($rowE2['device_id'] ?? 0));
+
+$shown = $repo->list(['search' => $pE, 'personal' => '1']);
+T::eq('list menyertakan nama device', 'Uji Kontak', $shown['items'][0]['device_name'] ?? null);
+
+// Blast mencatat device pengirim, tapi tidak menimpa device yang sudah ada.
+$repo->saveFromBlast([['phone' => $pE, 'name' => '']], 999999);
+$rowE3 = Db::fetchOne('SELECT device_id FROM contacts WHERE jid = ?', [$jidE]);
+T::eq('blast tidak menimpa device kontak lama', $devId, (int) ($rowE3['device_id'] ?? 0));
+
+// --- @lid: nomor wajib tampil, satu orang satu kontak ---------------------
+$pF  = $base . '6';
+$lid = random_int(10000000, 99999999) . '0001@lid';
+register_shutdown_function(static function () use ($pF, $lid): void {
+    Db::query('DELETE FROM contacts WHERE phone_number = ? OR jid = ?', [$pF, $lid]);
+});
+
+// Baris @lid lama dari sebelum nomor bisa dibaca: tanpa nomor, blacklist.
+Db::query("INSERT INTO contacts (jid, phone_number, display_name, is_group, source, is_blacklisted, created_at, updated_at)
+           VALUES (?, NULL, 'Fani Lid', 0, 'whatsapp', 1, NOW(), NOW())", [$lid]);
+$noPhone = $repo->list(['search' => 'Fani Lid', 'personal' => '1']);
+T::eq('kontak tanpa nomor tidak tampil di Contact Management', 0, count($noPhone['items']));
+
+$repo->recordIncoming($lid, $lid, 'Fani', $pF, $devId);
+$rowF = Db::fetchOne('SELECT * FROM contacts WHERE phone_number = ?', [$pF]);
+T::eq('kontak disimpan dengan JID nomor, bukan @lid', $pF . '@s.whatsapp.net', $rowF['jid'] ?? null);
+T::eq('baris @lid lama dipindah, bukan diduplikasi', null,
+    Db::fetchOne('SELECT id FROM contacts WHERE jid = ?', [$lid]));
+T::eq('blacklist ikut terbawa', 1, (int) ($rowF['is_blacklisted'] ?? 0));
+$shownF = $repo->list(['search' => $pF, 'personal' => '1']);
+T::eq('setelah nomor terbaca, kontak tampil', 1, count($shownF['items']));
+
+// Blast ke nomor yang sama tidak membuat baris kedua.
+$repo->saveFromBlast([['phone' => $pF, 'name' => '']], $devId);
+T::eq('satu orang satu kontak', 1,
+    (int) Db::fetchValue('SELECT COUNT(*) FROM contacts WHERE phone_number = ?', [$pF]));
+
 // --- hapus ---------------------------------------------------------------------
 $repo->delete((int) $rowA['id']);
 T::eq('hapus kontak', null, $repo->findById((int) $rowA['id']));

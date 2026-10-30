@@ -3,6 +3,45 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Contact Management: "Pesan Masuk" hanya chat langsung ke device, nomor wajib tampil
+
+Temuan di data lokal: dari 58 kontak bersumber pesan masuk, 42 adalah
+**peserta grup** yang tidak pernah chat ke device - `gateway.php` menyimpan
+`sender_jid` setiap pesan masuk, termasuk pesan di grup. Dan 16 yang benar
+chat langsung semuanya tersimpan TANPA nomor karena WhatsApp mengirim @lid.
+
+- `ContactRepo::recordIncoming()` menggantikan `upsertFromMessage` untuk
+  pengirim: pesan di grup / newsletter / broadcast tidak lagi membuat kontak
+  pribadi. Kontak ber-`source = 'group'` naik jadi `whatsapp` begitu orangnya
+  chat langsung.
+- Kolom baru `contacts.device_id`: device yang dichat (pesan masuk) atau
+  yang dipilih di Blast & Schedule. Tidak ditimpa kalau sudah ada. Kolom
+  Sumber menampilkan "ke <device>" / "via <device>".
+- Backfill sekali jalan saat kolom `device_id` dibuat: kontak whatsapp yang
+  tidak punya pesan masuk langsung ditandai `group` (tersembunyi, TIDAK
+  dihapus - blacklist mencocokkan jid), dan `device_id` diisi dari pesan
+  masuk pertama. Di data lokal: 42 -> group, 16 -> device tercatat.
+- Nomor asli untuk @lid: `src/whatsapp/senderPhone.js` mengambilnya dari
+  `msg.key.remoteJidAlt` (chat pribadi) / `participantAlt` (grup), dengan
+  cadangan `sock.signalRepository.lidMapping.getPNForLID()` (Baileys 7).
+  `handler.js` mengirimnya sebagai `sender_phone`. **Perlu restart Node.**
+- Kontak disimpan dengan JID nomor (`628..@s.whatsapp.net`) kalau nomornya
+  diketahui. Baris @lid lama dipindah; kalau JID nomor sudah ada, digabung
+  (blacklist/nama/kategori/device ikut). Tanpa ini satu orang tersimpan dua
+  kali: dari chat (@lid) dan dari blast (nomor).
+- Contact Management dan kartunya hanya menghitung kontak yang punya nomor.
+  Kontak @lid lama muncul begitu orangnya chat lagi dan Node membaca nomornya.
+
+Test: `test_contacts.php` (33 assertion), `senderPhone.test.js` (6),
+`contactsPage.test.js` (+ sumber device).
+
+Mutation test: pengecekan grup di `recordIncoming` dimatikan -> 1 FAIL;
+`canonicalJid` dibuat selalu memakai @lid -> 3 FAIL; dipasang lagi -> 33 PASS.
+
+`test_ai_bot.php` crash di `makeDev(NULL, 0)`: FK `fk_devices_user` menolak
+`created_by = 0`. Penyebabnya login test gagal (kredensial), bukan perubahan
+ini - user id 0 dipakai sebagai pemilik.
+
 ## Sidebar: Contact Management di bawah Bot Auto Reply
 
 Urutan: Devices -> WA Sender -> Blast & Schedule -> Bot Auto Reply ->

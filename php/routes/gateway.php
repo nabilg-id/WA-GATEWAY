@@ -539,13 +539,15 @@ $R->post('/api/v1/gateway/events/message', function (array $p): void {
     ]);
 
     if ($direction === 'in') {
-        Repo::contacts()->upsertFromMessage([
-            'jid'            => $senderJid,
-            'sender_name'    => Validate::str($body, 'sender_name', ''),
-            'sender_phone'   => Validate::str($body, 'sender_phone', '') ?: Validate::normalizePhone($senderJid),
-            'chat_jid'       => $chatJid,
-            'message_type'   => Validate::str($body, 'message_type', 'text'),
-        ]);
+        // Hanya chat langsung ke nomor device yang jadi kontak "Pesan Masuk";
+        // pesan di grup tidak menyimpan pesertanya (keputusan di recordIncoming).
+        Repo::contacts()->recordIncoming(
+            $senderJid,
+            $chatJid,
+            Validate::str($body, 'sender_name', ''),
+            Validate::str($body, 'sender_phone', '') ?: Validate::normalizePhone($senderJid),
+            (int) $device['id']
+        );
 
         // Grup disimpan dengan JID grupnya sendiri, bukan JID pengirim. Tanpa
         // ini grup tidak pernah punya nama di daftar Percakapan.

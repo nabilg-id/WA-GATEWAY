@@ -26,6 +26,7 @@ const CONTACT_CATEGORIES = [
 const CONTACT_SOURCES = {
   manual: 'Contact Management',
   blast: 'Blast & Schedule',
+  // Hanya orang yang chat langsung ke nomor device, bukan peserta grup.
   whatsapp: 'Pesan Masuk'
 };
 
@@ -131,6 +132,18 @@ function contactSourceLabel(source) {
   return CONTACT_SOURCES[source] || CONTACT_SOURCES.whatsapp;
 }
 
+/**
+ * Device yang terkait: pesan masuk = device yang dichat LANGSUNG, blast =
+ * device yang dipilih di Blast & Schedule. Kontak manual tidak terikat device.
+ */
+function contactSourceNote(c) {
+  const name = c && c.device_name;
+  if (!name) return '';
+  if (c.source === 'whatsapp') return 'ke ' + name;
+  if (c.source === 'blast') return 'via ' + name;
+  return '';
+}
+
 /** list() mengisi display_name dengan nomor kalau kosong; jangan diulang. */
 function contactName(c) {
   if (!c || !c.display_name || c.name_is_fallback) return 'No Name';
@@ -174,8 +187,10 @@ function contactRow(c) {
     el('td', { 'data-label': 'Nama' }, name === 'No Name'
       ? el('span', { class: 'cell-sub', text: 'No Name' })
       : el('span', { text: name })),
-    el('td', { 'data-label': 'Sumber' },
-      el('span', { class: 'badge badge-info', text: contactSourceLabel(c.source) })),
+    el('td', { 'data-label': 'Sumber' }, [
+      el('span', { class: 'badge badge-info', text: contactSourceLabel(c.source) }),
+      contactSourceNote(c) ? el('div', { class: 'cell-sub', text: contactSourceNote(c) }) : null
+    ]),
     el('td', { 'data-label': 'Kategori' }, c.category
       ? el('span', { class: 'badge badge-muted', text: contactCategoryLabel(c.category) })
       : el('span', { class: 'cell-sub', text: '-' })),
