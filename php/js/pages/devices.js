@@ -27,7 +27,7 @@ const PageDevices = {
 
     const node = el('div', {}, [
       el('div', { id: 'deviceStats' }, deviceStatsGrid(rows)),
-      el('div', { style: 'margin-bottom:18px' }, el('button', {
+      el('div', { class: 'page-action' }, el('button', {
         class: 'btn btn-primary', type: 'button', onclick: openAddDevice
       }, [icon('plus', 15), 'Buat Device'])),
       el('div', { class: 'card' }, [
@@ -102,7 +102,7 @@ function deviceTableOrEmpty(rows) {
 
 function deviceTable(rows) {
   return el('div', { class: 'table-wrap' }, [
-    el('table', {}, [
+    el('table', { class: 'table-stack' }, [
       el('thead', {}, [
         el('tr', {}, [
           el('th', { text: 'ID' }),
@@ -125,28 +125,28 @@ function deviceRow(d) {
     // Kolom ID dipisah dari Device karena keduanya sering tertukar: ini
     // devices.id (angka, bisa diedit), bukan device_code (nama folder
     // session). Ditampilkan mono supaya jelas bentuknya.
-    el('td', { class: 'nowrap' },
+    el('td', { class: 'nowrap', 'data-label': 'ID' },
       el('span', { class: 'mono', text: String(d.id) })),
-    el('td', {}, [
+    el('td', { 'data-label': 'Device' }, [
       el('div', { class: 'cell-strong', text: d.name || d.device_code }),
       el('div', { class: 'cell-sub mono', text: d.device_code })
     ]),
-    el('td', { class: 'nowrap' }, d.pretty_phone
+    el('td', { class: 'nowrap', 'data-label': 'Nomor' }, d.pretty_phone
       ? el('span', { class: 'mono', text: d.pretty_phone })
       : el('span', { class: 'badge badge-muted', text: 'belum diisi' })),
-    el('td', { class: 'nowrap' }, [
+    el('td', { class: 'nowrap', 'data-label': 'Status' }, [
       statusBadge(d.status),
       d.gateway_status_note
         ? el('div', { class: 'cell-sub', text: truncate(d.gateway_status_note, 40) })
         : null
     ]),
-    el('td', { class: 'nowrap' }, [
+    el('td', { class: 'nowrap', 'data-label': 'Terakhir Seen' }, [
       el('div', { class: 'cell-sub', text: d.last_seen_at ? fmtAgo(d.last_seen_at) : 'belum pernah' }),
       d.last_seen_at ? el('div', { class: 'cell-sub', text: fmtShort(d.last_seen_at) }) : null
     ]),
-    el('td', { class: 'nowrap', text: fmtNum(d.active_replies || 0) }),
-    el('td', { class: 'nowrap', text: fmtNum(d.message_count || 0) }),
-    el('td', { class: 'actions' }, [
+    el('td', { class: 'nowrap', 'data-label': 'Rule', text: fmtNum(d.active_replies || 0) }),
+    el('td', { class: 'nowrap', 'data-label': 'Pesan', text: fmtNum(d.message_count || 0) }),
+    el('td', { class: 'actions', 'data-label': 'Aksi' }, [
       deviceActionBtn('QR', 'qr', d, showQr),
       deviceActionBtn('Edit', 'edit', d, openEditDevice),
       deviceActionBtn('ID', 'hash', d, changeDeviceId),

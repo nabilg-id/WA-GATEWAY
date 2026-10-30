@@ -3,6 +3,35 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Halaman Devices responsif dari HP 320px sampai monitor lebar
+
+- **Tabel Riwayat Device jadi kartu saat kotaknya sempit.** Tiap device satu
+  blok berlabel, tombol aksi turun ke baris sendiri. Sebelumnya di HP dan
+  tablet tabel 8 kolom ini hanya bisa di-scroll ke samping dan tombol
+  Restart/Hapus ada di luar layar.
+- **Pemicunya container query `@container (max-width: 820px)`, bukan media
+  query.** Di laptop 900–1100px sidebar terlihat dan kotak tabel lebih sempit
+  dari layarnya; media query 760px (percobaan pertama) tidak menangkap itu.
+  `container-type` hanya dipasang di `.table-wrap:has(> .table-stack)`:
+  di semua `.table-wrap`, tabel yang ada di dalam flex bisa menyusut ke 0.
+- **Tiga kartu statistik tetap satu baris di HP** (`repeat(3, minmax(0, 1fr))`).
+  Aturan lama `repeat(2, 1fr)` membuat kartu ketiga sendirian di baris kedua.
+  Ini juga memperbaiki kartu mini di Dashboard yang memakai `.grid-3`.
+  Hanya di ≤340px kartu ditumpuk; 360px adalah lebar HP Android paling umum.
+- **Tombol Buat Device selebar layar di HP**, dan `.content` diletakkan di
+  tengah di monitor yang lebih lebar dari 1280px.
+
+Sel bertingkat (nama + kode device) sempat tampil berdampingan di mode kartu;
+sekarang tiap anak `td` ditaruh di `grid-column: 2`.
+
+**Verifikasi visual:** dirender di Brave headless dalam iframe 320, 360, 390,
+768, dan 1000px. Screenshot pertama dengan `--window-size=360` menyesatkan:
+Chromium di Windows punya lebar jendela minimum sekitar 500px, jadi layout
+dihitung lebih lebar lalu dipotong. Iframe memberi viewport yang benar.
+
+**Mutation test:** `data-label` dihapus dari satu kolom, test
+"setiap kolom device punya data-label" FAIL; dikembalikan, PASS.
+
 ## Halaman Devices: kartu Online / Offline / Total
 
 Halaman Devices sekarang mengikuti pola tiap menu: tiga kartu di atas,

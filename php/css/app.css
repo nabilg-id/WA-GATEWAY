@@ -452,7 +452,10 @@ a:hover { text-decoration: underline; }
   padding: 22px 24px 48px;
   max-width: 1280px;
   width: 100%;
+  margin: 0 auto;
 }
+
+.page-action { margin-bottom: 18px; }
 
 /* ===========================================================================
    CARD
@@ -663,6 +666,10 @@ select option { background: var(--bg-2); color: var(--text); }
   border-radius: var(--r);
   border: 1px solid var(--border);
 }
+
+/* Hanya untuk table-stack: container inline-size bisa membuat tabel di dalam
+   flex menyusut ke 0, jadi jangan dipasang di semua .table-wrap. */
+.table-wrap:has(> .table-stack) { container-type: inline-size; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 
@@ -1167,11 +1174,62 @@ td.actions .btn { margin-left: 5px; }
   .main-head .head-sub { display: none; }
 }
 
+/* Tabel ber-kelas table-stack jadi satu kartu per baris saat KOTAKNYA sempit,
+   bukan layarnya: di laptop dengan sidebar terbuka kotak tabel bisa lebih
+   sempit dari 820px walau layarnya 1100px, dan tombol aksi terpotong. */
+@container (max-width: 820px) {
+  .table-stack thead { display: none; }
+  .table-stack, .table-stack tbody, .table-stack tr { display: block; }
+  .table-stack tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .table-stack tbody tr:last-child { border-bottom: 0; }
+  .table-stack tbody td {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    padding: 5px 14px;
+    border-bottom: 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .table-stack td::before {
+    content: attr(data-label);
+    color: var(--text-3);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    text-align: left;
+    padding-top: 2px;
+  }
+  /* Sel bertingkat (nama + kode device) ditumpuk di kolom kanan. */
+  .table-stack td > * { grid-column: 2; justify-self: end; }
+  .table-stack td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 10px;
+  }
+  .table-stack td.actions::before { display: none; }
+  .table-stack td.actions .btn { margin-left: 0; }
+}
+
 @media (max-width: 560px) {
-  .grid-4, .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  /* Tiga kartu tetap satu baris; 2 kolom membuat kartu ketiga sendirian. */
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 .stat { padding: 12px; }
+  .grid-3 .stat .stat-label { font-size: 0.66rem; letter-spacing: 0.04em; }
+  .grid-3 .stat .stat-note { display: none; }
   .stat .stat-value { font-size: 1.4rem; }
+  .page-action .btn { width: 100%; }
   .toast-wrap { left: 12px; right: 12px; bottom: 12px; }
   .toast { max-width: none; }
+}
+
+@media (max-width: 340px) {
+  .grid-3 { grid-template-columns: 1fr; }
 }
 
 /* ----------------------------------------------------------- percakapan --- */

@@ -1,0 +1,87 @@
+'use strict';
+
+/**
+ * Test: halaman Devices tetap bisa dipakai di HP.
+ *
+ * Tabel device punya 8 kolom dan 5 tombol aksi. Di layar sempit tabel itu
+ * hanya bisa di-scroll ke samping, sehingga tombol Restart/Hapus tersembunyi
+ * di luar layar. Di bawah 760px tiap baris jadi kartu, dan label kolomnya
+ * diambil dari data-label - jadi td tanpa data-label muncul tanpa judul.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PHP = path.join(__dirname, '..', '..', 'php');
+const JS = fs.readFileSync(path.join(PHP, 'js', 'pages', 'devices.js'), 'utf8');
+const CSS = fs.readFileSync(path.join(PHP, 'css', 'app.css'), 'utf8');
+
+/** Isi blok @media (max-width: Npx) { ... } dengan kurung seimbang. */
+function mediaBlock(px) {
+  const start = CSS.indexOf('@media (max-width: ' + px + 'px)');
+  assert.ok(start >= 0, '@media (max-width: ' + px + 'px) tidak ada');
+  let depth = 0;
+  for (let i = CSS.indexOf('{', start); i < CSS.length; i++) {
+    if (CSS[i] === '{') depth++;
+    if (CSS[i] === '}' && --depth === 0) return CSS.slice(start, i + 1);
+  }
+  throw new Error('blok @media ' + px + ' tidak tertutup');
+}
+
+function fnBody(name) {
+  const start = JS.indexOf('function ' + name + '(');
+  assert.ok(start >= 0, 'function ' + name + ' tidak ada');
+  return JS.slice(start, JS.indexOf('\n}\n', start));
+}
+
+test('tabel device memakai mode kartu bertumpuk', () => {
+  assert.ok(/table-stack/.test(fnBody('deviceTable')),
+    'deviceTable harus memberi kelas table-stack');
+});
+
+test('setiap kolom device punya data-label', () => {
+  const row = fnBody('deviceRow');
+  const tds = row.match(/el\('td'/g) || [];
+  const labelled = row.match(/el\('td', \{[^}]*'data-label'/g) || [];
+  assert.ok(tds.length >= 8, 'jumlah td tidak masuk akal: ' + tds.length);
+  assert.equal(labelled.length, tds.length,
+    'ada td tanpa data-label: di HP kolom itu tampil tanpa judul');
+});
+
+test('tabel table-stack jadi kartu berlabel saat kotaknya sempit', () => {
+  // Container query, bukan media query: di laptop 900-1100px sidebar terlihat
+  // dan kotak tabel lebih sempit dari layarnya. Media query 760px tidak
+  // menangkap itu, dan tombol aksi terpotong di kanan.
+  assert.ok(/\.table-wrap:has\(> \.table-stack\)\s*\{[^}]*container-type:\s*inline-size/.test(CSS),
+    'pembungkus table-stack harus jadi container supaya ukurannya yang menentukan');
+  assert.ok(!/\.table-wrap\s*\{[^}]*container-type/.test(CSS),
+    'container-type jangan di semua .table-wrap: tabel di dalam flex bisa menyusut ke 0');
+  const start = CSS.indexOf('@container (max-width: 820px)');
+  assert.ok(start >= 0, '@container (max-width: 820px) tidak ada');
+  const b = CSS.slice(start, CSS.indexOf('\n}\n', start));
+  assert.ok(/\.table-stack thead\s*\{[^}]*display:\s*none/.test(b), 'thead harus disembunyikan');
+  assert.ok(/\.table-stack td::before\s*\{[^}]*attr\(data-label\)/.test(b),
+    'label kolom harus diambil dari data-label');
+  assert.ok(/\.table-stack td > \*\s*\{[^}]*grid-column:\s*2/.test(b),
+    'isi sel bertingkat (nama + kode) harus ditumpuk di kolom kanan, bukan berdampingan');
+});
+
+test('di HP tiga kartu statistik tetap satu baris, bukan 2+1', () => {
+  const b = mediaBlock(560);
+  assert.ok(/\.grid-3\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/.test(b),
+    '.grid-3 di 560px harus 3 kolom yang boleh menyusut. Blok sekarang:\n' + b);
+});
+
+test('hanya layar 320px yang menumpuk kartu statistik', () => {
+  // 360px adalah lebar HP Android paling umum - jangan ditumpuk di sana.
+  assert.ok(/\.grid-3\s*\{[^}]*grid-template-columns:\s*1fr/.test(mediaBlock(340)));
+  assert.ok(!CSS.includes('@media (max-width: 360px)'));
+});
+
+test('konten di layar lebar berada di tengah', () => {
+  const content = CSS.match(/\n\.content\s*\{[^}]*\}/);
+  assert.ok(content && /margin:\s*0 auto/.test(content[0]),
+    '.content harus margin: 0 auto supaya tidak mentok kiri di monitor lebar');
+});
