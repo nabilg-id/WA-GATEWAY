@@ -1266,17 +1266,146 @@ final class MessageRepo
 
 final class ContactRepo
 {
+    /** Kategori tetap: bebas diketik membuat satu kategori terpecah karena salah ketik. */
+    public const CATEGORIES = ['pelanggan', 'prospek', 'reseller', 'supplier', 'lainnya'];
+
+    /** manual = Contact Management, blast = Blast & Schedule, whatsapp = pesan masuk. */
+    public const SOURCES = ['manual', 'blast', 'whatsapp'];
+
+    private static bool $ensured = false;
+
+    /**
+     * Tambah kolom source + category kalau belum ada.
+     *
+     * Dibuat saat dipakai, seperti AiRuleRepo: hosting cPanel jarang
+     * menjalankan file migration. Default 'whatsapp' karena semua baris lama
+     * berasal dari upsertFromMessage (pesan masuk).
+     */
+    public function ensureColumns(): void
+    {
+        if (self::$ensured) {
+            return;
+        }
+        $cols = array_column(Db::fetchAll('SHOW COLUMNS FROM contacts'), 'Field');
+        if (!in_array('source', $cols, true)) {
+            Db::query("ALTER TABLE contacts ADD COLUMN `source` VARCHAR(16) NOT NULL DEFAULT 'whatsapp' AFTER `is_group`");
+        }
+        if (!in_array('category', $cols, true)) {
+            Db::query('ALTER TABLE contacts ADD COLUMN `category` VARCHAR(32) NULL AFTER `source`');
+        }
+        self::$ensured = true;
+    }
+
+    /**
+     * Hitungan kontak pribadi (grup tidak ikut).
+     *
+     * @return array{total:int, with_name:int, no_name:int}
+     */
+    public function stats(): array
+    {
+        $this->ensureColumns();
+        $row = Db::fetchOne(
+            "SELECT COUNT(*) AS total,
+                    SUM(display_name IS NOT NULL AND TRIM(display_name) <> '') AS with_name
+             FROM contacts WHERE is_group = 0"
+        ) ?? [];
+        $total = (int) ($row['total'] ?? 0);
+        $with  = (int) ($row['with_name'] ?? 0);
+        return ['total' => $total, 'with_name' => $with, 'no_name' => $total - $with];
+    }
+
+    /**
+     * Kontak baru dari Contact Management. Nomor yang sudah ada ditolak,
+     * bukan ditimpa: nama dan sumbernya mungkin sudah dirapikan operator.
+     *
+     * @return array{ok:bool, error:string, row:array<string,mixed>}
+     */
+    public function createManual(string $phone, string $name, ?string $category): array
+    {
+        $this->ensureColumns();
+        $jid = $phone . '@s.whatsapp.net';
+        if (Db::fetchValue('SELECT id FROM contacts WHERE jid = ? LIMIT 1', [$jid]) !== null) {
+            return ['ok' => false, 'error' => 'Nomor ini sudah ada di kontak.', 'row' => []];
+        }
+        $now = date('Y-m-d H:i:s');
+        $id  = Db::insert('contacts', [
+            'jid'          => $jid,
+            'phone_number' => $phone,
+            'display_name' => $name !== '' ? mb_substr($name, 0, 191) : null,
+            'is_group'     => 0,
+            'source'       => 'manual',
+            'category'     => $category,
+            'created_at'   => $now,
+            'updated_at'   => $now,
+        ]);
+        return ['ok' => true, 'error' => '', 'row' => $this->findById($id) ?? []];
+    }
+
+    /**
+     * Simpan nomor tujuan Blast & Schedule ke kontak.
+     *
+     * Kontak yang sudah ada TIDAK ditimpa nama maupun sumbernya - hanya nama
+     * yang masih kosong yang diisi. Nomor tanpa nama disimpan NULL dan tampil
+     * "No Name". Kegagalan di sini hanya dicatat: kampanye sudah tersimpan,
+     * dan gagal menyimpan kontak tidak boleh membuat blast tampak gagal.
+     *
+     * @param array<int,array<string,mixed>> $items [['phone' => '62..', 'name' => ''], ...]
+     */
+    public function saveFromBlast(array $items): void
+    {
+        try {
+            $this->ensureColumns();
+            $now = date('Y-m-d H:i:s');
+            foreach ($items as $it) {
+                $phone = (string) ($it['phone'] ?? '');
+                if ($phone === '') {
+                    continue;
+                }
+                $name = trim((string) ($it['name'] ?? ''));
+                Db::query(
+                    "INSERT INTO contacts (jid, phone_number, display_name, is_group, source, created_at, updated_at)
+                     VALUES (?, ?, ?, 0, 'blast', ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                        display_name = IF(display_name IS NULL OR TRIM(display_name) = '',
+                                          VALUES(display_name), display_name),
+                        phone_number = COALESCE(phone_number, VALUES(phone_number)),
+                        updated_at   = VALUES(updated_at)",
+                    [$phone . '@s.whatsapp.net', $phone, $name !== '' ? mb_substr($name, 0, 191) : null, $now, $now]
+                );
+            }
+        } catch (Throwable $e) {
+            error_log('[wagw-contacts] simpan dari blast gagal: ' . $e->getMessage());
+        }
+    }
+
+    public function delete(int $id): void
+    {
+        Db::query('DELETE FROM contacts WHERE id = ?', [$id]);
+    }
+
     /**
      * @param array<string,mixed> $q
      */
     public function list(array $q): array
     {
+        $this->ensureColumns();
         $limit  = max(1, min(500, (int) ($q['limit'] ?? 100)));
         $offset = max(0, (int) ($q['offset'] ?? 0));
 
         $where  = ['1=1'];
         $params = [];
 
+        if (isset($q['personal']) && (string) $q['personal'] === '1') {
+            $where[] = 'is_group = 0';
+        }
+        if (!empty($q['source']) && in_array((string) $q['source'], self::SOURCES, true)) {
+            $where[] = 'source = ?';
+            $params[] = (string) $q['source'];
+        }
+        if (!empty($q['category']) && in_array((string) $q['category'], self::CATEGORIES, true)) {
+            $where[] = 'category = ?';
+            $params[] = (string) $q['category'];
+        }
         if (!empty($q['search'])) {
             $where[] = '(display_name LIKE ? OR phone_number LIKE ? OR jid LIKE ?)';
             $like = '%' . (string) $q['search'] . '%';

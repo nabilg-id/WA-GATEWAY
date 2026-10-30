@@ -285,6 +285,9 @@ const Api = {
 
   contacts(params) { return Api.get('/contacts' + qs(params)); },
   updateContact(id, patch) { return Api.put('/contacts/' + encodeURIComponent(id), patch); },
+  contactStats() { return Api.get('/contacts/stats'); },
+  createContact(data) { return Api.post('/contacts', data); },
+  deleteContact(id) { return Api.del('/contacts/' + encodeURIComponent(id)); },
 
   // ---------------------------------------------------------------- send ---
 

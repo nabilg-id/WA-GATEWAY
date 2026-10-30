@@ -62,6 +62,10 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
     ], $filtered['items']);
     $campaign['skipped'] = $filtered['skipped'];
 
+    // Nomor tujuan ikut tersimpan di Contact Management (sumber Blast & Schedule).
+    // Setelah kampanye dibuat: kalau gagal, yang hilang hanya kontaknya.
+    Repo::contacts()->saveFromBlast($filtered['items']);
+
     Audit::log('blast.campaign_created', 'broadcast_campaigns', (string) $campaign['id'], [
         'name'           => $name,
         'device_code'    => $deviceCode,

@@ -199,6 +199,10 @@ CREATE TABLE IF NOT EXISTS `contacts` (
   `display_name`    VARCHAR(191) NULL,
   `is_blacklisted`  TINYINT(1)   NOT NULL DEFAULT 0,
   `is_group`        TINYINT(1)   NOT NULL DEFAULT 0,
+  -- manual = Contact Management, blast = Blast & Schedule, whatsapp = pesan masuk
+  `source`          VARCHAR(16)  NOT NULL DEFAULT 'whatsapp',
+  -- pelanggan | prospek | reseller | supplier | lainnya (ContactRepo::CATEGORIES)
+  `category`        VARCHAR(32)  NULL,
   `last_message_at` DATETIME     NULL,
   `message_count`   INT UNSIGNED NOT NULL DEFAULT 0,
   `created_at`      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

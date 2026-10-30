@@ -122,9 +122,9 @@ test('Devices adalah item pertama sidebar', () => {
   assert.equal(first.badge, 'deviceBadge', 'badge device harus ikut pindah');
 });
 
-test('urutan di group Umum: Devices -> WA Sender -> Blast & Schedule -> Bot Auto Reply', () => {
-  assert.deepEqual(labelsIn(''), ['Devices', 'WA Sender', MERGED, 'Bot Auto Reply'],
-    'Bot Auto Reply tepat di bawah Blast & Schedule');
+test('urutan sidebar utama', () => {
+  assert.deepEqual(labelsIn(''),
+    ['Devices', 'WA Sender', MERGED, 'Contact Management', 'Bot Auto Reply']);
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {

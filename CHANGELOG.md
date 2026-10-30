@@ -3,6 +3,41 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Contact Management: menu baru, kontak otomatis dari Blast & Schedule
+
+Menu **Contact Management** (`#/contacts`, di bawah Blast & Schedule):
+kartu Nomor Tanpa Nama / Nomor Dengan Nama / Total Nomor, tombol **Buat
+Kontak** (modal: nomor, nama, kategori, blacklist), dan tabel Nomor / Nama /
+Sumber / Kategori / Aksi dengan cari + filter sumber/kategori.
+
+- Tabel `contacts` mendapat kolom `source` (`manual` | `blast` |
+  `whatsapp`, default `whatsapp` karena semua baris lama dari pesan masuk)
+  dan `category`. Ditambahkan otomatis oleh `ContactRepo::ensureColumns()`
+  dan ada di `schema.sql`.
+- `POST /blast/campaigns` memanggil `ContactRepo::saveFromBlast()` setelah
+  kampanye dibuat: nomor baru tersimpan dengan sumber Blast & Schedule, tanpa
+  nama = NULL (tampil **No Name**). Kontak yang sudah ada **tidak ditimpa**
+  nama maupun sumbernya; hanya nama yang masih kosong yang diisi. Gagal
+  menyimpan kontak hanya dicatat, tidak membuat blast tampak gagal.
+- Blast ke nomor tanpa nama sudah jalan sebelumnya (`{nama}` -> "Kak");
+  tidak diubah.
+- Kategori tetap: Pelanggan, Prospek, Reseller, Supplier, Lainnya
+  (`ContactRepo::CATEGORIES`; test menyamakan daftar JS dengan PHP).
+- Blacklist bisa diatur lagi dari modal kontak. Sejak WA Contact Saver
+  dihapus, Blast dan WA Sender menolak nomor blacklist tapi tidak ada tempat
+  untuk mengaturnya.
+- Grup WhatsApp tidak ditampilkan (`personal=1`) dan tidak ikut dihitung.
+- Endpoint baru: `GET /contacts/stats`, `POST /contacts`,
+  `DELETE /contacts/{id}`; `PUT /contacts/{id}` menerima `category`, dan
+  nama kosong disimpan NULL supaya kembali "No Name".
+
+Test: `php/tests/test_contacts.php` (19 assertion), `contactsPage.test.js`.
+Test PHP sempat salah sendiri: `$row['display_name'] ?? 'x'` selalu `'x'`
+untuk NULL, jadi assertion "disimpan NULL" tidak akan pernah lulus.
+
+Mutation test: `saveFromBlast` dibuat selalu menimpa nama ->
+`test_contacts.php` 3 FAIL dari 19; dipasang lagi -> 19 PASS.
+
 ## WA Sender: kotak peringatan anti-ban di modal Buat Pesan dihapus
 
 Supaya modal lebih bersih. Batasnya tetap berlaku di Node.js dan tetap
