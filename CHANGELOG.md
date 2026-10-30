@@ -10,6 +10,14 @@ bisa diatur di Pengaturan > Batas Anti-Ban; yang dihapus hanya kotak
 informasinya. `Api.settings()` di `kirim.js` ikut dibuang karena satu-satunya
 pemakainya kotak itu - halaman ini sekarang satu request lebih sedikit.
 
+Insiden: commit `7fa3ab5` sempat RUSAK. Edit yang menghapus kotak ditolak
+hook, edit yang membuang `settings` lolos, lalu rantai `npm test | grep &&
+commit` tetap jalan karena `grep` sukses walau ada test gagal. Kotak masih
+memakai `settings` yang sudah tidak ada -> modal Buat Pesan error saat
+dibuka, dan salinan XAMPP ikut rusak sampai commit berikutnya.
+Assertion `fmtSec(settings.MESSAGE_DELAY_MIN)` di `frontend.test.js` dibuang
+karena kotak yang dijaganya memang sudah dihapus; cek `fmtTime` tetap ada.
+
 ## Modal Buat Device: Nama Tampilan paling atas
 
 Urutan field jadi Nama Tampilan -> Nomor HP -> Device Code -> Device ID.

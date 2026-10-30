@@ -145,6 +145,6 @@ test('kirim.js tidak memaksa fmtTime pada nilai numerik', () => {
   const src = fs.readFileSync(path.join(PHP_DIR, 'pages', 'kirim.js'), 'utf8');
   assert.ok(!/fmtTime\(settings\.MESSAGE_DELAY/.test(src),
     'fmtTime()-cutting "3000" menghasilkan "3 - 7" tanpa satuan; pakai fmtSec()');
-  assert.ok(/fmtSec\(settings\.MESSAGE_DELAY_MIN\)/.test(src),
-    'kirim.js harus memakai fmtSec() untuk delay');
+  // Kotak "Batas anti-ban" yang menampilkan delay sudah dihapus dari modal
+  // Buat Pesan (lihat kirimPage.test.js), jadi tidak ada lagi fmtSec() di sini.
 });

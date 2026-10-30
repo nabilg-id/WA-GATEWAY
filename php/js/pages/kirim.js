@@ -56,13 +56,6 @@ const PageKirim = {
               el('label', { text: 'Isi Pesan *' }),
               el('textarea', { id: 'sendText', placeholder: 'Tulis pesan...', required: true }),
               el('div', { class: 'help', text: 'Maksimal 4096 karakter. Nomor otomatis diubah ke format 62xx.' })
-            ]),
-            el('div', { class: 'alert alert-warn', style: 'margin-bottom:14px' }, [
-              el('strong', { text: 'Batas anti-ban: ' }),
-              'delay ' + fmtSec(settings.MESSAGE_DELAY_MIN) + ' - ' + fmtSec(settings.MESSAGE_DELAY_MAX)
-                + ' · maks ' + fmtNum(settings.MAX_MESSAGES_PER_MINUTE || 20) + '/menit'
-                + ' · ' + fmtNum(settings.MAX_MESSAGES_PER_HOUR || 500) + '/jam'
-                + ' · ' + fmtNum(settings.MAX_PER_RECIPIENT_HOUR || 10) + '/nomor/jam.'
             ])
           ]);
           if (body) body.appendChild(modalForm);
