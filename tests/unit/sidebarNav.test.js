@@ -120,12 +120,6 @@ test('WA Schedule hanya ada di satu group', () => {
 // urutan di dalam group
 // ---------------------------------------------------------------------------
 
-test('urutan di group WhatsApp: Sender -> Schedule -> Blast -> WA Bot', () => {
-  assert.deepEqual(labelsIn('WhatsApp'), ['WA Sender', 'WA Schedule', 'WA Blast', 'WA Bot'],
-    'urutan mengikuti urutan pemakaian: kirim manual, lalu broadcast terjadwal, '
-    + 'lalu blast feedback, lalu bot balasan otomatis');
-});
-
 test('Devices adalah item pertama sidebar', () => {
   // Alur pakai dimulai dari scan QR; tanpa device terhubung menu lain belum
   // bisa dipakai, jadi Devices tidak boleh tenggelam di bawah Manajemen.
@@ -133,6 +127,16 @@ test('Devices adalah item pertama sidebar', () => {
   assert.equal(first.label, 'Devices', 'item pertama sekarang: ' + first.label);
   assert.equal(first.route, '/devices');
   assert.equal(first.badge, 'deviceBadge', 'badge device harus ikut pindah');
+});
+
+test('urutan di group Umum: Devices -> WA Sender', () => {
+  assert.deepEqual(labelsIn('Umum'), ['Devices', 'WA Sender'],
+    'WA Sender sekarang di group Umum, setelah Devices');
+});
+
+test('urutan di group WhatsApp: Schedule -> Blast -> WA Bot', () => {
+  assert.deepEqual(labelsIn('WhatsApp'), ['WA Schedule', 'WA Blast', 'WA Bot'],
+    'WA Sender sudah pindah ke Umum; WhatsApp dimulai dari jadwal');
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
