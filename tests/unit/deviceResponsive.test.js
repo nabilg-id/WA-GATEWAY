@@ -45,9 +45,23 @@ test('setiap kolom device punya data-label', () => {
   const row = fnBody('deviceRow');
   const tds = row.match(/el\('td'/g) || [];
   const labelled = row.match(/el\('td', \{[^}]*'data-label'/g) || [];
-  assert.ok(tds.length >= 8, 'jumlah td tidak masuk akal: ' + tds.length);
+  assert.ok(tds.length >= 5, 'jumlah td tidak masuk akal: ' + tds.length);
   assert.equal(labelled.length, tds.length,
     'ada td tanpa data-label: di HP kolom itu tampil tanpa judul');
+});
+
+test('tabel device ringkas: 5 kolom, bukan 8', () => {
+  // 8 kolom + 5 tombol membuat tabel melebar di laptop dan jadi 8 baris
+  // label per device di HP. ID ikut di sel Device, Terakhir Seen di sel
+  // Status, Rule + Pesan jadi satu kolom Aktivitas.
+  const labels = (fnBody('deviceRow').match(/'data-label': '([^']+)'/g) || [])
+    .map((s) => s.split("'")[3]);
+  assert.deepEqual(labels, ['Device', 'Nomor', 'Status', 'Aktivitas', 'Aksi']);
+  assert.ok(/'#' \+ d\.id/.test(fnBody('deviceRow')), 'ID tetap terlihat di sel Device');
+});
+
+test('tombol QR ditonjolkan kalau device belum terhubung', () => {
+  assert.ok(/d\.status !== 'connected'/.test(fnBody('deviceRow')));
 });
 
 test('tabel table-stack jadi kartu berlabel saat kotaknya sempit', () => {

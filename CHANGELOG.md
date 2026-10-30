@@ -3,6 +3,25 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Devices: tabel Riwayat Device diringkas jadi 5 kolom
+
+Tabel 8 kolom + 5 tombol melebar di laptop dan di HP jadi 8 baris label per
+device. Sekarang 5 kolom:
+
+- **Device**: nama + `#id · device_code` (ID tetap terlihat, karena
+  `devices.id` dan `device_code` sering tertukar).
+- **Nomor**, **Status** (badge + "aktif x menit lalu" + catatan gateway),
+  **Aktivitas** ("3 rule · 120 pesan"), **Aksi**.
+- Tombol aksi dibungkus `.device-actions` (flex, wrap) - bukan `td` yang
+  di-flex, karena itu merusak tata letak tabel di desktop. Di mode kartu
+  tombol rata kiri selebar kartu.
+- Tombol **QR** jadi `btn-primary` kalau device belum `connected`: langkah
+  berikutnya pasti scan QR. Tombol "ID" diberi nama "Ubah ID";
+  `data-action="device-hash"` tidak berubah karena dipakai `changeDeviceId`.
+
+Test: `deviceResponsive.test.js` - batas "minimal 8 td" diganti 5, ditambah
+test daftar kolom dan tombol QR yang ditonjolkan.
+
 ## Token bridge Node.js bisa dilihat setelah password
 
 - `POST /settings/gateway-token/reveal {password}`: admin saja (sama dengan
