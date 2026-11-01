@@ -3,6 +3,35 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: batas anti-ban akhirnya berlaku + cek blacklist saat dispatch
+
+Temuan: batas "pesan/menit, pesan/jam, pesan/nomor/jam" di Pengaturan
+hanya dicek di WA Sender (`routes/send.php`). Blast menulis ke
+`scheduled_messages`, lalu dispatch (`POST /gateway/schedules/dispatch`)
+memindahkannya ke `message_queue` TANPA cek kuota - delay custom 5 detik =
+~720 pesan/jam dari satu nomor, dan dua kampanye jalan bersamaan berlipat.
+
+- Logika dispatch pindah ke `ScheduleRepo::dispatchDue()` (route tinggal
+  memanggilnya dalam satu transaksi, sama seperti sebelumnya).
+- Sebelum masuk antrean: nomor blacklist -> `cancelled` (nomor bisa minta
+  berhenti SETELAH dijadwalkan); kuota per menit / per jam per device dan
+  per penerima per jam -> DITUNDA (kembali `pending`, `scheduled_at` mundur
+  60/600 detik, alasan di `error`). Tidak dibuang: blast tetap selesai,
+  hanya lebih lambat.
+- Kuota menghitung antrean `pending + processing + sent`. `checkSendQuota`
+  lama hanya menghitung `processing + sent`, jadi pesan yang baru masuk
+  antrean tidak terhitung dan satu dispatch bisa memasukkan 200 pesan.
+- Respons dispatch menambah `deferred`.
+- Diverifikasi: dispatch dipicu Node (`index.js` -> `ScheduleDispatcher.start()`
+  tiap `SCHEDULE_POLL_INTERVAL_SEC`), bukan browser. Blast tetap jalan saat
+  dashboard ditutup selama Node hidup dan hosting bisa dijangkau.
+
+Test: `php/tests/test_dispatch_safety.php` (14 assertion, skip kalau ada
+jadwal asli yang sudah due supaya tidak ikut terkirim).
+
+Mutation test: cek kuota per menit dimatikan -> 7 FAIL dari 14; dipasang
+lagi -> 14 PASS.
+
 ## Devices: detail device lengkap
 
 Kolom Status memotong catatan gateway (`truncate(..., 40)`), jadi alasan

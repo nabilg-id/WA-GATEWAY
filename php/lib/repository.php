@@ -2240,6 +2240,146 @@ final class ScheduleRepo
     }
 
     /**
+     * Pindahkan jadwal yang sudah waktunya ke message_queue - dengan pengaman.
+     *
+     * Dipanggil Node (POST /gateway/schedules/dispatch), bukan browser, jadi
+     * jalan terus walau dashboard ditutup. Sebelum sebuah pesan masuk antrean:
+     *   1. Nomor blacklist (termasuk yang membalas STOP setelah dijadwalkan)
+     *      -> dibatalkan, tidak dikirim.
+     *   2. Kuota device per menit / per jam dan kuota per penerima per jam
+     *      -> DITUNDA: kembali pending dengan jadwal mundur. Tidak dibuang,
+     *      jadi blast tetap selesai, hanya lebih lambat.
+     * Dulu batas ini hanya dicek di WA Sender; blast lolos tanpa batas.
+     *
+     * Kuota menghitung antrean yang belum gagal/batal (pending + processing +
+     * sent): pesan yang baru masuk antrean pasti akan terkirim, jadi harus
+     * ikut terhitung - kalau tidak, satu dispatch bisa memasukkan 200 pesan
+     * sekaligus tanpa pernah menyentuh batas.
+     *
+     * @return array{dispatched:int, skipped:int, failed:int, deferred:int}
+     */
+    public function dispatchDue(int $limit, ?string $now = null): array
+    {
+        $at      = $now ?? date('Y-m-d H:i:s');
+        $claimed = $this->claimDue($limit, $at);
+        $stats   = ['dispatched' => 0, 'skipped' => 0, 'failed' => 0, 'deferred' => 0];
+        if ($claimed === []) {
+            return $stats;
+        }
+
+        $perMinute = max(1, Settings::getInt('MAX_MESSAGES_PER_MINUTE', 20));
+        $perHour   = max(1, Settings::getInt('MAX_MESSAGES_PER_HOUR', 500));
+        $perTarget = max(1, Settings::getInt('MAX_PER_RECIPIENT_HOUR', 10));
+        $minuteAgo = date('Y-m-d H:i:s', strtotime($at) - 60);
+        $hourAgo   = date('Y-m-d H:i:s', strtotime($at) - 3600);
+        $live      = "status IN ('pending','processing','sent')";
+
+        // next_attempt_at terakhir per device: pesan berikutnya dijadwalkan
+        // relatif terhadap ini, bukan terhadap "sekarang".
+        $lastAt = [];
+
+        foreach ($claimed as $row) {
+            $id   = (int) $row['id'];
+            $code = (string) $row['device_code'];
+            $jid  = (string) $row['target_jid'];
+
+            if (Repo::devices()->findByCode($code) === null) {
+                $this->markResult($id, false, 'Device ' . $code . ' tidak ada atau sudah dihapus. '
+                    . 'Jadwal dibatalkan - pilih device lain lalu import ulang.');
+                $stats['skipped']++;
+                continue;
+            }
+
+            if ($jid !== '' && Repo::contacts()->isBlacklisted($jid)) {
+                Db::query(
+                    "UPDATE scheduled_messages SET status = 'cancelled', error = ? WHERE id = ?",
+                    ['Nomor di-blacklist (minta berhenti / STOP) - tidak dikirim.', $id]
+                );
+                $stats['skipped']++;
+                continue;
+            }
+
+            $wait = 0;
+            $why  = '';
+            $cMin = (int) Db::fetchValue(
+                "SELECT COUNT(*) FROM message_queue WHERE device_code = ? AND {$live} AND created_at >= ?",
+                [$code, $minuteAgo]
+            );
+            if ($cMin >= $perMinute) {
+                $wait = 60;
+                $why  = "Kuota {$perMinute} pesan/menit per device tercapai, ditunda.";
+            } else {
+                $cHour = (int) Db::fetchValue(
+                    "SELECT COUNT(*) FROM message_queue WHERE device_code = ? AND {$live} AND created_at >= ?",
+                    [$code, $hourAgo]
+                );
+                if ($cHour >= $perHour) {
+                    $wait = 600;
+                    $why  = "Kuota {$perHour} pesan/jam per device tercapai, ditunda.";
+                } elseif ($jid !== '') {
+                    $cTarget = (int) Db::fetchValue(
+                        "SELECT COUNT(*) FROM message_queue
+                         WHERE device_code = ? AND target_jid = ? AND {$live} AND created_at >= ?",
+                        [$code, $jid, $hourAgo]
+                    );
+                    if ($cTarget >= $perTarget) {
+                        $wait = 600;
+                        $why  = "Kuota {$perTarget} pesan/jam ke nomor ini tercapai, ditunda.";
+                    }
+                }
+            }
+            if ($wait > 0) {
+                Db::query(
+                    "UPDATE scheduled_messages
+                     SET status = 'pending', dispatched_at = NULL, scheduled_at = ?, error = ?
+                     WHERE id = ?",
+                    [date('Y-m-d H:i:s', strtotime($at) + $wait), $why, $id]
+                );
+                $stats['deferred']++;
+                continue;
+            }
+
+            $gapMin = max(Schedule::GAP_FLOOR, (int) $row['delay_min_sec']);
+            $gapMax = max($gapMin, (int) $row['delay_max_sec']);
+            $nextAt = $at;
+            if (isset($lastAt[$code])) {
+                $nextAt = Schedule::nextSendAt($lastAt[$code], $gapMin, $gapMax);
+                // Tidak boleh mundur ke masa lalu; worker tetap memberi jeda.
+                if ($nextAt < $at) {
+                    $nextAt = $at;
+                }
+            }
+
+            try {
+                $queueId = Db::insert('message_queue', [
+                    'device_code'     => $code,
+                    'target_jid'      => $row['target_jid'],
+                    'target_phone'    => $row['target_phone'],
+                    'text'            => $row['text'],
+                    'message_type'    => 'text',
+                    'source'          => 'schedule',
+                    'status'          => 'pending',
+                    'priority'        => 90,
+                    'next_attempt_at' => $nextAt,
+                    'created_by'      => $row['created_by'],
+                    'created_at'      => $at,
+                ]);
+            } catch (Throwable $e) {
+                // Satu baris gagal tidak boleh membatalkan seluruh dispatch.
+                $this->markResult($id, false, 'Gagal masuk antrean: ' . $e->getMessage());
+                $stats['failed']++;
+                continue;
+            }
+
+            Db::query('UPDATE scheduled_messages SET queue_id = ?, error = NULL WHERE id = ?', [$queueId, $id]);
+            $lastAt[$code] = $nextAt;
+            $stats['dispatched']++;
+        }
+
+        return $stats;
+    }
+
+    /**
      * Tandai hasil setelah worker benar-benar mengirim (atau gagal).
      */
     public function markResult(int $id, bool $ok, string $error = ''): void

@@ -34,6 +34,7 @@ $suites = [
     ['file' => __DIR__ . '/test_blast.php', 'label' => 'WA Blast & Schedule (repo)'],
     ['file' => __DIR__ . '/test_gemini_reveal.php', 'label' => 'Kunci Gemini (lihat setelah password)'],
     ['file' => __DIR__ . '/test_contacts.php', 'label' => 'Contact Management (repo)'],
+    ['file' => __DIR__ . '/test_dispatch_safety.php', 'label' => 'Dispatch jadwal (kuota + blacklist)'],
     ['file' => __DIR__ . '/test_safety.php',   'label' => 'Keamanan + endpoint destruktif'],
 ];
 

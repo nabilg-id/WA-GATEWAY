@@ -256,83 +256,10 @@ $R->post('/api/v1/gateway/schedules/dispatch', function (array $p): void {
     $limit = max(1, min(200, Validate::int($body, 'limit', 50)));
     $now   = date('Y-m-d H:i:s');
 
-    $claimed = Repo::schedules()->claimDue($limit, $now);
-    if ($claimed === []) {
-        ApiResponse::ok([
-            'dispatched'    => 0,
-            'skipped'       => 0,
-            'remaining_due' => 0,
-        ]);
-    }
-
-    $stats = Db::transaction(static function () use ($claimed, $now): array {
-        $dispatched = 0;
-        $skipped    = 0;
-        $failed     = 0;
-
-        // next_attempt_at terakhir per device: pesan berikutnya dijadwalkan
-        // relatif terhadap ini, bukan terhadap "sekarang".
-        $lastAt = [];
-
-        foreach ($claimed as $row) {
-            $id     = (int) $row['id'];
-            $code   = (string) $row['device_code'];
-
-            $device = Repo::devices()->findByCode($code);
-            if ($device === null) {
-                Repo::schedules()->markResult(
-                    $id,
-                    false,
-                    'Device ' . $code . ' tidak ada atau sudah dihapus. '
-                    . 'Jadwal dibatalkan - pilih device lain lalu import ulang.'
-                );
-                $skipped++;
-                continue;
-            }
-
-            $gapMin = max(Schedule::GAP_FLOOR, (int) $row['delay_min_sec']);
-            $gapMax = max($gapMin, (int) $row['delay_max_sec']);
-
-            $nextAt = $now;
-            if (isset($lastAt[$code])) {
-                $nextAt = Schedule::nextSendAt($lastAt[$code], $gapMin, $gapMax);
-                // Jadwal tidak boleh mundur ke masa lalu: kalau gap yang
-                // terjadi sangat kecil dan antrean sudah lewat, worker akan
-                // mengambilnya pada poll berikutnya - tetap dengan jeda.
-                if ($nextAt < $now) {
-                    $nextAt = $now;
-                }
-            }
-
-            try {
-                $queueId = Db::insert('message_queue', [
-                    'device_code'     => $code,
-                    'target_jid'      => $row['target_jid'],
-                    'target_phone'    => $row['target_phone'],
-                    'text'            => $row['text'],
-                    'message_type'    => 'text',
-                    'source'          => 'schedule',
-                    'status'          => 'pending',
-                    'priority'        => 90,
-                    'next_attempt_at' => $nextAt,
-                    'created_by'      => $row['created_by'],
-                    'created_at'      => $now,
-                ]);
-            } catch (Throwable $e) {
-                // Satu baris gagal (mis. teks melebihi kolom) tidak boleh
-                // membatalkan seluruh dispatch - sisa jadwal tetap jalan.
-                Repo::schedules()->markResult($id, false, 'Gagal masuk antrean: ' . $e->getMessage());
-                $failed++;
-                continue;
-            }
-
-            Db::query('UPDATE scheduled_messages SET queue_id = ? WHERE id = ?', [$queueId, $id]);
-
-            $lastAt[$code] = $nextAt;
-            $dispatched++;
-        }
-
-        return ['dispatched' => $dispatched, 'skipped' => $skipped, 'failed' => $failed];
+    // Semua pengaman (blacklist + kuota anti-ban) ada di dispatchDue.
+    // Satu transaksi: masuk antrean + queue_id + status jadwal berubah bersama.
+    $stats = Db::transaction(static function () use ($limit, $now): array {
+        return Repo::schedules()->dispatchDue($limit, $now);
     });
 
     // Sisa yang masih due akan diambil pada panggilan berikutnya (limit
@@ -348,6 +275,7 @@ $R->post('/api/v1/gateway/schedules/dispatch', function (array $p): void {
             'dispatched' => $stats['dispatched'],
             'skipped'    => $stats['skipped'],
             'failed'     => $stats['failed'],
+            'deferred'   => $stats['deferred'],
             'remaining'  => $remaining,
         ]);
     }
@@ -356,6 +284,7 @@ $R->post('/api/v1/gateway/schedules/dispatch', function (array $p): void {
         'dispatched'    => $stats['dispatched'],
         'skipped'       => $stats['skipped'],
         'failed'        => $stats['failed'],
+        'deferred'      => $stats['deferred'],
         'remaining_due' => $remaining,
     ]);
 });
