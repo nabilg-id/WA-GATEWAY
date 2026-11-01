@@ -3,6 +3,24 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: tombol Hentikan
+
+Sebelumnya blast yang sudah jalan tidak bisa dihentikan dari dashboard.
+Tombol **Hentikan** (daftar blast + modal Detail, dengan konfirmasi) memanggil
+`POST /blast/campaigns/{id}/cancel` -> `BlastRepo::cancelCampaign()`.
+
+- Yang dibatalkan: jadwal `pending`, jadwal `queued` yang baris antreannya
+  masih `pending`, dan baris `message_queue` itu sendiri. `cancelBatch` lama
+  hanya menyentuh `pending`, jadi pesan yang sudah dipindah dispatcher ke
+  antrean tetap terkirim walau "dibatalkan".
+- Yang tidak bisa dibatalkan: yang sudah terkirim, dan yang sedang
+  `processing` (sedang dikirim worker, paling banyak satu per device).
+- Status kampanye jadi `cancelled`, tampil **Dihentikan**; tombol hanya
+  muncul selama masih ada pesan yang belum terkirim. Tercatat di audit.
+
+Mutation test: pembatalan baris antrean dimatikan -> `test_blast.php` 3 FAIL
+dari 20; dipasang lagi -> 20 PASS.
+
 ## Blast & Schedule: batas anti-ban akhirnya berlaku + cek blacklist saat dispatch
 
 Temuan: batas "pesan/menit, pesan/jam, pesan/nomor/jam" di Pengaturan

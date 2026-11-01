@@ -118,4 +118,41 @@ T::eq('detail: status kirim ikut scheduled_messages', 'sent', $byPhone['62812111
 T::eq('detail: alasan gagal tampil', 'Nomor tidak terdaftar', $byPhone['6281211110002']['send_error'] ?? null);
 T::eq('detail: tidak tercampur kampanye lain', 2, count($rec['items']));
 
+// --- Hentikan blast -----------------------------------------------------------
+// cancelBatch lama hanya membatalkan jadwal 'pending'. Pesan yang sudah
+// dipindah dispatcher ke antrean (belum terkirim) tetap jalan - tombol
+// Hentikan yang hanya membatalkan sebagian itu menyesatkan.
+register_shutdown_function(static function (): void {
+    Db::query("DELETE FROM message_queue WHERE device_code = 'test_blast_dev'");
+});
+$stop = BlastRepo::createCampaign([
+    'name' => 'Uji Hentikan', 'device_code' => 'test_blast_dev', 'message' => 'x',
+    'start_at' => '2099-01-01 08:00:00',
+], [['phone' => '081211110021'], ['phone' => '081211110022'], ['phone' => '081211110023']]);
+$campaignIds[] = (int) $stop['id'];
+$rowsS = Db::fetchAll('SELECT id, target_phone, target_jid FROM scheduled_messages
+                       WHERE batch_code LIKE ? ORDER BY id', ['blast\_' . (int) $stop['id'] . '\_%']);
+// baris 1 sudah terkirim, baris 2 sudah di antrean, baris 3 masih menunggu jadwal.
+Db::query("UPDATE scheduled_messages SET status = 'sent' WHERE id = ?", [$rowsS[0]['id']]);
+$qid = Db::insert('message_queue', [
+    'device_code' => 'test_blast_dev', 'target_jid' => $rowsS[1]['target_jid'],
+    'target_phone' => $rowsS[1]['target_phone'], 'text' => 'x', 'message_type' => 'text',
+    'source' => 'schedule', 'status' => 'pending', 'priority' => 90,
+    'next_attempt_at' => '2099-01-01 08:00:00', 'created_at' => date('Y-m-d H:i:s'),
+]);
+Db::query("UPDATE scheduled_messages SET status = 'queued', queue_id = ? WHERE id = ?", [$qid, $rowsS[1]['id']]);
+
+$res = BlastRepo::cancelCampaign((int) $stop['id']);
+$sOf = static function ($id): ?string {
+    return Db::fetchValue('SELECT status FROM scheduled_messages WHERE id = ?', [$id]);
+};
+T::eq('hentikan: 2 pesan yang belum terkirim dibatalkan', 2, $res['cancelled']);
+T::eq('yang sudah terkirim tidak diubah', 'sent', $sOf($rowsS[0]['id']));
+T::eq('yang sudah di antrean ikut dibatalkan', 'cancelled', $sOf($rowsS[1]['id']));
+T::eq('baris antreannya juga dibatalkan (worker tidak mengirim)', 'cancelled',
+    Db::fetchValue('SELECT status FROM message_queue WHERE id = ?', [$qid]));
+T::eq('yang masih menunggu jadwal dibatalkan', 'cancelled', $sOf($rowsS[2]['id']));
+T::eq('status kampanye jadi cancelled', 'cancelled',
+    Db::fetchValue('SELECT status FROM broadcast_campaigns WHERE id = ?', [(int) $stop['id']]));
+
 exit(T::summary());

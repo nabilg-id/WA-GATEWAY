@@ -107,6 +107,7 @@ function blastStatsGrid(q) {
 
 /** Status kampanye dihitung dari jumlah pesan, bukan kolom status. */
 function campaignState(c, now) {
+  if (c && c.status === 'cancelled') return { label: 'Dihentikan', cls: 'badge-danger' };
   const pending = Number(c.pending_count) || 0;
   if (pending === 0) return { label: 'Selesai', cls: 'badge-muted' };
   const start = c.start_at ? new Date(String(c.start_at).replace(' ', 'T')) : null;
@@ -147,10 +148,16 @@ function blastTable(rows) {
               : null
           ]),
           el('td', { 'data-label': 'Status' }, el('span', { class: 'badge ' + st.cls, text: st.label })),
-          el('td', { class: 'actions', 'data-label': 'Detail' },
+          el('td', { class: 'actions', 'data-label': 'Aksi' }, [
             el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
               PageBlast.openDetail(c);
-            } }, 'Detail'))
+            } }, 'Detail'),
+            canStop(c)
+              ? el('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: function () {
+                  PageBlast.stop(c);
+                } }, 'Hentikan')
+              : null
+          ])
         ]);
       }))
     ])
@@ -752,6 +759,33 @@ PageBlast.submit = function () {
 
 /* -------------------------------------------------------------- detail -- */
 
+/** Masih ada pesan yang belum terkirim dan belum dihentikan. */
+function canStop(c) {
+  return !!c && c.status !== 'cancelled' && (Number(c.pending_count) || 0) > 0;
+}
+
+/**
+ * Hentikan blast. Server membatalkan jadwal yang belum waktunya DAN pesan
+ * yang sudah di antrean tapi belum terkirim; yang sudah terkirim tidak bisa
+ * ditarik dari HP penerima.
+ */
+PageBlast.stop = function (c) {
+  confirmDialog({
+    title: 'Hentikan "' + (c.name || 'blast') + '"?',
+    body: el('p', { text: fmtNum(c.pending_count || 0) + ' pesan yang belum terkirim akan dibatalkan. '
+      + 'Pesan yang sudah terkirim tidak bisa ditarik kembali.' }),
+    okText: 'Hentikan Blast',
+    danger: true
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.cancelBlastCampaign(c.id).then(function (r) {
+      Toast.ok((r && r.message) || 'Blast dihentikan.');
+      Modal.close('modalBlastDetail');
+      PageBlast.load();
+    }).catch(Toast.apiError);
+  });
+};
+
 PageBlast.openDetail = function (c) {
   const title = $id('blastDetailTitle');
   if (title) title.textContent = c.name || 'Detail';
@@ -777,7 +811,11 @@ PageBlast.loadDetail = function (c) {
         el('span', { class: 'badge badge-ok', text: fmtNum(c.sent_count || 0) + ' terkirim' }),
         el('span', { class: 'badge badge-warn', text: fmtNum(c.failed_count || 0) + ' gagal' }),
         el('span', { class: 'badge badge-muted', text: fmtNum(c.pending_count || 0) + ' menunggu' }),
-        el('span', { class: 'badge badge-info', text: fmtNum(replied) + ' membalas' })
+        el('span', { class: 'badge badge-info', text: fmtNum(replied) + ' membalas' }),
+        canStop(c)
+          ? el('button', { class: 'btn btn-sm btn-danger', type: 'button', style: 'margin-left:auto',
+              onclick: function () { PageBlast.stop(c); } }, 'Hentikan')
+          : null
       ]),
       el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px' }, [
         el('div', { class: 'cell-sub', text: 'Isi pesan' }),

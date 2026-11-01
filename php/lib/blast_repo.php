@@ -222,6 +222,50 @@ final class BlastRepo
     }
 
     /**
+     * Hentikan blast: batalkan SEMUA pesan yang belum terkirim.
+     *
+     * Tiga keadaan pesan yang belum terkirim, dan ketiganya harus berhenti:
+     *   - scheduled_messages 'pending'  : belum waktunya
+     *   - scheduled_messages 'queued'   : sudah dipindah dispatcher ke
+     *     message_queue tapi worker belum mengirim (next_attempt_at nanti)
+     *   - message_queue 'pending'       : baris antrean dari jadwal 'queued'
+     * cancelBatch lama hanya menyentuh yang pertama, jadi tombol "Hentikan"
+     * yang memakainya tetap mengirim semua yang sudah di antrean. Pesan yang
+     * sedang 'processing' (detik ini sedang dikirim worker) tidak bisa
+     * ditarik - paling banyak satu per device.
+     *
+     * @return array{cancelled:int}
+     */
+    public static function cancelCampaign(int $campaignId, string $reason = 'Dihentikan dari dashboard'): array
+    {
+        // '_' di-escape supaya LIKE tidak ikut mencocokkan kampanye lain.
+        $like   = 'blast\_' . $campaignId . '\_%';
+        $reason = mb_substr($reason, 0, 255);
+
+        return Db::transaction(static function () use ($campaignId, $like, $reason): array {
+            Db::query(
+                "UPDATE message_queue q JOIN scheduled_messages s ON s.queue_id = q.id
+                 SET q.status = 'cancelled', q.error = ?
+                 WHERE s.batch_code LIKE ? AND s.status = 'queued' AND q.status = 'pending'",
+                [$reason, $like]
+            );
+            $queued = Db::query(
+                "UPDATE scheduled_messages s JOIN message_queue q ON q.id = s.queue_id
+                 SET s.status = 'cancelled', s.error = ?
+                 WHERE s.batch_code LIKE ? AND s.status = 'queued' AND q.status = 'cancelled'",
+                [$reason, $like]
+            )->rowCount();
+            $pending = Db::query(
+                "UPDATE scheduled_messages SET status = 'cancelled', error = ?
+                 WHERE batch_code LIKE ? AND status = 'pending'",
+                [$reason, $like]
+            )->rowCount();
+            Db::query("UPDATE broadcast_campaigns SET status = 'cancelled' WHERE id = ?", [$campaignId]);
+            return ['cancelled' => $queued + $pending];
+        });
+    }
+
+    /**
      * Penerima satu kampanye: status kirim dari scheduled_messages,
      * balasan dari broadcast_recipients.
      *

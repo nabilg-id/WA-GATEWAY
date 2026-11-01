@@ -188,3 +188,20 @@ test('tombol Kontak membuka modal List Kontak: cari, centang, SIMPAN', () => {
     'daftar sama dengan Contact Management, tanpa nomor blacklist');
   assert.ok(!/class: 'blastContact'/.test(SRC), 'daftar centang lama di dalam modal Blast diganti');
 });
+
+// ---------------------------------------------------------------------------
+// Hentikan blast
+// ---------------------------------------------------------------------------
+
+test('blast yang dihentikan berstatus Dihentikan, bukan Berjalan', () => {
+  const now = new Date('2026-10-30T10:00:00');
+  assert.equal(campaignState({ status: 'cancelled', pending_count: 3 }, now).label, 'Dihentikan');
+  assert.equal(campaignState({ status: 'cancelled', pending_count: 0 }, now).label, 'Dihentikan');
+});
+
+test('tombol Hentikan memanggil endpoint batal, dengan konfirmasi', () => {
+  assert.ok(SRC.includes("'Hentikan'"), 'tombol Hentikan ada');
+  assert.ok(/Api\.cancelBlastCampaign\(/.test(SRC));
+  const fn = SRC.slice(SRC.indexOf('PageBlast.stop = function'));
+  assert.ok(/confirmDialog\(/.test(fn.slice(0, 900)), 'harus ada konfirmasi sebelum menghentikan');
+});

@@ -352,6 +352,7 @@ const Api = {
   blastStats() { return Api.get('/blast/stats'); },
   blastCampaigns(params) { return Api.get('/blast/campaigns' + qs(params)); },
   createBlastCampaign(data) { return Api.post('/blast/campaigns', data); },
+  cancelBlastCampaign(id) { return Api.post('/blast/campaigns/' + encodeURIComponent(id) + '/cancel', {}); },
   blastRecipients(campaignId, params) {
     return Api.get('/blast/campaigns/' + encodeURIComponent(campaignId) + '/recipients' + qs(params));
   },

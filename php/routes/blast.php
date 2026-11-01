@@ -81,6 +81,33 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
 // ---------------------------------------------------------------------------
 // GET /api/v1/blast/stats - Terkirim / gagal / total pesan blast
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// POST /api/v1/blast/campaigns/{id}/cancel - Hentikan blast yang belum selesai
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/blast/campaigns/{id}/cancel', function (array $p): void {
+    $user = Auth::require();
+    $id   = (int) $p['id'];
+
+    $campaign = Db::fetchOne('SELECT id, name FROM broadcast_campaigns WHERE id = ? LIMIT 1', [$id]);
+    if ($campaign === null) {
+        ApiResponse::notFound('Blast tidak ditemukan.');
+    }
+
+    $res = BlastRepo::cancelCampaign($id);
+    Audit::log('blast.campaign_cancelled', 'broadcast_campaigns', (string) $id, [
+        'name'      => $campaign['name'],
+        'cancelled' => $res['cancelled'],
+        'by'        => $user['username'] ?? null,
+    ]);
+
+    ApiResponse::ok([
+        'cancelled' => $res['cancelled'],
+        'message'   => $res['cancelled'] > 0
+            ? $res['cancelled'] . ' pesan yang belum terkirim dibatalkan.'
+            : 'Tidak ada pesan yang bisa dibatalkan - semuanya sudah terkirim atau sudah dihentikan.',
+    ]);
+});
+
 $R->get('/api/v1/blast/stats', function (array $p): void {
     Auth::require();
     ApiResponse::ok(BlastRepo::stats());
