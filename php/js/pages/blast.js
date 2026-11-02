@@ -786,27 +786,79 @@ PageBlast.stop = function (c) {
   });
 };
 
+// Modal Detail refresh sendiri tiap 5 detik selama terbuka. Polling yang
+// lama dihentikan dulu supaya tidak ada dua loop untuk satu modal.
 PageBlast.openDetail = function (c) {
+  if (PageBlast.detailStop) PageBlast.detailStop();
   const title = $id('blastDetailTitle');
   if (title) title.textContent = c.name || 'Detail';
   Modal.open('modalBlastDetail');
   PageBlast.loadDetail(c);
+
+  let stop = null;
+  stop = startPolling(function () {
+    const m = $id('modalBlastDetail');
+    if (!m || !m.classList.contains('open')) {
+      if (stop) stop();
+      return;
+    }
+    return refreshDetailLive(c);
+  }, 5000);
+  PageBlast.detailStop = stop;
 };
 
+/**
+ * Isi modal Detail. Bagian yang berubah (jumlah dan tabel nomor) ada di
+ * #blastDetailLive dan di-refresh berkala. Kolom WA pemilik dan isi pesan
+ * dibuat sekali di sini, supaya teks yang sedang diketik tidak hilang.
+ */
 PageBlast.loadDetail = function (c) {
   const body = $id('blastDetailBody');
   if (!body) return;
-  renderInto(body, loadingState('Memuat...'));
+  renderInto(body, el('div', {}, [
+    el('div', { id: 'blastDetailLive' }, loadingState('Memuat...')),
+    el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px' }, [
+      el('div', { class: 'cell-sub', text: 'Isi pesan' }),
+      el('div', { text: c.message || '-', style: 'white-space:pre-wrap' })
+    ]),
+    el('div', { id: 'blastOwnerSlot' })
+  ]));
 
-  Promise.all([
+  Api.settings().catch(function () { return {}; }).then(function (st) {
+    const slot = $id('blastOwnerSlot');
+    if (slot) renderInto(slot, ownerPhoneRow((st && st.OWNER_PHONE) || ''));
+  });
+
+  refreshDetailLive(c).catch(function (err) {
+    const live = $id('blastDetailLive');
+    if (live) renderInto(live, errorState(err, function () { PageBlast.loadDetail(c); }));
+  });
+};
+
+/**
+ * Ambil data kampanye terbaru dan gambar ulang bagian live modal Detail.
+ * Tidak menyentuh kolom WA pemilik atau isi pesan.
+ */
+function refreshDetailLive(c) {
+  return Promise.all([
     Api.blastRecipients(c.id, { limit: 200 }),
-    Api.settings().catch(function () { return {}; })
+    Api.blastCampaigns({ limit: 50 })
   ]).then(function (res) {
+    const fresh = ((res[1] && res[1].items) || []).filter(function (x) {
+      return Number(x.id) === Number(c.id);
+    })[0];
+    if (fresh) Object.assign(c, fresh);
+
+    const live = $id('blastDetailLive');
+    if (!live) return;
     const items = (res[0] && res[0].items) || [];
     const replied = items.filter(function (r) { return Number(r.has_replied) === 1; }).length;
+    const now = new Date();
+    const stamp = String(now.getHours()).padStart(2, '0') + ':'
+      + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
 
-    renderInto(body, el('div', {}, [
-      el('div', { class: 'chips', style: 'margin-bottom:12px' }, [
+    renderInto(live, el('div', {}, [
+      el('div', { class: 'chips', style: 'margin-bottom:6px;align-items:center' }, [
         el('span', { class: 'badge badge-info', text: fmtNum(c.total_contacts || 0) + ' nomor' }),
         el('span', { class: 'badge badge-ok', text: fmtNum(c.sent_count || 0) + ' terkirim' }),
         el('span', { class: 'badge badge-warn', text: fmtNum(c.failed_count || 0) + ' gagal' }),
@@ -817,11 +869,8 @@ PageBlast.loadDetail = function (c) {
               onclick: function () { PageBlast.stop(c); } }, 'Hentikan')
           : null
       ]),
-      el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px' }, [
-        el('div', { class: 'cell-sub', text: 'Isi pesan' }),
-        el('div', { text: c.message || '-', style: 'white-space:pre-wrap' })
-      ]),
-      ownerPhoneRow((res[1] && res[1].OWNER_PHONE) || ''),
+      el('div', { class: 'cell-sub', style: 'margin-bottom:12px',
+        text: 'Diperbarui otomatis · terakhir ' + stamp }),
       items.length
         ? el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
             el('thead', {}, el('tr', {}, [
@@ -835,10 +884,8 @@ PageBlast.loadDetail = function (c) {
           ]))
         : emptyState('Belum ada nomor', 'Daftar nomor kampanye ini kosong.', 'contact')
     ]));
-  }).catch(function (err) {
-    renderInto(body, errorState(err, function () { PageBlast.loadDetail(c); }));
   });
-};
+}
 
 /** Tanpa nomor pemilik, tombol Teruskan selalu ditolak server. */
 function ownerPhoneRow(current) {
