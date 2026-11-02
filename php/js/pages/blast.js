@@ -38,18 +38,19 @@ const PageBlast = {
     return {
       node: el('div', {}, [
         el('div', { id: 'blastStats' }, blastStatsGrid()),
-        el('div', { class: 'page-action' }, el('button', {
-          class: 'btn btn-primary', type: 'button', onclick: PageBlast.openForm
-        }, [icon('plus', 15), 'Buat Blast & Schedule'])),
         el('div', { class: 'card' }, [
-          el('div', { class: 'card-head blast-head' }, [
+          el('div', { class: 'card-head' }, [
             el('div', {}, [
               el('h3', { text: 'Blast & Schedule' }),
               el('div', { class: 'sub', id: 'blastCount', text: '' })
             ]),
-            blastFilterBar(),
-            el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.load },
-              [icon('refresh', 14), 'Refresh'])
+            el('div', { class: 'card-tools' }, [
+              blastFilterBar(),
+              el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: PageBlast.openForm },
+                [icon('plus', 14), 'Buat Blast & Schedule']),
+              el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.load },
+                [icon('refresh', 14), 'Refresh'])
+            ])
           ]),
           el('div', { id: 'blastList' }, loadingState('Memuat...'))
         ])

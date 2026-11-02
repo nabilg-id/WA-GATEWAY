@@ -3,6 +3,24 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: susunan tombol konsisten dengan Devices dan WA Sender
+
+Tombol "Buat Blast & Schedule" di Blast & Schedule sebelumnya berdiri sendiri di
+atas kartu, dan filter tidak dibungkus dengan cara yang sama seperti di menu lain.
+
+Sekarang di baris judul kartu, dalam satu wadah `card-tools`:
+- filter (cari, status, bulan, tahun, dari, sampai, reset),
+- tombol **Buat Blast & Schedule** (`btn btn-primary btn-sm`),
+- tombol **Refresh** (`btn btn-sm`).
+
+Ukuran dan urutannya sama dengan menu Devices dan WA Sender. Tidak ada lagi
+`page-action` di atas kartu. Logika tidak berubah.
+
+Test: `menuHeaderLayout.test.js` sekarang juga mencakup Blast (10/10). `npm test`
+542/542.
+
+Belum diverifikasi di browser.
+
 ## Bot Auto Reply: nomor pembalas di riwayat balasan ditampilkan lengkap
 
 Kolom **Nomor** di riwayat balasan menampilkan nama kontak (kalau ada), bukan

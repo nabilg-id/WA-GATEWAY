@@ -17,7 +17,7 @@ const PHP = path.join(__dirname, '..', '..', 'php');
 const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
 const CSS = read('css', 'app.css');
 
-const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices'];
+const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices', 'blast'];
 
 test('CSS: .card-tools sejajar di kanan judul dan hanya turun baris di layar sempit', () => {
   assert.match(CSS, /\.card-tools\s*\{[^}]*margin-left:\s*auto/, '.card-tools harus di kanan');
@@ -37,4 +37,11 @@ for (const menu of MENUS) {
 test('Jadwal: toolbar tidak lagi turun di bawah judul', () => {
   const src = read('js', 'pages', 'jadwal.js');
   assert.doesNotMatch(src, /class: 'toolbar'/);
+});
+
+test('tombol Buat dan Refresh di Blast konsisten dengan Devices dan WA Sender (btn-sm, satu baris)', () => {
+  const src = read('js', 'pages', 'blast.js');
+  assert.match(src, /class: 'btn btn-primary btn-sm'[^}]*openForm|openForm[^}]*class: 'btn btn-primary btn-sm'/,
+    'tombol Buat memakai btn-primary btn-sm');
+  assert.match(src, /class: 'btn btn-sm', type: 'button', onclick: PageBlast\.load/, 'Refresh memakai btn-sm');
 });
