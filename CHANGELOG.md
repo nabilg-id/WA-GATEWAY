@@ -3,6 +3,29 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: nomor WA pemilik bisa ditambah dari modal Detail
+
+Sebelumnya dropdown WA Pemilik memakai `GET/PUT /settings`, yang hanya
+admin. Operator mendapat 403 saat menambah atau memilih nomor, jadi tombol
+Teruskan tetap tidak punya tujuan.
+
+- Endpoint khusus blast, dibuka untuk operator (`Auth::require()`):
+  `GET /blast/owners`, `POST /blast/owners` (tambah), dan
+  `PUT /blast/owners/selected` (pilih dari daftar yang sudah ada).
+- Daftar tersimpan di `OWNER_PHONES` (dipisah koma), yang dipilih di
+  `OWNER_PHONE`. Memilih atau menambah juga menyalakan
+  `FORWARD_FEEDBACK_ENABLED`.
+- Dropdown punya pilihan **+ Tambah nomor baru...**. Kalau belum ada nomor,
+  kolom isian langsung terbuka. Kalau sudah ada, kolom disembunyikan sampai
+  dipilih.
+- Nomor divalidasi dengan `Validate::normalizePhone` (0812 -> 62812). Nomor
+  yang tidak valid ditolak dengan 422 dan tidak disimpan.
+
+Tes: `tests/unit/ownerDropdown.test.js` mengunci bahwa ketiga endpoint
+memakai `Auth::require()` (bukan `requireAdmin`) dan dropdown tidak lagi
+memanggil `Api.settings()` atau `Api.updateSettings({OWNER_...})`.
+`test_blast.php` 26/26 PASS, `npm test` 489/489 PASS.
+
 ## Blast & Schedule: tombol Hentikan
 
 Sebelumnya blast yang sudah jalan tidak bisa dihentikan dari dashboard.
