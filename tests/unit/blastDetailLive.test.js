@@ -48,7 +48,7 @@ test('polling detail sebelumnya dihentikan sebelum membuka detail lain', () => {
 
 test('refresh hanya menggambar ulang bagian yang berubah, bukan kolom pemilik', () => {
   const live = fnBody('function refreshDetailLive(');
-  assert.ok(!/ownerPhoneRow\(/.test(live), 'kolom WA pemilik tidak boleh ikut refresh');
+  assert.ok(!/ownerPhoneRow\(|renderOwnerSlot\(/.test(live), 'kolom WA pemilik tidak boleh ikut refresh');
   assert.ok(!/c\.message/.test(live), 'isi pesan tidak perlu digambar ulang');
   assert.ok(/blastDetailLive/.test(live), 'refresh menulis ke wadah khusus blastDetailLive');
 });
@@ -56,7 +56,7 @@ test('refresh hanya menggambar ulang bagian yang berubah, bukan kolom pemilik', 
 test('wadah refresh dan kolom pemilik terpisah di modal', () => {
   const load = fnBody('PageBlast.loadDetail = function');
   assert.ok(/id:\s*'blastDetailLive'/.test(load), 'wadah bagian live harus ada');
-  assert.ok(/ownerPhoneRow\(/.test(load), 'kolom pemilik dibuat sekali di loadDetail');
+  assert.ok(/renderOwnerSlot\(\)/.test(load), 'kolom pemilik dibuat sekali di loadDetail');
 });
 
 test('semua pengambilan elemen memakai $id(), tidak ada yang jadi string biasa', () => {
