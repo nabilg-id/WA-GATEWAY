@@ -3,6 +3,60 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Database: test tidak lagi menulis ke database aplikasi, dan skema dilengkapi
+
+**Akar masalah.** `config.php` menulis nama database secara tetap
+(`wa_gateway`). Env `WA_TEST_DB_NAME` hanya dipakai sebagai penjaga di
+`test_register.php`, jadi suite CLI tetap menulis ke database aplikasi. Hasilnya
+111 device `test_aibot_*` ("Uji WA BOT AI", "Uji Endpoint AI") tertinggal di
+database asli, soft-delete, dengan 222 baris `command_queue` dan 80 `ai_bots`
+ikut menumpuk.
+
+**Perbaikan kode.**
+- `Db::testDbOverride()` (`lib/db.php`): kalau `WA_TEST_DB_NAME` diset **dan**
+  proses CLI, koneksi diarahkan ke database itu. Apache dan hosting tidak
+  terpengaruh. Kalau nilainya sama dengan database aplikasi, dilempar error:
+  test menolak berjalan.
+- `TestDb::pdo()` (`tests/harness.php`) memakai fungsi yang sama.
+- `test_db_target.php` (11/11 PASS): tanpa env, env uji, bukan CLI, spasi,
+  env = database aplikasi ditolak, dan skema memuat tabel blast serta kolom users
+  Google.
+
+**Skema.** `install/schema.sql` sekarang memuat:
+- `users.email`, `users.google_id`, `uq_users_google_id`, `idx_users_email`
+  (sebelumnya hanya ditambah lewat ALTER saat runtime).
+- `broadcast_campaigns` dan `broadcast_recipients` (sebelumnya hanya dibuat
+  saat runtime oleh `BlastMigration`).
+
+Pemeriksaan: skema baru diterapkan ke database scratch sementara, lalu
+dibandingkan dengan database aplikasi. Tabel, kolom, indeks, dan foreign key
+sama semua. Scratch itu sudah dihapus.
+
+**Data (database `wa_gateway`).** Dilakukan dalam satu transaksi, setelah backup
+penuh ke `C:\xampp\backup_wa_gateway\wa_gateway_before_cleanup_20261102_130205.sql`:
+- Dihapus: 111 device dengan `device_code` `test_%` dan nama "Uji ...",
+  222 baris `command_queue` untuk kode itu, dan 80 `ai_bots` serta 56
+  `ai_rules` (lewat CASCADE).
+- Tidak disentuh: device dan data milik kamu. Ini termasuk device `TES`,
+  kampanye `TES`, riwayat pesannya, dan pesan keluar ke nomor nyata. Itu tes
+  manual kamu, bukan data uji saya, jadi tidak saya hapus tanpa konfirmasi.
+- `ai_bots.ai_model` diubah defaultnya menjadi `gemini-3.5-flash-lite`, sesuai
+  `AiBotRepo::DEFAULT_MODEL`. Data yang sudah ada tidak berubah.
+
+**Masih terbuka.**
+- Suite HTTP (`test_http`, `test_template_http`, `test_schedule_http`,
+  `test_safety`, `test_watchdog`, `test_xlsx_http`, `test_ai_bot`) tetap menulis
+  ke database aplikasi, karena request-nya dijawab Apache dan Apache memakai
+  database aplikasi. Env tidak diteruskan ke Apache. Perlu keputusan: suite HTTP
+  dijalankan terpisah atau tidak sama sekali di database aplikasi.
+- `test_unit`: `findByCode('nabil')` mengandalkan device `nabil` yang hanya ada
+  di database aplikasi. Harus dibuat sebagai fixture di test.
+- Kredensial login test juga masih menyebabkan 429 dan 401 di suite HTTP
+  (kegagalan lama, belum diperbaiki).
+
+Test: `npm test` 532/532. Suite CLI dengan `WA_TEST_DB_NAME=wa_gateway_test`
+lulus, kecuali dua assertion `nabil` yang tercatat di atas.
+
 ## Filter tanggal: tampilan lebih rapi, tanpa teks mm/dd/yyyy
 
 Picker tanggal di filter menampilkan teks placeholder `mm/dd/yyyy` dari browser

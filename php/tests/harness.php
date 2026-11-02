@@ -208,12 +208,17 @@ final class TestDb
         }
         $root = dirname(__DIR__);
         $cfg = require $root . '/config.php';
+        // Harus sama dengan Db::connect(): WA_TEST_DB_NAME mengarahkan ke database uji.
+        if (!class_exists('Db', false)) {
+            require_once $root . '/lib/db.php';
+        }
+        $dbCfg = Db::testDbOverride($cfg['db']);
         try {
             self::$pdo = new PDO(
-                'mysql:host=' . $cfg['db']['host'] . ';port=' . $cfg['db']['port']
-                    . ';dbname=' . $cfg['db']['name'] . ';charset=' . $cfg['db']['charset'],
-                $cfg['db']['user'],
-                $cfg['db']['pass'],
+                'mysql:host=' . $dbCfg['host'] . ';port=' . $dbCfg['port']
+                    . ';dbname=' . $dbCfg['name'] . ';charset=' . $dbCfg['charset'],
+                $dbCfg['user'],
+                $dbCfg['pass'],
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
             );
         } catch (Throwable $e) {

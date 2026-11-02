@@ -19,6 +19,11 @@ final class Db
      */
     public static function connect(array $cfg): PDO
     {
+        // Test CLI: WA_TEST_DB_NAME mengarahkan koneksi ke database uji. Tanpa
+        // ini, test menulis ke database aplikasi (data asli). Hanya CLI, supaya
+        // Apache dan hosting tidak pernah terpengaruh env ini.
+        $cfg = self::testDbOverride($cfg);
+
         // Pindah database harus dipaksa. Tanpa ini, connect() kedua kali
         // dengan nama database berbeda akan diam-diam mengembalikan koneksi
         // lama - test yang menggeser database akan menulis ke database yang
@@ -92,6 +97,28 @@ final class Db
      *
      * @param array $cfg config['db']
      */
+    /**
+     * Arahkan koneksi ke database uji kalau WA_TEST_DB_NAME diset dan ini CLI.
+     * Nama database aplikasi ditolak: test tidak boleh menyentuh data asli.
+     *
+     * @param array<string,mixed> $cfg
+     * @return array<string,mixed>
+     */
+    public static function testDbOverride(array $cfg, ?string $sapi = null, ?string $env = null): array
+    {
+        $sapi = $sapi ?? PHP_SAPI;
+        $env  = $env ?? (string) getenv('WA_TEST_DB_NAME');
+        $name = trim($env);
+        if ($sapi !== 'cli' || $name === '') {
+            return $cfg;
+        }
+        if ($name === (string) ($cfg['name'] ?? '')) {
+            throw new RuntimeException('WA_TEST_DB_NAME menunjuk database aplikasi (' . $name . '). Test menolak berjalan.');
+        }
+        $cfg['name'] = $name;
+        return $cfg;
+    }
+
     public static function connectWithoutDb(array $cfg): PDO
     {
         $charset = $cfg['charset'] ?? 'utf8mb4';
