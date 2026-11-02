@@ -84,4 +84,30 @@ T::eq('rule device terhapus: sumber = nama device', 'Toko Dihapus ' . $tok, $byD
 T::eq('rule manual: kategori manual', 'manual', $byDevice[$off]['kind'] ?? null);
 T::eq('rule AI: kategori ai', 'ai', $byDevice[$on]['kind'] ?? null);
 
+// Pencarian dan paging dilakukan di server, supaya rule di halaman lain
+// ikut tercari dan total mengikuti hasil cari (bukan semua rule).
+T::group('LIST RULE: cari dan paging di server');
+$rowsCari = [
+    ['kind' => 'ai', 'text' => 'Kalau ditanya HARGA, jawab 10rb'],
+    ['kind' => 'manual', 'text' => '"ongkir" -> Ongkir gratis'],
+    ['kind' => 'manual', 'text' => '"jam buka" -> Buka 08.00'],
+];
+T::eq('cari kosong = semua rule', 3, count(BotRuleList::filter($rowsCari, '')));
+T::eq('cari spasi saja = semua rule', 3, count(BotRuleList::filter($rowsCari, '   ')));
+T::eq('cari teks tidak peduli huruf besar/kecil', 1, count(BotRuleList::filter($rowsCari, 'harga')));
+T::eq('cari "ai" = kategori AI saja', 1, count(BotRuleList::filter($rowsCari, 'ai')));
+T::eq('cari "manual" = kategori manual saja', 2, count(BotRuleList::filter($rowsCari, 'manual')));
+T::eq('cari tanpa hasil', 0, count(BotRuleList::filter($rowsCari, 'tidak ada')));
+
+$hasilCari = BotRuleList::paginate($rowsCari, 1, 1, 'manual');
+T::eq('paging memakai total hasil cari, bukan semua rule', 2, $hasilCari['total']);
+T::eq('paging halaman kedua dari hasil cari', '"jam buka" -> Buka 08.00', $hasilCari['items'][0]['text'] ?? null);
+
+$semuaRule = BotRuleList::all();
+$jumlahManual = count(array_filter($semuaRule, function ($r) { return $r['kind'] === 'manual'; }));
+T::eq('page(): cari "manual" di server = jumlah rule manual di database', $jumlahManual,
+    BotRuleList::page(1000, 0, 'manual')['total']);
+T::ok('page(): cari menyaring, total lebih kecil dari semua rule',
+    BotRuleList::page(1000, 0, 'manual')['total'] < count($semuaRule));
+
 exit(T::summary());

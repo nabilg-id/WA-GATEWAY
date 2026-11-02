@@ -2677,17 +2677,52 @@ final class BotRuleList
     }
 
     /**
-     * Satu halaman LIST RULE. Total = semua rule, bukan jumlah di halaman.
+     * Satu halaman LIST RULE hasil cari. Total = jumlah yang cocok dengan $q,
+     * bukan jumlah semua rule, supaya paging tidak menjanjikan halaman kosong.
      *
      * @return array{items:array<int,array<string,mixed>>,total:int}
      */
-    public static function page(int $limit, int $offset): array
+    public static function page(int $limit, int $offset, string $q = ''): array
     {
-        $all = self::all();
+        return self::paginate(self::all(), $limit, $offset, $q);
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $all
+     * @return array{items:array<int,array<string,mixed>>,total:int}
+     */
+    public static function paginate(array $all, int $limit, int $offset, string $q): array
+    {
+        $cocok = self::filter($all, $q);
         return [
-            'items' => array_slice($all, max(0, $offset), max(1, $limit)),
-            'total' => count($all),
+            'items' => array_slice($cocok, max(0, $offset), max(1, $limit)),
+            'total' => count($cocok),
         ];
+    }
+
+    /**
+     * Saring rule. Cocok di teks (isi AI, keyword, balasan), huruf besar/kecil
+     * diabaikan. Kata "ai" atau "manual" saja menyaring kategori. Sama dengan
+     * aturan di bot.js (filterRuleRows), supaya hasil di browser dan server
+     * tidak beda.
+     *
+     * @param array<int,array<string,mixed>> $rows
+     * @return array<int,array<string,mixed>>
+     */
+    public static function filter(array $rows, string $q): array
+    {
+        $term = strtolower(trim($q));
+        if ($term === '') {
+            return array_values($rows);
+        }
+        if ($term === 'ai' || $term === 'manual') {
+            return array_values(array_filter($rows, static function ($r) use ($term) {
+                return $r['kind'] === $term;
+            }));
+        }
+        return array_values(array_filter($rows, static function ($r) use ($term) {
+            return stripos((string) $r['text'], $term) !== false;
+        }));
     }
 
     /** @param array<string,mixed> $r */

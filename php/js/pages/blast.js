@@ -926,6 +926,7 @@ PageBlast.openDetail = function (c) {
   const title = $id('blastDetailTitle');
   if (title) title.textContent = c.name || 'Detail';
   Modal.open('modalBlastDetail');
+  PageBlast.detailPaging = { limit: 20, offset: 0 };
   PageBlast.loadDetail(c);
 
   let stop = null;
@@ -970,9 +971,11 @@ PageBlast.loadDetail = function (c) {
  * Tidak menyentuh kolom WA pemilik atau isi pesan.
  */
 function refreshDetailLive(c) {
+  const pg = PageBlast.detailPaging;
   return Promise.all([
-    Api.blastRecipients(c.id, { limit: 200 }),
-    Api.blastCampaigns({ limit: 50 })
+    Api.blastRecipients(c.id, { limit: pg.limit, offset: pg.offset }),
+    Api.blastCampaigns({ limit: 50 }),
+    Api.blastRecipients(c.id, { status: 'replied', limit: 1 })
   ]).then(function (res) {
     const fresh = ((res[1] && res[1].items) || []).filter(function (x) {
       return Number(x.id) === Number(c.id);
@@ -982,10 +985,22 @@ function refreshDetailLive(c) {
     const live = $id('blastDetailLive');
     if (!live) return;
     const items = (res[0] && res[0].items) || [];
-    const replied = items.filter(function (r) { return Number(r.has_replied) === 1; }).length;
+    const total = (res[0] && res[0].total) || 0;
+    // Jumlah membalas dari server: halaman aktif hanya berisi sebagian nomor.
+    const replied = (res[2] && res[2].total) || 0;
     const now = new Date();
     const stamp = String(now.getHours()).padStart(2, '0') + ':'
       + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+    const pager = pagerBar({
+      total: total,
+      limit: pg.limit,
+      offset: pg.offset,
+      onChange: function (p) {
+        pg.limit = p.limit;
+        pg.offset = p.offset;
+        refreshDetailLive(c);
+      }
+    });
 
     renderInto(live, el('div', {}, [
       el('div', { class: 'chips', style: 'margin-bottom:6px;align-items:center' }, [
@@ -1002,7 +1017,7 @@ function refreshDetailLive(c) {
       el('div', { class: 'cell-sub', style: 'margin-bottom:12px',
         text: 'Diperbarui otomatis · terakhir ' + stamp }),
       items.length
-        ? el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
+        ? el('div', {}, [el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
             el('thead', {}, el('tr', {}, [
               el('th', { text: 'Nomor' }),
               el('th', { text: 'Jadwal' }),
@@ -1011,7 +1026,7 @@ function refreshDetailLive(c) {
               el('th', { class: 'actions', text: '' })
             ])),
             el('tbody', {}, items.map(detailRow))
-          ]))
+          ])), el('div', { id: 'blastDetailPager' }, pager)])
         : emptyState('Belum ada nomor', 'Daftar nomor kampanye ini kosong.', 'contact')
     ]));
   });

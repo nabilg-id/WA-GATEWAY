@@ -80,3 +80,12 @@ test('modal detail balasan ada di app.html dan terhubung ke bot.js', () => {
   assert.match(html, /id="botDetailDelete"/);
   assert.match(BOT, /\$id\('botDetailBody'\)/);
 });
+
+test('pencarian LIST RULE dikirim ke server, bukan hanya disaring di browser', () => {
+  // Disaring di browser, rule di halaman lain tidak ikut tercari. Pencarian
+  // dan total harus lewat parameter q ke /bot/rules.
+  assert.match(BOT, /rulePaging:\s*\{[^}]*\bq:\s*''/, 'rulePaging harus punya q');
+  assert.match(BOT, /PageBot\.rulePaging\.q\s*=/, 'kotak cari harus mengisi rulePaging.q');
+  assert.match(BOT, /PageBot\.rulePaging\.offset\s*=\s*0[\s\S]*?PageBot\.loadRules/,
+    'ganti kata cari harus kembali ke halaman pertama');
+});

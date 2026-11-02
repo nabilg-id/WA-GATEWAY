@@ -12,7 +12,9 @@ $R->get('/api/v1/bot/rules', function (array $p): void {
     $q = Validate::query();
     $limit  = max(1, min(200, Validate::int($q, 'limit', 50)));
     $offset = max(0, Validate::int($q, 'offset', 0));
-    $res = BotRuleList::page($limit, $offset);
+    // Cari di server: rule di halaman lain juga harus ikut tercari.
+    $cari = mb_substr(trim(Validate::str($q, 'q', '')), 0, 100);
+    $res = BotRuleList::page($limit, $offset, $cari);
     ApiResponse::ok(['items' => $res['items'], 'total' => $res['total'], 'limit' => $limit, 'offset' => $offset]);
 });
 

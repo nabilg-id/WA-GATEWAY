@@ -67,3 +67,17 @@ test('semua pengambilan elemen memakai $id(), tidak ada yang jadi string biasa',
   const glued = SRC.match(/[A-Za-z0-9_]\$id\(/g) || [];
   assert.deepEqual(glued, [], 'ada $id yang menempel ke kata sebelumnya (mis. Modal.close$id): ' + glued.join(', '));
 });
+
+test('detail blast dipaging, tidak memuat 200 nomor sekaligus', () => {
+  const live = fnBody('function refreshDetailLive(');
+  assert.ok(!/limit:\s*200/.test(live), 'limit 200 membuat kampanye besar terpotong diam-diam');
+  assert.ok(/detailPaging/.test(live), 'refresh memakai halaman detail');
+  assert.ok(/blastDetailPager/.test(live), 'pager nomor dirender di modal detail');
+});
+
+test('jumlah membalas diambil dari server, bukan dihitung dari halaman yang tampil', () => {
+  const live = fnBody('function refreshDetailLive(');
+  assert.ok(/status:\s*'replied'/.test(live), 'hitung balasan lewat filter status=replied');
+  assert.ok(!/items\.filter\(function \(r\) \{ return Number\(r\.has_replied\)/.test(live),
+    'jangan hitung dari items halaman aktif');
+});

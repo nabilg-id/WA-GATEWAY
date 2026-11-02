@@ -4134,3 +4134,39 @@ Empat test khusus dropdown dihapus, lima ditambahkan:
 ### Test
 - \`npm test\` 383/383 PASS
 - \`php tests/run.php\` 13 suite LULUS
+
+## 2026-11-02 - Test AI stabil; pagination detail blast dan cari LIST RULE di server
+
+### Yang berubah
+- `tests/unit/handlerAiFlow.test.js` - assertion waktu nyata (`Date.now() < 1000`)
+  diganti pemeriksaan penyebabnya: `humanTyping.loadConfig(gw).enabled` harus
+  `false`. Alasan: assertion waktu gagal kalau mesin sedang sibuk, dan suite ini
+  jalan paralel dengan file lain di `npm test`.
+- `php/lib/repository.php` (`BotRuleList`) - `filter()` menyaring rule di server
+  dengan aturan yang sama dengan `filterRuleRows()` di browser. `paginate()`
+  dan `page($limit, $offset, $q)` memakai total hasil cari, bukan semua rule.
+- `php/routes/replies.php` - `GET /api/v1/bot/rules` menerima `q`.
+- `php/js/pages/bot.js` - kotak cari LIST RULE dikirim ke server (ditunda 300 ms,
+  kembali ke halaman pertama). Rule di halaman lain sekarang ikut tercari.
+- `php/js/pages/blast.js` - detail kampanye memuat nomor per halaman (20, bisa
+  diganti) dengan pager. Sebelumnya `limit: 200` memotong kampanye besar tanpa
+  peringatan. Jumlah "membalas" diambil dari server, bukan dihitung dari halaman
+  yang tampil.
+
+### Validasi dengan mutation test
+- M1 `handlerAiFlow`: `HUMAN_TYPING` dinyalakan di fakeGateway -> test gagal dengan
+  pesan "HUMAN_TYPING di fakeGateway harus 0" (dijalankan, lalu dikembalikan)
+- M2 `BotRuleList::page()` mengabaikan `$q` -> 2 assertion gagal di
+  `test_bot_rule_list.php` (dijalankan, lalu dikembalikan)
+- Mutasi di `blast.js` dan `bot.js` belum dijalankan; test untuk keduanya
+  berbasis pemeriksaan teks sumber.
+
+### Flaky `handlerAiFlow`
+Tidak berhasil direproduksi: 5 run serial, 3 run `npm test` penuh, dan 10 run
+paralel, semuanya hijau. Perbaikan di atas dipilih karena assertion waktu adalah
+satu-satunya yang bergantung pada beban mesin. Ini perbaikan berdasarkan analisis,
+belum terbukti menghentikan kegagalan.
+
+### Test
+- `npm test`: 515/515 PASS
+- `php tests/run.php`: SEMUA SUITE LULUS (0 skip; salinan XAMPP sudah diperbarui)

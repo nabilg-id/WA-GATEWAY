@@ -13,7 +13,7 @@
 
 const PageBot = {
   paging: { limit: 20, offset: 0 },
-  rulePaging: { limit: 20, offset: 0 },
+  rulePaging: { limit: 20, offset: 0, q: '' },
   title: 'Bot Auto Reply',
   sub: 'AI dan rule manual untuk jawaban otomatis',
 
@@ -335,8 +335,10 @@ PageBot.openRuleList = function () {
   const search = $id('ruleSearch');
   if (search) {
     search.value = '';
-    search.oninput = renderRuleList;
+    search.oninput = PageBot.onRuleSearch;
   }
+  PageBot.rulePaging.q = '';
+  PageBot.rulePaging.offset = 0;
   Modal.open('modalRuleList');
   PageBot.loadRules();
   PageBot.load();
@@ -371,6 +373,21 @@ PageBot.loadRules = function () {
 };
 
 /**
+ * Kotak cari LIST RULE. Ditunda 300 ms supaya tiap ketukan tidak jadi satu
+ * permintaan; kata cari baru selalu mulai dari halaman pertama.
+ */
+PageBot.onRuleSearch = function () {
+  const search = $id('ruleSearch');
+  clearTimeout(PageBot.ruleSearchTimer);
+  PageBot.ruleSearchTimer = setTimeout(function () {
+    PageBot.rulePaging.q = search ? search.value.trim() : '';
+    PageBot.rulePaging.offset = 0;
+    PageBot.loadRules();
+  }, 300);
+};
+
+
+/**
  * Saring baris LIST RULE. Cocok di teks rule (isi AI, keyword, balasan);
  * kata "ai" / "manual" saja menyaring kategori. Di browser, bukan server:
  * kedua daftar sudah dimuat utuh untuk kartu statistik.
@@ -402,17 +419,19 @@ function renderRuleList() {
         active: Number(r.is_active) === 1 };
     }));
 
-  if (!rows.length) {
-    renderInto(content, emptyState('Belum ada rule', 'Klik "Buat Rule" untuk membuat rule pertama.', 'bot'));
-    return;
-  }
-
+  // Daftar lintas device sudah disaring server (rulePaging.q). Cara lama
+  // (data per-device) belum punya filter server, jadi disaring di sini.
   const search = $id('ruleSearch');
   const q = search ? search.value : '';
-  const shown = filterRuleRows(rows, q);
+  const shown = Array.isArray(PageBot.rules) ? rows : filterRuleRows(rows, q);
   if (!shown.length) {
-    renderInto(content, emptyState('Tidak ada rule yang cocok', 'Coba kata kunci lain.', 'bot'));
+    if (String(q).trim()) {
+      renderInto(content, emptyState('Tidak ada rule yang cocok', 'Coba kata kunci lain.', 'bot'));
+    } else {
+      renderInto(content, emptyState('Belum ada rule', 'Klik "Buat Rule" untuk membuat rule pertama.', 'bot'));
+    }
     return;
+
   }
 
   renderInto(content, el('div', { class: 'table-wrap' }, [
