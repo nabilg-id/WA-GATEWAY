@@ -74,8 +74,8 @@ test('filter satu baris dengan tombol Refresh: ada di dalam card-head, sebelum R
 });
 
 test('filter memakai gaya field yang sama dengan halaman lain (picker tanggal)', () => {
-  assert.match(SRC, /function blastDatePicker\(/, 'tanggal dibuat dengan picker yang sudah dipakai di Jadwal');
-  assert.match(SRC, /class: 'picker-field'/);
+  assert.match(SRC, /function blastDatePicker\(/, 'tanggal dibuat dengan picker bersama');
+  assert.match(SRC, /return filterDatePicker\(/, 'blastDatePicker memakai filterDatePicker (helpers.js)');
 });
 
 test('bar filter tidak turun ke baris sendiri di bawah judul', () => {

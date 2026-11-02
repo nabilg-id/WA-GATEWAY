@@ -52,8 +52,10 @@ test('statistik belum termuat tampil 0, bukan undefined', () => {
 test('kartu dan riwayat diambil dari antrean dengan source=manual', () => {
   assert.ok(/Api\.queueStats\(\{\s*source:\s*'manual'\s*\}\)/.test(SRC),
     'kartu harus memakai Api.queueStats({ source: \'manual\' })');
-  assert.ok(/Api\.queue\(\{[^}]*source:\s*'manual'/.test(SRC),
-    'riwayat harus memakai Api.queue({ source: \'manual\', ... })');
+  assert.ok(/Api\.queue\(senderHistoryQuery\(\)\)/.test(SRC),
+    'riwayat harus memakai senderHistoryQuery() (source manual + pencarian + tanggal)');
+  assert.ok(/function senderHistoryQuery\(\)[\s\S]{0,200}source:\s*'manual'/.test(SRC),
+    'senderHistoryQuery() harus tetap membatasi ke source manual');
   assert.ok(/queueStats\(params\)\s*\{\s*return Api\.get\('\/queue\/stats' \+ qs\(params\)\)/
     .test(read('core', 'api.js')), 'Api.queueStats harus meneruskan parameter');
 });

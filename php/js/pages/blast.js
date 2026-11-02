@@ -132,7 +132,8 @@ function blastMonthYearRange(month, year) {
 /** Isi filter dari form. Dibaca setiap kali daftar dimuat, termasuk polling. */
 function readBlastFilters() {
   const val = function (id) { const n = $id(id); return n ? String(n.value || '').trim() : ''; };
-  return { q: val('blastFilterQ'), state: val('blastFilterState'), from: val('blastFilterFrom'), to: val('blastFilterTo') };
+  return Object.assign({ q: val('blastFilterQ'), state: val('blastFilterState'), from: '', to: '' },
+    readDateFilter('blastFilterFrom', 'blastFilterTo'));
 }
 
 function blastFilterActive(f) {
@@ -144,8 +145,8 @@ function blastFilterBar() {
   const states = [['', 'Semua status'], ['berjalan', 'Berjalan'], ['terjadwal', 'Terjadwal'],
     ['selesai', 'Selesai'], ['dihentikan', 'Dihentikan']];
   return el('div', { class: 'blast-filters' }, [
-    el('input', { type: 'search', id: 'blastFilterQ', placeholder: 'Cari nama blast...',
-      'aria-label': 'Cari nama blast', oninput: onBlastSearchInput }),
+    searchToggle({ id: 'blastFilterQ', placeholder: 'Cari nama blast...', label: 'Cari nama blast',
+      onSearch: function () { PageBlast.load(); } }),
     el('select', { id: 'blastFilterState', 'aria-label': 'Filter status', onchange: function () { PageBlast.load(); } },
       states.map(function (s) { return el('option', { value: s[0], text: s[1] }); })),
     el('select', { id: 'blastFilterMonth', 'aria-label': 'Filter bulan dibuat', onchange: onBlastMonthYearChange },
@@ -161,13 +162,9 @@ function blastFilterBar() {
   ]);
 }
 
-/** Picker tanggal yang sama dengan halaman Jadwal: ikon kalender selalu terlihat. */
+/** Picker tanggal blast: sama dengan picker di halaman lain (lihat helpers.js). */
 function blastDatePicker(id, hint, ariaLabel, onChange) {
-  return el('div', { class: 'picker-field' }, [
-    el('span', { class: 'picker-icon', 'aria-hidden': 'true' }, [icon('calendar', 15)]),
-    el('input', { type: 'date', id: id, autocomplete: 'off', 'aria-label': ariaLabel, onchange: onChange }),
-    el('span', { class: 'picker-hint', text: hint })
-  ]);
+  return filterDatePicker(id, hint, ariaLabel, onChange);
 }
 
 /** Ketik cari: tunggu sebentar supaya tidak minta data tiap huruf. */

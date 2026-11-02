@@ -2,6 +2,15 @@
    Halaman: Antrean
    ========================================================================== */
 
+/** Filter antrean + pencarian + rentang tanggal dari form. */
+function antreanQuery() {
+  const q = Object.assign({}, PageAntrean.filters);
+  const s = $id('antreanSearch');
+  const text = s ? String(s.value || '').trim() : '';
+  if (text) q.q = text;
+  return Object.assign(q, readDateFilter('antreanFrom', 'antreanTo'));
+}
+
 const PageAntrean = {
   title: 'Antrean',
   sub: 'Pesan yang menunggu dikirim Node.js',
@@ -54,6 +63,14 @@ const PageAntrean = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Antrean Pesan' }),
           el('div', { class: 'card-tools' }, [
+            searchToggle({
+              id: 'antreanSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari antrean',
+              onSearch: function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }
+            }),
+            filterDatePicker('antreanFrom', 'Dari', 'Dibuat dari tanggal',
+              function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }),
+            filterDatePicker('antreanTo', 'Sampai', 'Dibuat sampai tanggal',
+              function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }),
             devSel, statusSel, srcSel,
             el('button', {
               class: 'btn btn-sm', type: 'button',
@@ -86,7 +103,7 @@ const PageAntrean = {
     if (!box) return Promise.resolve();
     if (!silent) renderInto(box, loadingState('Memuat antrean...'));
 
-    return Api.queue(PageAntrean.filters).then(function (r) {
+    return Api.queue(antreanQuery()).then(function (r) {
       const items = (r && r.items) || [];
 
       // stats header

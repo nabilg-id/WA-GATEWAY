@@ -217,6 +217,21 @@ function templateOptions(payload) {
       }));
 }
 
+/**
+ * Filter jadwal + pencarian + rentang tanggal jadwal (scheduled_at).
+ * Server menamai rentangnya date_from/date_to.
+ */
+function jadwalQuery() {
+  const q = Object.assign({}, PageJadwal.filters);
+  const s = $id('jadwalSearch');
+  const text = s ? String(s.value || '').trim() : '';
+  if (text) q.q = text;
+  const d = readDateFilter('jadwalFrom', 'jadwalTo');
+  if (d.from) q.date_from = d.from;
+  if (d.to) q.date_to = d.to;
+  return q;
+}
+
 const PageJadwal = {
   title: 'WA Schedule',
   sub: 'Jadwalkan pesan dari file Excel, dikirim nanti dengan jeda aman',
@@ -448,6 +463,14 @@ const PageJadwal = {
             el('div', { class: 'sub', text: 'Node.js memindahkan pesan ke antrean saat waktunya tiba' })
           ]),
           el('div', { class: 'card-tools' }, [
+          searchToggle({
+            id: 'jadwalSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari jadwal',
+            onSearch: function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }
+          }),
+          filterDatePicker('jadwalFrom', 'Dari', 'Jadwal dari tanggal',
+            function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }),
+          filterDatePicker('jadwalTo', 'Sampai', 'Jadwal sampai tanggal',
+            function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }),
           el('div', { style: 'min-width:150px' }, [
             el('label', { text: 'Status' }),
             el('select', {
@@ -511,7 +534,7 @@ const PageJadwal = {
     if (!box) return Promise.resolve();
     if (!silent) renderInto(box, loadingState('Memuat jadwal...'));
 
-    return Api.schedules(PageJadwal.filters).then(function (r) {
+    return Api.schedules(jadwalQuery()).then(function (r) {
       const items = (r && r.items) || [];
 
       Api.scheduleStats().then(function (s) {

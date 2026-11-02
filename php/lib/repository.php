@@ -278,6 +278,7 @@ final class DeviceRepo
         $where  = ['d.deleted_at IS NULL'];
         $params = [];
 
+        Validate::dateRangeWhere($q, 'd.created_at', $where, $params);
         if (!empty($q['status'])) {
             $where[] = 'd.status = ?';
             $params[] = (string) $q['status'];
@@ -870,6 +871,14 @@ final class MessageRepo
             $where[] = $q['chat_type'] === 'group' ? 'm.chat_jid LIKE ?' : 'm.chat_jid NOT LIKE ?';
             $params[] = '%@g.us';
         }
+        if (!empty($q['q'])) {
+            $like = '%' . addcslashes((string) $q['q'], '%_\\') . '%';
+            $where[] = '(m.text LIKE ? OR m.sender_phone LIKE ? OR m.sender_name LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+        Validate::dateRangeWhere($q, 'm.created_at', $where, $params);
         if (!empty($q['sender_jid'])) {
             $where[] = 'm.sender_jid = ?';
             $params[] = (string) $q['sender_jid'];
@@ -1530,6 +1539,7 @@ final class ContactRepo
             $like = '%' . (string) $q['search'] . '%';
             array_push($params, $like, $like, $like);
         }
+        Validate::dateRangeWhere($q, 'created_at', $where, $params);
         if (isset($q['blacklisted']) && $q['blacklisted'] !== '') {
             $where[] = 'is_blacklisted = ?';
             $params[] = ((int) $q['blacklisted']) === 1 ? 1 : 0;
@@ -1918,6 +1928,13 @@ final class QueueRepo
             $where[] = 'source = ?';
             $params[] = (string) $q['source'];
         }
+        if (!empty($q['q'])) {
+            $like = '%' . addcslashes((string) $q['q'], '%_\\') . '%';
+            $where[] = '(text LIKE ? OR target_phone LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+        }
+        Validate::dateRangeWhere($q, 'created_at', $where, $params);
 
         $w = implode(' AND ', $where);
 
@@ -2550,6 +2567,13 @@ final class ScheduleRepo
         $where  = ['1=1'];
         $params = [];
 
+        if (!empty($q['q'])) {
+            $like = '%' . addcslashes((string) $q['q'], '%_\\') . '%';
+            $where[]  = '(text LIKE ? OR target_phone LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+        }
+
         if (!empty($q['device_code'])) {
             $where[]  = 'device_code = ?';
             $params[] = (string) $q['device_code'];
@@ -2600,6 +2624,7 @@ final class TemplateRepo
             $params[] = $like;
             $params[] = $like;
         }
+        Validate::dateRangeWhere($q, 'created_at', $where, $params);
 
         if (isset($q['is_active']) && $q['is_active'] !== '' && $q['is_active'] !== null) {
             $where[]  = 'is_active = ?';

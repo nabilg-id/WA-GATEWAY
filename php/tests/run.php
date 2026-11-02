@@ -32,6 +32,7 @@ $suites = [
     ['file' => __DIR__ . '/test_ai_bot.php', 'label' => 'WA BOT AI (skema, repo, endpoint)'],
     ['file' => __DIR__ . '/test_ai_rules.php', 'label' => 'Rule AI (repo + sync ke ai_bots)'],
     ['file' => __DIR__ . '/test_blast.php', 'label' => 'WA Blast & Schedule (repo)'],
+    ['file' => __DIR__ . '/test_menu_filters.php', 'label' => 'Filter tanggal + pencarian daftar'],
     ['file' => __DIR__ . '/test_gemini_reveal.php', 'label' => 'Kunci Gemini (lihat setelah password)'],
     ['file' => __DIR__ . '/test_contacts.php', 'label' => 'Contact Management (repo)'],
     ['file' => __DIR__ . '/test_dispatch_safety.php', 'label' => 'Dispatch jadwal (kuota + blacklist)'],

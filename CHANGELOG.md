@@ -3,6 +3,50 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Semua menu: pencarian ikon dan filter tanggal dari/sampai
+
+Setiap menu (kecuali Bot Auto Reply) sekarang punya:
+- **Pencarian berbentuk ikon.** Klik ikon, kolom muncul. Kolom kembali menjadi
+  ikon saat kosong dan kehilangan fokus. Esc mengosongkan dan menutup. Kalau
+  ada filter aktif, kolomnya langsung terbuka.
+- **Filter tanggal dari/sampai** dengan picker kalender yang sama dengan
+  halaman Jadwal.
+
+Per menu:
+- **Devices**: cari nama, device code, atau nomor. Tanggal = waktu dibuat.
+- **WA Sender (Riwayat Pesan)**: cari nomor atau isi pesan. Tanggal = waktu
+  dibuat.
+- **Contact Management**: cari nomor atau nama (sudah ada, sekarang ikon).
+  Tanggal = waktu dibuat.
+- **Template Pesan**: cari nama atau isi (sudah ada, sekarang ikon). Tanggal
+  = waktu dibuat.
+- **Antrean**: cari nomor atau isi pesan. Tanggal = waktu masuk antrean.
+- **Jadwal**: cari nomor atau isi pesan. Tanggal = **waktu jadwal** (scheduled_at),
+  bukan waktu dibuat, karena itu yang dibaca operator di halaman ini.
+- **Blast & Schedule**: pencarian nama sekarang ikon. Filter tanggal memakai
+  picker yang sama.
+
+Server: setiap daftar menerima `q` (cari teks, `%` dan `_` dianggap teks biasa)
+dan rentang tanggal (`from`/`to`, batas atas inklusif sampai akhir hari).
+Tanggal salah dijawab 422 dengan pesan per field. Jadwal memakai `date_from`/
+`date_to` yang sudah ada di API.
+
+Catatan: antrean, jadwal, dan riwayat pesan sebelumnya tidak punya pencarian
+teks di API. Ketiganya sekarang menerima `q`.
+
+Test:
+- `test_menu_filters.php` 16/16 PASS: validasi, dan filter nyata di antrean,
+  kontak, template, pesan, dan jadwal dengan data uji.
+- `tests/unit/menuSearchDate.test.js`: setiap menu punya `searchToggle`,
+  `filterDatePicker`, dan `readDateFilter`; Bot tidak disentuh.
+- Perilaku pencarian ikon dicek di jsdom (buka, tutup saat kosong, Esc).
+- `npm test` 529/529 PASS.
+
+Batasan:
+- Tampilan di browser belum diverifikasi (Chrome tidak tersedia di mesin ini).
+- Daftar masih memuat jumlah data tetap per tampilan; belum ada "muat lebih banyak".
+- Pengaturan dan Bot Auto Reply tidak diubah.
+
 ## Semua menu: filter dan tombol sejajar dengan Refresh di baris judul
 
 Pola dari riwayat Blast & Schedule diterapkan ke menu lain. Judul di kiri;

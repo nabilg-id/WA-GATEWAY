@@ -52,14 +52,18 @@ const PageContacts = {
           el('div', { class: 'card-head' }, [
             el('h3', { text: 'Daftar Kontak' }),
             el('div', { class: 'card-tools' }, [
-              el('input', {
-                type: 'search', id: 'cSearch', placeholder: 'Cari nomor atau nama...',
-                'aria-label': 'Cari kontak', value: PageContacts.filter.search,
-                oninput: debounce(function () {
+              searchToggle({
+                id: 'cSearch', placeholder: 'Cari nomor atau nama...', label: 'Cari kontak',
+                value: PageContacts.filter.search,
+                onSearch: function () {
                   PageContacts.filter.search = val('cSearch');
                   PageContacts.load();
-                }, 350)
+                }
               }),
+              filterDatePicker('cFrom', 'Dari', 'Dibuat dari tanggal',
+                function () { PageContacts.load(); }),
+              filterDatePicker('cTo', 'Sampai', 'Dibuat sampai tanggal',
+                function () { PageContacts.load(); }),
               contactFilterSelect('source', 'Semua sumber',
                 Object.keys(CONTACT_SOURCES).map(function (k) {
                   return { value: k, label: CONTACT_SOURCES[k] };
@@ -94,12 +98,12 @@ const PageContacts = {
 
 function contactQuery() {
   const f = PageContacts.filter;
-  return {
+  return Object.assign({
     personal: 1, limit: 300,
     search: f.search || undefined,
     source: f.source || undefined,
     category: f.category || undefined
-  };
+  }, readDateFilter('cFrom', 'cTo'));
 }
 
 function contactFilterSelect(key, allLabel, options) {

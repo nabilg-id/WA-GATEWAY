@@ -41,6 +41,76 @@ function el(tag, attrs, children) {
   return node;
 }
 
+/* ------------------------------------------------ filter daftar bersama -- */
+
+/**
+ * Pencarian berbentuk ikon. Klik ikon, kolom muncul. Kolom kembali menjadi
+ * ikon saat kosong dan kehilangan fokus. Kalau ada nilai awal, langsung
+ * terbuka. Esc mengosongkan dan menutup.
+ *
+ * @param {{id:string, placeholder:string, label:string, value?:string, onSearch:function}} o
+ * @returns {HTMLElement}
+ */
+function searchToggle(o) {
+  let timer = null;
+  const input = el('input', {
+    type: 'search', id: o.id, placeholder: o.placeholder || 'Cari...',
+    'aria-label': o.label, value: o.value || ''
+  });
+  const wrap = el('div', { class: 'search-toggle' + (o.value ? ' open' : '') }, [
+    el('button', {
+      class: 'btn btn-sm btn-icon', type: 'button', title: o.label, 'aria-label': o.label,
+      onclick: function () { wrap.classList.add('open'); input.focus(); }
+    }, [icon('search', 14)]),
+    input
+  ]);
+  input.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { o.onSearch(); }, 300);
+  });
+  input.addEventListener('blur', function () {
+    if (!input.value) wrap.classList.remove('open');
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      input.value = '';
+      input.blur();
+      wrap.classList.remove('open');
+      o.onSearch();
+    }
+  });
+  return wrap;
+}
+
+/**
+ * Picker tanggal dengan ikon kalender, sama dengan halaman Jadwal.
+ * Penanda bawaan browser hanya muncul saat hover, jadi operator sering
+ * mengira field itu teks biasa.
+ */
+function filterDatePicker(id, hint, label, onChange, value) {
+  return el('div', { class: 'picker-field' }, [
+    el('span', { class: 'picker-icon', 'aria-hidden': 'true' }, [icon('calendar', 15)]),
+    el('input', { type: 'date', id: id, autocomplete: 'off', 'aria-label': label,
+      value: value || '', onchange: onChange }),
+    el('span', { class: 'picker-hint', text: hint })
+  ]);
+}
+
+/**
+ * Baca rentang tanggal dari dua picker. Kosong berarti tidak difilter.
+ * Dibaca setiap kali daftar dimuat, jadi polling ikut memakai filter yang sama.
+ *
+ * @returns {{from?:string, to?:string}}
+ */
+function readDateFilter(fromId, toId) {
+  const out = {};
+  const f = $id(fromId);
+  const t = $id(toId);
+  if (f && f.value) out.from = f.value;
+  if (t && t.value) out.to = t.value;
+  return out;
+}
+
 /** Hapus semua anak sebuah node. */
 function clear(node) {
   while (node && node.firstChild) node.removeChild(node.firstChild);

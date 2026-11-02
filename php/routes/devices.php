@@ -5,7 +5,9 @@
 // ===================== DEVICES ============================================
 
 $R->get('/api/v1/devices', function (array $p): void {
-    ApiResponse::ok(Repo::devices()->list(Validate::query()));
+    $q = Validate::query();
+    Validate::requireDateRange($q);
+    ApiResponse::ok(Repo::devices()->list($q));
 });
 
 $R->post('/api/v1/devices', function (array $p): void {

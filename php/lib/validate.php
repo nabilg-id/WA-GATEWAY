@@ -265,6 +265,62 @@ final class Validate
     }
 
     /**
+     * Pesan error untuk filter tanggal from/to (YYYY-MM-DD) pada daftar.
+     * Kosong = valid. Dipakai route sebelum repository menerima filter.
+     *
+     * @param array<string,mixed> $q
+     * @return array<string,string>
+     */
+    public static function dateRangeErrors(array $q): array
+    {
+        $from = trim((string) ($q['from'] ?? ''));
+        $to   = trim((string) ($q['to'] ?? ''));
+        $errors = [];
+        if ($from !== '' && !self::isDate($from)) {
+            $errors['from'] = 'Tanggal mulai harus berformat YYYY-MM-DD.';
+        }
+        if ($to !== '' && !self::isDate($to)) {
+            $errors['to'] = 'Tanggal akhir harus berformat YYYY-MM-DD.';
+        }
+        if (!$errors && $from !== '' && $to !== '' && $from > $to) {
+            $errors['from'] = 'Tanggal mulai setelah tanggal akhir.';
+        }
+        return $errors;
+    }
+
+    /** Jawab 422 kalau filter tanggal salah. Dipanggil di awal route daftar. */
+    public static function requireDateRange(array $q): void
+    {
+        $errors = self::dateRangeErrors($q);
+        if ($errors) {
+            ApiResponse::validation(['fields' => $errors]);
+        }
+    }
+
+    /**
+     * Tambahkan klausa rentang tanggal ke daftar. Batas atas inklusif sampai
+     * akhir hari: 30 April jam 23:30 tetap ikut rentang sampai 30 April.
+     * Input harus sudah lolos dateRangeErrors().
+     *
+     * @param array<string,mixed> $q
+     * @param array<int,string>   $where
+     * @param array<int,mixed>    $params
+     */
+    public static function dateRangeWhere(array $q, string $column, array &$where, array &$params): void
+    {
+        $from = trim((string) ($q['from'] ?? ''));
+        $to   = trim((string) ($q['to'] ?? ''));
+        if ($from !== '') {
+            $where[]  = $column . ' >= ?';
+            $params[] = $from . ' 00:00:00';
+        }
+        if ($to !== '') {
+            $where[]  = $column . ' < ?';
+            $params[] = (new DateTime($to))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
+    }
+
+    /**
      * Validasi format HH:MM atau HH:MM:SS.
      */
     public static function isTime(string $t): bool

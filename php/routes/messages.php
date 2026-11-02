@@ -5,7 +5,9 @@
 // ===================== RIWAYAT / MESSAGES =================================
 
 $R->get('/api/v1/messages', function (array $p): void {
-    ApiResponse::ok(Repo::messages()->list(Validate::query()));
+    $q = Validate::query();
+    Validate::requireDateRange($q);
+    ApiResponse::ok(Repo::messages()->list($q));
 });
 
 $R->get('/api/v1/messages/stats', function (array $p): void {

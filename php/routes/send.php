@@ -91,7 +91,9 @@ $R->post('/api/v1/send-message', function (array $p): void {
 });
 
 $R->get('/api/v1/queue', function (array $p): void {
-    ApiResponse::ok(Repo::queue()->list(Validate::query()));
+    $q = Validate::query();
+    Validate::requireDateRange($q);
+    ApiResponse::ok(Repo::queue()->list($q));
 });
 
 $R->get('/api/v1/queue/stats', function (array $p): void {

@@ -526,6 +526,11 @@ a:hover { text-decoration: underline; }
 .card-tools .picker-field input[type='date'] { min-width: 0; width: 150px; padding: 7px 10px; font-size: 0.82rem; }
 .card-tools .picker-hint { white-space: nowrap; }
 
+/* Pencarian berbentuk ikon: kolom baru muncul saat ikon diklik. */
+.search-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.search-toggle input { display: none; }
+.search-toggle.open input { display: block; width: 200px; }
+
 /* Riwayat Blast: filter sejajar dengan tombol Refresh di kanan judul.
    Baris hanya turun saat layar sempit, bukan di bawah judul di layar lebar. */
 .card-head.blast-head { flex-wrap: wrap; }

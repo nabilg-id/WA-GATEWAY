@@ -10,7 +10,7 @@ const PageKirim = {
     const [devices, stats, history] = await Promise.all([
       loadDevices(true),
       Api.queueStats({ source: 'manual' }),
-      Api.queue({ source: 'manual', limit: 50 })
+      Api.queue(senderHistoryQuery())
     ]);
 
     setHeadActions(null);
@@ -36,6 +36,12 @@ const PageKirim = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Pesan' }),
           el('div', { class: 'card-tools' }, [
+            searchToggle({
+              id: 'kirimSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari riwayat pesan',
+              onSearch: function () { refreshSender(); }
+            }),
+            filterDatePicker('kirimFrom', 'Dari', 'Dibuat dari tanggal', function () { refreshSender(); }),
+            filterDatePicker('kirimTo', 'Sampai', 'Dibuat sampai tanggal', function () { refreshSender(); }),
             el('button', {
         class: 'btn btn-primary btn-sm', type: 'button',
         onclick: function () {
@@ -166,10 +172,18 @@ function sendHistoryRow(m) {
 /* ---------------------------------------------------------------- aksi --- */
 
 /** Gambar ulang kartu + riwayat. Dipakai polling dan tombol Refresh. */
+function senderHistoryQuery() {
+  const q = { source: 'manual', limit: 50 };
+  const s = $id('kirimSearch');
+  const text = s ? String(s.value || '').trim() : '';
+  if (text) q.q = text;
+  return Object.assign(q, readDateFilter('kirimFrom', 'kirimTo'));
+}
+
 function loadSenderPanels() {
   return Promise.all([
     Api.queueStats({ source: 'manual' }),
-    Api.queue({ source: 'manual', limit: 50 })
+    Api.queue(senderHistoryQuery())
   ]).then(function (r) {
     const s = $id('senderStats');
     const h = $id('senderHistory');

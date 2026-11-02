@@ -6,7 +6,9 @@
 // ===================== CONTACTS ===========================================
 
 $R->get('/api/v1/contacts', function (array $p): void {
-    ApiResponse::ok(Repo::contacts()->list(Validate::query()));
+    $q = Validate::query();
+    Validate::requireDateRange($q);
+    ApiResponse::ok(Repo::contacts()->list($q));
 });
 
 $R->get('/api/v1/contacts/stats', function (array $p): void {

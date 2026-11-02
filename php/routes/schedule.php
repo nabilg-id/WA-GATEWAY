@@ -420,9 +420,12 @@ $R->get('/api/v1/templates', function (array $p): void {
     Auth::require();
 
     $q = Validate::query();
+    Validate::requireDateRange($q);
     $data = Repo::templates()->list([
         'q'         => Validate::str($q, 'q', ''),
         'is_active' => Validate::str($q, 'is_active', ''),
+        'from'      => Validate::str($q, 'from', ''),
+        'to'        => Validate::str($q, 'to', ''),
     ]);
 
     ApiResponse::ok([
@@ -617,7 +620,7 @@ function sched_filters(array $q): array
         'offset' => max(0, Validate::int($q, 'offset', 0)),
     ];
 
-    foreach (['device_code', 'status', 'batch_code'] as $f) {
+    foreach (['device_code', 'status', 'batch_code', 'q'] as $f) {
         $v = Validate::str($q, $f, '');
         if ($v !== '') {
             $out[$f] = $v;

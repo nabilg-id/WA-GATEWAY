@@ -2,13 +2,22 @@
    Halaman: Devices
    ========================================================================== */
 
+/** Daftar device + pencarian + rentang tanggal dibuat dari form. */
+function devicesQuery() {
+  const q = { limit: 100 };
+  const s = $id('devSearch');
+  const text = s ? String(s.value || '').trim() : '';
+  if (text) q.search = text;
+  return Object.assign(q, readDateFilter('devFrom', 'devTo'));
+}
+
 const PageDevices = {
   title: 'Devices',
   sub: 'Kelola akun WhatsApp yang ditautkan',
 
   async render() {
     const [res, devices] = await Promise.all([
-      Api.devices({ limit: 100 }),
+      Api.devices(devicesQuery()),
       loadDevices(true)
     ]);
 
@@ -31,6 +40,12 @@ const PageDevices = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Device' }),
           el('div', { class: 'card-tools' }, [
+            searchToggle({
+              id: 'devSearch', placeholder: 'Cari nama, device code, atau nomor...', label: 'Cari device',
+              onSearch: function () { PageDevices.refresh(); }
+            }),
+            filterDatePicker('devFrom', 'Dari', 'Dibuat dari tanggal', function () { PageDevices.refresh(); }),
+            filterDatePicker('devTo', 'Sampai', 'Dibuat sampai tanggal', function () { PageDevices.refresh(); }),
             el('button', {
               class: 'btn btn-primary btn-sm', type: 'button', onclick: openAddDevice
             }, [icon('plus', 14), 'Buat Device']),
@@ -49,7 +64,7 @@ const PageDevices = {
       mount: function () {
         // Polling status: device bisa berubah status tanpa interaksi user
         return startPolling(function () {
-          return Api.devices({ limit: 100 }).then(function (r) {
+          return Api.devices(devicesQuery()).then(function (r) {
             const t = $id('deviceTable');
             const s = $id('deviceStats');
             if (!t) return;

@@ -18,7 +18,7 @@ const PageTemplate = {
   editingId: 0,
 
   async render() {
-    const data = await Api.templates({ q: PageTemplate.filter.q });
+    const data = await Api.templates(Object.assign({ q: PageTemplate.filter.q }, readDateFilter('tplFrom', 'tplTo')));
     const total = await templateTotal(data);
     setHeadActions(null);
     wireTemplateModal();
@@ -30,14 +30,18 @@ const PageTemplate = {
           el('div', { class: 'card-head' }, [
             el('h3', { text: 'List Template Pesan' }),
             el('div', { class: 'card-tools' }, [
-              el('input', {
-                type: 'search', id: 'tplSearch', placeholder: 'Cari nama atau isi...',
-                'aria-label': 'Cari template', value: PageTemplate.filter.q,
-                oninput: debounce(function () {
+              searchToggle({
+                id: 'tplSearch', placeholder: 'Cari nama atau isi...', label: 'Cari template',
+                value: PageTemplate.filter.q,
+                onSearch: function () {
                   PageTemplate.filter.q = val('tplSearch');
                   PageTemplate.load();
-                }, 350)
+                }
               }),
+              filterDatePicker('tplFrom', 'Dari', 'Dibuat dari tanggal',
+                function () { PageTemplate.load(); }),
+              filterDatePicker('tplTo', 'Sampai', 'Dibuat sampai tanggal',
+                function () { PageTemplate.load(); }),
               el('button', { class: 'btn btn-primary btn-sm', type: 'button',
                 onclick: function () { openTemplateModal(); } }, [icon('plus', 14), 'Buat Template Pesan'])
             ])
@@ -50,7 +54,7 @@ const PageTemplate = {
 
   /** Muat ulang kartu + daftar tanpa merender ulang kotak cari (fokus tidak hilang). */
   load: function () {
-    return Api.templates({ q: PageTemplate.filter.q }).then(function (data) {
+    return Api.templates(Object.assign({ q: PageTemplate.filter.q }, readDateFilter('tplFrom', 'tplTo'))).then(function (data) {
       const list = $id('tplList');
       if (list) renderInto(list, templateTable(data.items || []));
       return templateTotal(data);
