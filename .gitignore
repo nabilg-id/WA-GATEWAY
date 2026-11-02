@@ -98,3 +98,13 @@ graphify-out/
 WEB WA Gateway.json
 *client_secret*.json
 google-oauth*.json
+
+# --- Tidak ikut ke GitHub (keputusan: bukan bagian aplikasi) ---
+# Arsip halaman yang sudah tidak dipakai (mis. Jadwal yang digabung ke Blast & Schedule).
+tidak_dipakai/
+# Keluaran generator desain, bukan kode aplikasi.
+design-system/
+# Skrip debug untuk mereproduksi bug impor; tidak dipakai saat runtime.
+php/tests/repro_import.php
+# WIP: test pendaftaran yang belum selesai dan belum diputuskan.
+php/tests/test_register_switch.php
