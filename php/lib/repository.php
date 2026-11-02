@@ -1239,6 +1239,21 @@ final class MessageRepo
      * @throws ConflictException kalau tidak ada filter yang bisa membatasi
      * @return int jumlah dihapus
      */
+    /**
+     * Hapus permanen satu balasan Bot (rule manual atau AI) dari riwayat.
+     *
+     * Hanya pesan keluar dengan source bot/ai yang bisa dihapus. Pesan manual atau
+     * pesan masuk tidak lewat sini, supaya riwayat bot tidak bisa dipakai untuk
+     * menghapus pesan lain. Mengembalikan jumlah baris yang terhapus (0 atau 1).
+     */
+    public function deleteBotReply(int $id): int
+    {
+        return Db::query(
+            "DELETE FROM messages WHERE id = ? AND direction = 'out' AND source IN ('bot', 'ai')",
+            [$id]
+        )->rowCount();
+    }
+
     public function bulkDelete(array $filters): int
     {
         $where  = [];

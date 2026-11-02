@@ -36,6 +36,7 @@ $suites = [
     ['file' => __DIR__ . '/test_menu_filters.php', 'label' => 'Filter tanggal + pencarian daftar'],
     ['file' => __DIR__ . '/test_db_target.php', 'label' => 'Database tujuan test (WA_TEST_DB_NAME)'],
     ['file' => __DIR__ . '/test_bot_rule_list.php', 'label' => 'Daftar rule bot dengan sumber device'],
+    ['file' => __DIR__ . '/test_bot_history.php', 'label' => 'Riwayat balasan bot: hapus permanen'],
     ['file' => __DIR__ . '/test_gemini_reveal.php', 'label' => 'Kunci Gemini (lihat setelah password)'],
     ['file' => __DIR__ . '/test_contacts.php', 'label' => 'Contact Management (repo)'],
     ['file' => __DIR__ . '/test_dispatch_safety.php', 'label' => 'Dispatch jadwal (kuota + blacklist)'],

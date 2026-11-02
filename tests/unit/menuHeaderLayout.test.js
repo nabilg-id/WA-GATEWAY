@@ -17,7 +17,7 @@ const PHP = path.join(__dirname, '..', '..', 'php');
 const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
 const CSS = read('css', 'app.css');
 
-const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices', 'blast'];
+const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices', 'blast', 'bot'];
 
 test('CSS: .card-tools sejajar di kanan judul dan hanya turun baris di layar sempit', () => {
   assert.match(CSS, /\.card-tools\s*\{[^}]*margin-left:\s*auto/, '.card-tools harus di kanan');

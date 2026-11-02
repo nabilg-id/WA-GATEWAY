@@ -34,22 +34,21 @@ const PageBot = {
       node: el('div', {}, [
         el('div', { id: 'botStats' }, botStatsGrid()),
         el('div', { id: 'botAiWarn' }),
-        el('div', { class: 'page-action' }, [
-          el('button', { class: 'btn btn-primary', type: 'button', onclick: PageBot.openRuleModal },
-            [icon('plus', 15), 'Buat Rule']),
-          el('button', { class: 'btn', type: 'button', onclick: PageBot.openRuleList },
-            [icon('history', 15), 'List Rule']),
-          botDeviceSelect()
-        ]),
         el('div', { class: 'card' }, [
           el('div', { class: 'card-head' }, [
             el('div', {}, [
               el('h3', { text: 'Riwayat Balasan' }),
               el('div', { class: 'sub', text: 'Pesan yang dijawab otomatis oleh rule manual atau AI' })
             ]),
-            el('div', { class: 'spacer' }),
-            el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBot.load },
-              [icon('refresh', 14), 'Refresh'])
+            el('div', { class: 'card-tools' }, [
+              botDeviceSelect(),
+              el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: PageBot.openRuleModal },
+                [icon('plus', 14), 'Buat Rule']),
+              el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBot.openRuleList },
+                [icon('history', 14), 'List Rule']),
+              el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBot.load },
+                [icon('refresh', 14), 'Refresh'])
+            ])
           ]),
           el('div', { id: 'botHistory' }, loadingState('Memuat riwayat...'))
         ])
@@ -172,6 +171,51 @@ function mergeBotHistory(manual, ai, limit) {
   return all.slice(0, limit);
 }
 
+/** Detail satu balasan bot: nomor pembalas, device sumber, rule, dan isi balasan. */
+function openBotDetail(m) {
+  const body = $id('botDetailBody');
+  if (body) {
+    renderInto(body, el('div', {}, [
+      botDetailField('Waktu', m.created_at ? fmtDateTime(m.created_at) : '-'),
+      botDetailField('Nomor pembalas', m.target_phone || '-'),
+      botDetailField('Kategori', m.source === 'ai' ? 'AI' : 'Manual'),
+      botDetailField('Sumber device', (m.device_name || 'Device tidak ditemukan')
+        + (m.device_code ? ' (' + m.device_code + ')' : '')),
+      botDetailField('Rule', m.matched_reply_id ? 'Rule manual #' + m.matched_reply_id
+        : (m.source === 'ai' ? 'Rule AI' : '-')),
+      botDetailField('Status kirim', m.status || '-'),
+      el('div', { class: 'cell-sub', style: 'margin:12px 0 4px', text: 'Isi balasan' }),
+      el('div', { style: 'white-space:pre-wrap', text: m.text || '-' })
+    ]));
+  }
+  const del = $id('botDetailDelete');
+  if (del) del.onclick = function () { deleteBotReply(m, true); };
+  Modal.open('modalBotDetail');
+}
+
+function botDetailField(label, value) {
+  return el('div', { class: 'kv' }, [
+    el('span', { class: 'k', text: label }),
+    el('span', { class: 'v', text: String(value) })
+  ]);
+}
+
+/** Hapus permanen satu balasan bot dari database, setelah konfirmasi. */
+function deleteBotReply(m, fromDetail) {
+  confirmDialog({
+    title: 'Hapus balasan ini permanen?',
+    body: 'Balasan ke ' + (m.target_phone || 'nomor ini') + ' akan dihapus dari database dan tidak bisa dikembalikan.',
+    okText: 'Hapus Permanen'
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.deleteBotReply(m.id).then(function () {
+      Toast.ok('Balasan dihapus permanen.');
+      if (fromDetail) Modal.close('modalBotDetail');
+      PageBot.load();
+    }).catch(Toast.apiError);
+  });
+}
+
 function kategoriBadge(isAi) {
   return el('span', { class: 'badge ' + (isAi ? 'badge-warn' : 'badge-info'), text: isAi ? 'AI' : 'Manual' });
 }
@@ -187,7 +231,8 @@ function botHistoryTable(rows) {
         el('th', { text: 'Waktu' }),
         el('th', { text: 'Nomor' }),
         el('th', { text: 'Jawaban' }),
-        el('th', { text: 'Kategori' })
+        el('th', { text: 'Kategori' }),
+        el('th', { class: 'actions', text: 'Aksi' })
       ])),
       el('tbody', {}, rows.map(function (m) {
         return el('tr', {}, [
@@ -196,7 +241,11 @@ function botHistoryTable(rows) {
           el('td', { class: 'nowrap', 'data-label': 'Nomor' },
             el('span', { class: 'mono', text: m.target_phone || '-' })),
           el('td', { 'data-label': 'Jawaban', text: truncate(m.text || '', 80) }),
-          el('td', { 'data-label': 'Kategori' }, kategoriBadge(m.source === 'ai'))
+          el('td', { 'data-label': 'Kategori' }, kategoriBadge(m.source === 'ai')),
+          el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+            el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openBotDetail(m); } }, 'Detail'),
+            el('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: function () { deleteBotReply(m); } }, 'Hapus')
+          ])
         ]);
       }))
     ])

@@ -3,6 +3,38 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: detail dan hapus permanen di riwayat balasan, susunan tombol konsisten
+
+**Susunan tombol.** Tombol Buat Rule, List Rule, dan pilihan device dipindah dari
+atas kartu ke baris judul Riwayat Balasan, bersama Refresh. Pola yang sama dengan
+Blast & Schedule, Devices, dan WA Sender.
+
+**Detail balasan.** Setiap baris punya tombol **Detail**. Modal `modalBotDetail`
+menampilkan waktu, nomor pembalas, kategori, device sumber (nama dan kode), rule
+yang dipakai (nomor rule manual, atau Rule AI), status kirim, dan isi balasan.
+
+**Hapus permanen.** Tombol **Hapus** di baris, atau **Hapus Permanen** di modal
+detail, menghapus baris dari tabel `messages` dengan `DELETE` sungguhan. Tidak ada
+soft-delete. Alurnya:
+- Konfirmasi dulu.
+- `POST /api/v1/bot/history/{id}/delete` memanggil `MessageRepo::deleteBotReply()`.
+- Hanya pesan keluar dengan source `bot` atau `ai` yang bisa dihapus. Pesan manual
+  dan pesan masuk ditolak (0 baris terhapus), jadi riwayat bot tidak bisa dipakai
+  untuk menghapus pesan lain.
+- id yang tidak ada dijawab 404. Setiap penghapusan dicatat di audit log
+  (`bot.reply_deleted`).
+
+Ini memakai `POST`, bukan `DELETE`, karena komentar di `routes/messages.php`
+menyebut frontend belum memakai DELETE. Penghapusan massal yang sudah ada
+(`/messages/bulk`) tidak diubah.
+
+Test: `test_bot_history.php` 6/6 PASS (balasan bot dan AI terhapus dari database,
+pesan manual tidak terhapus, id tidak ada = 0 baris). `botRuleSource.test.js`
+menambah tes tombol dan modal. `menuHeaderLayout` sekarang juga mencakup Bot.
+`npm test` 545/545. `run.php` penuh lulus, database aplikasi tidak berubah.
+
+Belum diverifikasi di browser: tombol, modal, dan konfirmasi hapus.
+
 ## Blast & Schedule: susunan tombol konsisten dengan Devices dan WA Sender
 
 Tombol "Buat Blast & Schedule" di Blast & Schedule sebelumnya berdiri sendiri di

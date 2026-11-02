@@ -64,3 +64,19 @@ test('riwayat balasan: kolom Nomor menampilkan nomor pembalas saja, bukan nama k
   assert.match(fn, /text: m\.target_phone \|\| '-'/, 'nomor dari target_phone');
   assert.doesNotMatch(fn, /m\.chat_name/, 'nama kontak tidak lagi menggantikan nomor');
 });
+
+test('riwayat balasan: tombol Detail dan Hapus per baris, hapus permanen lewat API', () => {
+  assert.match(API, /deleteBotReply\(id\)\s*\{\s*return Api\.post\('\/bot\/history\/'/);
+  assert.match(BOT, /\}, 'Detail'\)/);
+  assert.match(BOT, /function openBotDetail\(m\)/);
+  assert.match(BOT, /Api\.deleteBotReply\(m\.id\)/);
+  assert.match(BOT, /Modal\.close\('modalBotDetail'\)/, 'modal detail ditutup setelah hapus');
+});
+
+test('modal detail balasan ada di app.html dan terhubung ke bot.js', () => {
+  const html = read('app.html');
+  assert.match(html, /id="modalBotDetail"/);
+  assert.match(html, /id="botDetailBody"/);
+  assert.match(html, /id="botDetailDelete"/);
+  assert.match(BOT, /\$id\('botDetailBody'\)/);
+});

@@ -12,6 +12,20 @@ $R->get('/api/v1/bot/rules', function (array $p): void {
     ApiResponse::ok(['items' => BotRuleList::all()]);
 });
 
+// Hapus permanen satu balasan Bot dari riwayat. Hanya balasan bot/AI yang bisa
+// dihapus (lihat MessageRepo::deleteBotReply). Method POST karena frontend
+// hanya memakai GET/POST/PUT untuk aksi ini.
+$R->post('/api/v1/bot/history/{id}/delete', function (array $p): void {
+    Auth::require();
+    $id = (int) $p['id'];
+    $deleted = Repo::messages()->deleteBotReply($id);
+    if ($deleted === 0) {
+        ApiResponse::notFound('Balasan bot tidak ditemukan.');
+    }
+    Audit::log('bot.reply_deleted', 'messages', (string) $id, ['deleted' => $deleted]);
+    ApiResponse::ok(['deleted' => $deleted]);
+});
+
 $R->get('/api/v1/devices/{id}/replies', function (array $p): void {
     $device = Repo::devices()->findById($p['id']);
     if ($device === null) {

@@ -264,6 +264,8 @@ const Api = {
   aiRules(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/ai-rules'); },
   // Semua rule dari semua device, termasuk device terhapus (dengan sumber dan status).
   botRules() { return Api.get('/bot/rules'); },
+  // Hapus permanen satu balasan bot dari riwayat (server menolak selain balasan bot).
+  deleteBotReply(id) { return Api.post('/bot/history/' + encodeURIComponent(id) + '/delete', {}); },
   createAiRule(deviceId, data) { return Api.post('/devices/' + encodeURIComponent(deviceId) + '/ai-rules', data); },
   toggleAiRule(id) { return Api.put('/ai-rules/' + encodeURIComponent(id) + '/toggle', {}); },
   deleteAiRule(id) { return Api.del('/ai-rules/' + encodeURIComponent(id)); },
