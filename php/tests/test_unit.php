@@ -224,9 +224,13 @@ if (!TestDb::available()) {
         T::ok("tabel {$t} ada", in_array($t, $found, true));
     }
 
-    // Device repository
+    // Device repository. Fixture sendiri, bukan device 'nabil' yang hanya ada
+    // di database aplikasi - test tidak boleh bergantung pada data asli.
     $devices = Repo::devices();
-    T::ok('findByCode device nyata ketemu', $devices->findByCode('nabil') !== null);
+    $fixCode = 'uji_fixture_' . bin2hex(random_bytes(3));
+    $devices->create(['device_code' => $fixCode, 'name' => 'Uji Fixture', 'phone_number' => null]);
+    T::ok('findByCode device nyata ketemu', $devices->findByCode($fixCode) !== null);
+    Db::query('DELETE FROM devices WHERE device_code = ?', [$fixCode]);
     T::ok('findByCode device tak ada null', $devices->findByCode('tidak-ada-xyz') === null);
     T::ok('findByCode kode soft-deleted null', $devices->findByCode('hp_saya') === null);
 
@@ -260,7 +264,10 @@ if (!TestDb::available()) {
     $attemptsBefore = (int) Db::fetchValue("SELECT COALESCE(SUM(attempts),0) FROM message_queue");
     T::ok('total attempts konsisten', $attemptsBefore >= 0);
 
-    // Audit log harus terisi
+    // Audit log harus terisi. Test menulis satu entri sendiri, jadi tidak
+    // bergantung pada isi database dari run sebelumnya.
+    require_once dirname(__DIR__) . '/lib/audit.php';
+    Audit::log('test.unit', 'settings', null, ['uji' => 1]);
     $audits = (int) Db::fetchValue('SELECT COUNT(*) FROM audit_logs');
     T::ok('audit_logs punya isi', $audits > 0, "jumlah={$audits}");
 }

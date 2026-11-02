@@ -721,9 +721,15 @@ if (!TestDb::available()) {
 
     T::ok('tabel scheduled_messages ada', in_array('scheduled_messages', $found, true));
 
-    $dev = Repo::devices()->findByCode('nabil');
+    // Device fixture sendiri, bukan 'nabil' (yang hanya ada di database aplikasi).
+    $fixCode = 'uji_jadwal_' . bin2hex(random_bytes(3));
+    Repo::devices()->create(['device_code' => $fixCode, 'name' => 'Uji Jadwal', 'phone_number' => null]);
+    register_shutdown_function(static function () use ($fixCode): void {
+        Db::query('DELETE FROM devices WHERE device_code = ?', [$fixCode]);
+    });
+    $dev = Repo::devices()->findByCode($fixCode);
     if ($dev === null) {
-        T::skip('repo jadwal', 'device uji "nabil" tidak ada');
+        T::skip('repo jadwal', 'fixture device tidak terbentuk');
     } else {
         $repo = Repo::schedules();
 

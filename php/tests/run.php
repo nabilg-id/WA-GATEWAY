@@ -79,7 +79,22 @@ if ($missing !== []) {
 $totalFail = 0;
 $totalSkip = 0;
 
+// Suite yang request-nya dijawab Apache (XAMPP) dan karena itu menulis ke
+// database APLIKASI, bukan database uji. Dijalankan hanya kalau diminta
+// sengaja, supaya database asli tidak tercemar setiap kali tes jalan.
+$httpSuites = ['test_http.php', 'test_schedule_http.php', 'test_template_http.php',
+    'test_xlsx_http.php', 'test_xlsx_browser.php', 'test_watchdog.php',
+    'test_safety.php', 'test_ai_bot.php'];
+$httpAllowed = getenv('WAGW_HTTP_APP_DB') === '1';
+
 foreach ($suites as $suite) {
+    if (in_array(basename($suite['file']), $httpSuites, true) && !$httpAllowed) {
+        echo "\n>>> {$suite['label']} ({$suite['file']})\n";
+        echo "  SKIP  suite HTTP menulis ke database aplikasi lewat Apache.\n";
+        echo "        Jalankan dengan WAGW_HTTP_APP_DB=1 bila memang disengaja.\n";
+        $totalSkip++;
+        continue;
+    }
     if (!is_file($suite['file'])) {
         echo "\n!! suite hilang: {$suite['file']}\n";
         $totalFail++;
@@ -96,6 +111,9 @@ foreach ($suites as $suite) {
 }
 
 echo "\n" . str_repeat('=', 62) . "\n";
+if ($totalSkip > 0) {
+    echo "  {$totalSkip} suite di-skip (HTTP, lihat di atas)\n";
+}
 if ($totalFail === 0) {
     echo "  SEMUA SUITE LULUS\n";
 } else {

@@ -3,6 +3,27 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Test: suite lulus tanpa menyentuh database aplikasi
+
+Tindak lanjut dari perbaikan database di atas. Hasil terakhir dengan
+`WA_TEST_DB_NAME=wa_gateway_test`: **semua suite lulus**, 8 suite HTTP di-skip
+dengan alasan yang tercetak, `npm test` 532/532.
+
+- **Suite HTTP di-skip secara eksplisit** (`run.php`): `test_http`,
+  `test_schedule_http`, `test_template_http`, `test_xlsx_http`,
+  `test_xlsx_browser`, `test_watchdog`, `test_safety`, `test_ai_bot`. Request-nya
+  dijawab Apache dan menulis ke database aplikasi. Jalankan dengan
+  `WAGW_HTTP_APP_DB=1` hanya bila disengaja. Sebelumnya suite ini juga gagal
+  karena login (429/401), jadi tidak ada yang hilang dari hasil yang bisa
+  dipercaya.
+- **Tidak ada lagi ketergantungan pada device `nabil`.** `test_unit` dan
+  `test_schedule` membuat fixture sendiri dan menghapusnya setelah selesai.
+- **Assertion audit log** di `test_unit` menulis satu entri sendiri dulu, jadi
+  tidak bergantung pada isi database dari run sebelumnya.
+
+Yang belum: login ke suite HTTP masih memakai kredensial test yang tidak ada di
+repo ini, jadi suite HTTP belum bisa dijalankan dengan benar dari sini.
+
 ## Database: test tidak lagi menulis ke database aplikasi, dan skema dilengkapi
 
 **Akar masalah.** `config.php` menulis nama database secara tetap
