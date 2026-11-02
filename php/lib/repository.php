@@ -2600,6 +2600,72 @@ final class ScheduleRepo
 }
 
 /**
+ * Daftar rule bot dari SEMUA device, termasuk device yang sudah dihapus.
+ *
+ * Setiap rule menyebut asalnya: nama device dan statusnya (online, offline,
+ * atau dihapus). Rule dari device terhapus tidak disembunyikan, supaya operator
+ * tahu dari mana rule itu berasal.
+ */
+final class BotRuleList
+{
+    /** online = connected; dihapus = punya deleted_at; selain itu offline. */
+    public static function state(?string $deletedAt, ?string $status): string
+    {
+        if ($deletedAt !== null) {
+            return 'deleted';
+        }
+        return $status === 'connected' ? 'online' : 'offline';
+    }
+
+    /**
+     * @return array<int,array<string,mixed>>
+     */
+    public static function all(): array
+    {
+        $ai = Db::fetchAll(
+            'SELECT r.id, r.device_id, r.instruction AS text, r.is_active,
+                    d.name AS device_name, d.device_code, d.status AS device_status, d.deleted_at
+             FROM ai_rules r
+             LEFT JOIN devices d ON d.id = r.device_id
+             ORDER BY r.id DESC'
+        );
+        $manual = Db::fetchAll(
+            'SELECT r.id, r.device_id, r.keyword, r.reply_text, r.is_active,
+                    d.name AS device_name, d.device_code, d.status AS device_status, d.deleted_at
+             FROM auto_replies r
+             LEFT JOIN devices d ON d.id = r.device_id
+             ORDER BY r.id DESC'
+        );
+
+        $out = [];
+        foreach ($ai as $r) {
+            $out[] = self::row('ai', $r, (string) $r['text']);
+        }
+        foreach ($manual as $r) {
+            $out[] = self::row('manual', $r, '"' . $r['keyword'] . '" → ' . (string) $r['reply_text']);
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $r */
+    private static function row(string $kind, array $r, string $text): array
+    {
+        // Device yang sudah hilang sama sekali dari tabel tetap ditampilkan.
+        $missing = $r['device_code'] === null;
+        return [
+            'kind'         => $kind,
+            'id'           => (int) $r['id'],
+            'device_id'    => (int) $r['device_id'],
+            'device_name'  => $missing ? 'Device tidak ditemukan' : (string) $r['device_name'],
+            'device_code'  => $missing ? null : (string) $r['device_code'],
+            'device_state' => $missing ? 'deleted' : self::state($r['deleted_at'], $r['device_status']),
+            'is_active'    => (int) $r['is_active'] === 1,
+            'text'         => $text,
+        ];
+    }
+}
+
+/**
  * Template pesan: potongan teks yang disimpan lalu dipakai ulang.
  *
  * Sengaja dipisah dari ScheduleRepo - template tidak punya jadwal, device,

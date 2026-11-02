@@ -4,6 +4,14 @@
 
 // ===================== AUTO REPLIES =======================================
 
+// Daftar rule bot dari semua device, termasuk device yang sudah dihapus. Tiap
+// rule menyebut asal device dan statusnya (online, offline, dihapus). Endpoint
+// baru yang menambah route; tidak mengubah route replies yang sudah ada.
+$R->get('/api/v1/bot/rules', function (array $p): void {
+    Auth::require();
+    ApiResponse::ok(['items' => BotRuleList::all()]);
+});
+
 $R->get('/api/v1/devices/{id}/replies', function (array $p): void {
     $device = Repo::devices()->findById($p['id']);
     if ($device === null) {

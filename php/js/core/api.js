@@ -262,6 +262,8 @@ const Api = {
   // Rule AI dipakai utuh sebagai instruksi Gemini, bukan keyword yang
   // dicocokkan. Server menggabungkan semua rule aktif jadi satu instruksi.
   aiRules(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/ai-rules'); },
+  // Semua rule dari semua device, termasuk device terhapus (dengan sumber dan status).
+  botRules() { return Api.get('/bot/rules'); },
   createAiRule(deviceId, data) { return Api.post('/devices/' + encodeURIComponent(deviceId) + '/ai-rules', data); },
   toggleAiRule(id) { return Api.put('/ai-rules/' + encodeURIComponent(id) + '/toggle', {}); },
   deleteAiRule(id) { return Api.del('/ai-rules/' + encodeURIComponent(id)); },

@@ -254,8 +254,20 @@ PageBot.openRuleList = function () {
     search.oninput = renderRuleList;
   }
   Modal.open('modalRuleList');
-  renderRuleList();
+  PageBot.loadRules();
   PageBot.load();
+};
+
+/**
+ * Semua rule dari semua device, termasuk device yang sudah dihapus. Kalau
+ * gagal diambil, daftar memakai data device yang dipilih (cara lama).
+ */
+PageBot.loadRules = function () {
+  return Api.botRules().then(function (r) {
+    PageBot.rules = Array.isArray(r && r.items) ? r.items : [];
+  }).catch(function () {
+    PageBot.rules = null;
+  }).then(renderRuleList);
 };
 
 /**
@@ -276,12 +288,17 @@ function renderRuleList() {
   const content = $id('ruleListContent');
   if (!content) return;
 
-  const rows = PageBot.ai.map(function (r) {
-    return { isAi: true, id: r.id, text: r.instruction, active: Number(r.is_active) === 1 };
-  }).concat(PageBot.manual.map(function (r) {
-    return { isAi: false, id: r.id, text: '"' + r.keyword + '" → ' + (r.reply_text || ''),
-      active: Number(r.is_active) === 1 };
-  }));
+  const rows = Array.isArray(PageBot.rules)
+    ? PageBot.rules.map(function (r) {
+      return { isAi: r.kind === 'ai', id: r.id, text: r.text, active: !!r.is_active,
+        source: r.device_name, state: r.device_state, code: r.device_code };
+    })
+    : PageBot.ai.map(function (r) {
+      return { isAi: true, id: r.id, text: r.instruction, active: Number(r.is_active) === 1 };
+    }).concat(PageBot.manual.map(function (r) {
+      return { isAi: false, id: r.id, text: '"' + r.keyword + '" → ' + (r.reply_text || ''),
+        active: Number(r.is_active) === 1 };
+    }));
 
   if (!rows.length) {
     renderInto(content, emptyState('Belum ada rule', 'Klik "Buat Rule" untuk membuat rule pertama.', 'bot'));
@@ -301,6 +318,7 @@ function renderRuleList() {
       el('thead', {}, el('tr', {}, [
         el('th', { text: 'Kategori' }),
         el('th', { text: 'Pesan / Rule' }),
+        el('th', { text: 'Sumber device' }),
         el('th', { text: 'Status' }),
         el('th', { class: 'actions', text: 'Aksi' })
       ])),
@@ -309,12 +327,32 @@ function renderRuleList() {
   ]));
 }
 
+/**
+ * Sumber rule: nama device, kode, dan status (online / offline / dihapus).
+ * Kalau tidak ada info sumber (cara lama), kolom ini kosong.
+ */
+function sourceCell(r) {
+  if (!r.source && !r.state) return el('span', { class: 'cell-sub', text: '-' });
+  const map = {
+    online: ['Online', 'badge-ok'],
+    offline: ['Offline', 'badge-muted'],
+    deleted: ['Dihapus', 'badge-danger']
+  };
+  const st = map[r.state] || ['-', 'badge-muted'];
+  return el('div', {}, [
+    el('div', { text: r.source || 'Device tidak ditemukan' }),
+    el('div', { class: 'cell-sub mono', text: r.code || '' }),
+    el('span', { class: 'badge ' + st[1], text: st[0] })
+  ]);
+}
+
 function ruleListRow(r) {
   const toggle = r.isAi ? Api.toggleAiRule : Api.toggleReply;
   const remove = r.isAi ? Api.deleteAiRule : Api.deleteReply;
   return el('tr', {}, [
     el('td', { 'data-label': 'Kategori' }, kategoriBadge(r.isAi)),
     el('td', { 'data-label': 'Pesan / Rule', text: truncate(r.text || '', 80) }),
+    el('td', { 'data-label': 'Sumber device' }, sourceCell(r)),
     el('td', { 'data-label': 'Status' },
       el('span', { class: 'badge ' + (r.active ? 'badge-ok' : 'badge-muted'), text: r.active ? 'Aktif' : 'Nonaktif' })),
     el('td', { class: 'actions', 'data-label': 'Aksi' }, [
