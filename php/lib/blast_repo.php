@@ -390,8 +390,12 @@ final class BlastRepo
      * Semua kolom antrean diisi di sini (termasuk target_jid, yang NOT NULL).
      * Dulu route memanggil enqueue() tanpa target_jid -> error 500.
      */
-    public static function forwardFeedback(int $recipientId, string $ownerPhone): int
+    public static function forwardFeedback(int $recipientId, ?string $ownerPhone): int
     {
+        if ($ownerPhone === null || $ownerPhone === '') {
+            throw new RuntimeException('Nomor WA Pemilik belum ditentukan.');
+        }
+
         $rec = Db::fetchOne(
             'SELECT r.*, c.device_code, c.name AS campaign_name
              FROM broadcast_recipients r JOIN broadcast_campaigns c ON r.campaign_id = c.id

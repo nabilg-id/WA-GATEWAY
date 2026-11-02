@@ -154,7 +154,7 @@ $R->post('/api/v1/blast/feedbacks/{id}/forward', function (array $p): void {
     }
 
     $ownerPhone = Validate::normalizePhone(Validate::str($body, 'owner_phone', (string) Settings::get('OWNER_PHONE', '')));
-    if ($ownerPhone === '') {
+    if ($ownerPhone === null || $ownerPhone === '') {
         ApiResponse::validation(['fields' => ['owner_phone' => 'Nomor WA Pemilik belum ditentukan.']]);
     }
 

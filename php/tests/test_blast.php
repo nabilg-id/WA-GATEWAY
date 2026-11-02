@@ -175,4 +175,14 @@ T::ok('isi memuat balasan', strpos((string) ($qFw['text'] ?? ''), 'mau tanya har
 T::eq('ditandai sudah diteruskan', 1,
     (int) Db::fetchValue('SELECT forwarded_to_owner FROM broadcast_recipients WHERE id = ?', [$recFw]));
 
+// Nomor pemilik belum diisi: harus pesan yang jelas, bukan TypeError (500).
+// Dulu normalizePhone('') mengembalikan null dan masuk ke parameter string.
+$noOwner = 'tidak error';
+try {
+    BlastRepo::forwardFeedback($recFw, null);
+} catch (RuntimeException $e) {
+    $noOwner = $e->getMessage();
+}
+T::eq('tanpa nomor pemilik: pesan jelas, bukan error server', 'Nomor WA Pemilik belum ditentukan.', $noOwner);
+
 exit(T::summary());
