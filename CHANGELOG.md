@@ -3,6 +3,25 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: filter riwayat sejajar dengan tombol Refresh
+
+Bar filter sebelumnya dirender di baris sendiri di bawah judul, sehingga
+terlihat turun dan tidak rapi. Sekarang filter ada di baris judul, di kiri
+tombol Refresh. Baris hanya turun di layar sempit.
+
+- Filter masuk ke dalam `card-head` (`blast-head`), sebelum Refresh.
+- Tanggal dari/sampai memakai picker dengan ikon kalender, sama dengan
+  halaman Jadwal, bukan input tanggal bawaan browser.
+- Bulan dan tahun tetap dropdown dengan ukuran dan gaya yang sama dengan
+  status.
+- Logika filter tidak berubah; hanya tampilan.
+
+Test: `tests/unit/blastFilter.test.js` 10/10 PASS (termasuk posisi filter
+sebelum Refresh, picker tanggal, dan `flex-wrap` di CSS). `npm test` 511/511.
+
+Yang belum diverifikasi: tampilan di browser. Chrome tidak tersedia di mesin
+ini, jadi lebar dan penempatan hanya dipastikan lewat test struktur dan CSS.
+
 ## Blast & Schedule: pencarian dan filter riwayat blast
 
 Daftar riwayat di Blast & Schedule sebelumnya hanya memuat 50 blast terbaru

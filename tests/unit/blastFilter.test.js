@@ -62,3 +62,24 @@ test('tanpa bulan dan tahun: tidak ada rentang', () => {
 test('daftar kosong karena filter punya pesan sendiri, bukan "belum ada blast"', () => {
   assert.match(SRC, /Tidak ada blast yang cocok dengan filter/);
 });
+
+test('filter satu baris dengan tombol Refresh: ada di dalam card-head, sebelum Refresh', () => {
+  const head = SRC.indexOf("class: 'card-head");
+  assert.ok(head > -1, 'card-head harus ada');
+  const block = SRC.slice(head, SRC.indexOf("id: 'blastList'", head));
+  const filterAt = block.indexOf('blastFilterBar()');
+  const refreshAt = block.indexOf("'Refresh'");
+  assert.ok(filterAt > -1, 'filter harus di dalam card-head');
+  assert.ok(refreshAt > filterAt, 'Refresh harus berada sesudah filter (kanan)');
+});
+
+test('filter memakai gaya field yang sama dengan halaman lain (picker tanggal)', () => {
+  assert.match(SRC, /function blastDatePicker\(/, 'tanggal dibuat dengan picker yang sudah dipakai di Jadwal');
+  assert.match(SRC, /class: 'picker-field'/);
+});
+
+test('bar filter tidak turun ke baris sendiri di bawah judul', () => {
+  const css = fs.readFileSync(path.join(PHP, 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.blast-filters\s*\{[^}]*flex-wrap:\s*wrap/, '.blast-filters harus flex-wrap');
+  assert.match(css, /\.card-head\.blast-head\s*\{[^}]*flex-wrap:\s*wrap/, 'card-head blast bisa turun baris di layar kecil');
+});

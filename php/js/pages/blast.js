@@ -42,16 +42,15 @@ const PageBlast = {
           class: 'btn btn-primary', type: 'button', onclick: PageBlast.openForm
         }, [icon('plus', 15), 'Buat Blast & Schedule'])),
         el('div', { class: 'card' }, [
-          el('div', { class: 'card-head' }, [
+          el('div', { class: 'card-head blast-head' }, [
             el('div', {}, [
               el('h3', { text: 'Blast & Schedule' }),
               el('div', { class: 'sub', id: 'blastCount', text: '' })
             ]),
-            el('div', { class: 'spacer' }),
+            blastFilterBar(),
             el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.load },
               [icon('refresh', 14), 'Refresh'])
           ]),
-          blastFilterBar(),
           el('div', { id: 'blastList' }, loadingState('Memuat...'))
         ])
       ]),
@@ -144,9 +143,9 @@ function blastFilterBar() {
   const thisYear = new Date().getFullYear();
   const states = [['', 'Semua status'], ['berjalan', 'Berjalan'], ['terjadwal', 'Terjadwal'],
     ['selesai', 'Selesai'], ['dihentikan', 'Dihentikan']];
-  return el('div', { class: 'blast-filter', style: 'display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center' }, [
+  return el('div', { class: 'blast-filters' }, [
     el('input', { type: 'search', id: 'blastFilterQ', placeholder: 'Cari nama blast...',
-      'aria-label': 'Cari nama blast', style: 'flex:1;min-width:180px', oninput: onBlastSearchInput }),
+      'aria-label': 'Cari nama blast', oninput: onBlastSearchInput }),
     el('select', { id: 'blastFilterState', 'aria-label': 'Filter status', onchange: function () { PageBlast.load(); } },
       states.map(function (s) { return el('option', { value: s[0], text: s[1] }); })),
     el('select', { id: 'blastFilterMonth', 'aria-label': 'Filter bulan dibuat', onchange: onBlastMonthYearChange },
@@ -156,9 +155,18 @@ function blastFilterBar() {
     el('select', { id: 'blastFilterYear', 'aria-label': 'Filter tahun dibuat', onchange: onBlastMonthYearChange },
       [el('option', { value: '', text: 'Semua tahun' })].concat([thisYear + 1, thisYear, thisYear - 1, thisYear - 2]
         .map(function (y) { return el('option', { value: String(y), text: String(y) }); }))),
-    el('input', { type: 'date', id: 'blastFilterFrom', 'aria-label': 'Dibuat dari tanggal', onchange: onBlastRangeChange }),
-    el('input', { type: 'date', id: 'blastFilterTo', 'aria-label': 'Dibuat sampai tanggal', onchange: onBlastRangeChange }),
+    blastDatePicker('blastFilterFrom', 'Dari', 'Dibuat dari tanggal', onBlastRangeChange),
+    blastDatePicker('blastFilterTo', 'Sampai', 'Dibuat sampai tanggal', onBlastRangeChange),
     el('button', { class: 'btn btn-sm', type: 'button', id: 'blastFilterReset', onclick: resetBlastFilters }, 'Reset')
+  ]);
+}
+
+/** Picker tanggal yang sama dengan halaman Jadwal: ikon kalender selalu terlihat. */
+function blastDatePicker(id, hint, ariaLabel, onChange) {
+  return el('div', { class: 'picker-field' }, [
+    el('span', { class: 'picker-icon', 'aria-hidden': 'true' }, [icon('calendar', 15)]),
+    el('input', { type: 'date', id: id, autocomplete: 'off', 'aria-label': ariaLabel, onchange: onChange }),
+    el('span', { class: 'picker-hint', text: hint })
   ]);
 }
 
