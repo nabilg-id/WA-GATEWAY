@@ -493,32 +493,19 @@ $R->post('/api/v1/gateway/events/message', function (array $p): void {
             }
         }
 
-        // Cek apakah pengirim adalah penerima broadcast (WA Blast)
+        // Cek apakah pengirim adalah penerima broadcast (WA Blast).
+        // normalizePhone() bisa mengembalikan null; null !== '' itu true, jadi
+        // cek null harus eksplisit - dulu ini memanggil recordReply(null).
         $cleanPhone = Validate::str($body, 'sender_phone', '') ?: Validate::normalizePhone($senderJid);
-        if ($cleanPhone !== '' && strpos($chatJid, '@g.us') === false) {
+        if ($cleanPhone !== null && $cleanPhone !== '' && strpos($chatJid, '@g.us') === false) {
             $matchedRec = BlastRepo::recordReply($cleanPhone, Validate::str($body, 'text', ''));
             if ($matchedRec !== null) {
-                // Auto forward ke WA Pemilik jika diaktifkan
-                $forwardEnabled = (string) Settings::get('FORWARD_FEEDBACK_ENABLED', '1') === '1';
-                $ownerPhone = Validate::normalizePhone((string) Settings::get('OWNER_PHONE', ''));
-                if ($forwardEnabled && $ownerPhone !== '') {
-                    $notifyText = "🔔 *FEEDBACK BROADCAST MASUK*\n\n"
-                        . "📁 *Kampanye:* " . ($matchedRec['campaign_name'] ?? 'Broadcast') . "\n"
-                        . "👤 *Dari:* " . ($matchedRec['name'] ?: 'Pelanggan') . " (+" . $cleanPhone . ")\n"
-                        . "💬 *Pesan Balasan:*\n\"" . Validate::str($body, 'text', '') . "\"\n\n"
-                        . "👉 *Balas sekarang ke prospek:*\n"
-                        . "https://wa.me/" . $cleanPhone;
-
-                    Repo::queue()->enqueue([
-                        'device_code'    => (string) ($matchedRec['device_code'] ?? $code),
-                        'recipient'      => $ownerPhone . '@s.whatsapp.net',
-                        'text'           => $notifyText,
-                        'message_type'   => 'text',
-                        'source'         => 'system',
-                        'payload'        => null,
-                    ]);
-
-                    BlastRepo::markForwarded((int) $matchedRec['id']);
+                // Balasan baru langsung diteruskan ke WA Pemilik. Gagal meneruskan
+                // tidak boleh membatalkan pesan masuk yang sudah tersimpan.
+                try {
+                    BlastRepo::autoForwardReply((int) $matchedRec['id'], $cleanPhone);
+                } catch (Throwable $e) {
+                    error_log('[wagw-blast] auto-teruskan gagal: ' . $e->getMessage());
                 }
             }
         }

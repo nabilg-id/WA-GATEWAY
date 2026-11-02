@@ -430,6 +430,29 @@ final class BlastRepo
         return $queueId;
     }
 
+    /**
+     * Balasan baru dari penerima blast langsung diteruskan ke nomor pemilik.
+     *
+     * Dipanggil dari jalur pesan masuk setelah recordReply() mencocokkan
+     * pengirim dengan penerima, jadi tidak ada balasan = tidak dipanggil sama
+     * sekali. Yang diteruskan hanya nomor pemilik yang dipilih (OWNER_PHONE),
+     * sama dengan tombol Teruskan manual. Pesan dari pemilik sendiri tidak
+     * diteruskan, supaya tidak berputar ke dirinya.
+     *
+     * @return int|null id antrean, atau null kalau tidak perlu diteruskan
+     */
+    public static function autoForwardReply(int $recipientId, string $fromPhone): ?int
+    {
+        if ((string) Settings::get('FORWARD_FEEDBACK_ENABLED', '1') !== '1') {
+            return null;
+        }
+        $owner = Validate::normalizePhone((string) Settings::get('OWNER_PHONE', ''));
+        if ($owner === null || $owner === '' || $owner === $fromPhone) {
+            return null;
+        }
+        return self::forwardFeedback($recipientId, $owner);
+    }
+
     public static function markForwarded(int $recipientId): void
     {
         Db::query('

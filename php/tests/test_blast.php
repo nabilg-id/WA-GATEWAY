@@ -185,4 +185,60 @@ try {
 }
 T::eq('tanpa nomor pemilik: pesan jelas, bukan error server', 'Nomor WA Pemilik belum ditentukan.', $noOwner);
 
+// --- Teruskan otomatis: hanya balasan yang benar-benar baru --------------------
+// Balasan dari penerima blast langsung diteruskan ke nomor pemilik. Tidak ada
+// balasan = tidak ada yang diteruskan (fungsi ini hanya dipanggil dari jalur
+// pesan masuk yang sudah cocok dengan penerima).
+$prevFwdOn = Settings::get('FORWARD_FEEDBACK_ENABLED');
+$prevOwner = Settings::get('OWNER_PHONE');
+Settings::set('FORWARD_FEEDBACK_ENABLED', '1');
+Settings::set('OWNER_PHONE', '6289900111222');
+
+$au = BlastRepo::createCampaign([
+    'name' => 'Uji Auto Teruskan', 'device_code' => 'test_blast_dev', 'message' => 'x',
+    'start_at' => '2099-01-01 08:00:00',
+], [['phone' => '081211110032', 'name' => 'Dimas']]);
+$campaignIds[] = (int) $au['id'];
+$fromAu = '6281211110032';
+
+$m1 = BlastRepo::recordReply($fromAu, 'mau tanya harga');
+$q1 = $m1 === null ? null : BlastRepo::autoForwardReply((int) $m1['id'], $fromAu);
+$qa = $q1 === null ? [] : (Db::fetchOne('SELECT * FROM message_queue WHERE id = ?', [$q1]) ?? []);
+T::ok('balasan baru otomatis masuk antrean pemilik', $q1 !== null && $q1 > 0);
+T::eq('auto: tujuan = nomor pemilik', '6289900111222@s.whatsapp.net', $qa['target_jid'] ?? null);
+T::ok('auto: isi memuat balasan', strpos((string) ($qa['text'] ?? ''), 'mau tanya harga') !== false);
+
+// Balasan kedua dari orang yang sama juga diteruskan, dan yang dikirim adalah
+// balasan baru itu sendiri.
+$m2 = BlastRepo::recordReply($fromAu, 'harga paket berapa');
+$q2 = $m2 === null ? null : BlastRepo::autoForwardReply((int) $m2['id'], $fromAu);
+T::ok('balasan kedua diteruskan juga (antrean baru)', $q2 !== null && $q2 !== $q1);
+$qb = $q2 === null ? [] : (Db::fetchOne('SELECT text FROM message_queue WHERE id = ?', [$q2]) ?? []);
+T::ok('auto: balasan kedua yang dikirim', strpos((string) ($qb['text'] ?? ''), 'harga paket berapa') !== false);
+
+// Penerima tidak membalas: recordReply tidak menemukan apa-apa, jadi
+// tidak ada yang diteruskan.
+T::eq('tanpa balasan dari penerima: tidak ada yang cocok', null,
+    BlastRepo::recordReply('6281299990000', 'halo'));
+
+// Pemilik sendiri yang membalas jangan diteruskan ke dirinya sendiri.
+T::eq('pengirim = pemilik: tidak diteruskan', null,
+    BlastRepo::autoForwardReply((int) $m2['id'], '6289900111222'));
+
+Settings::set('FORWARD_FEEDBACK_ENABLED', '0');
+T::eq('fitur dimatikan: tidak diteruskan', null, BlastRepo::autoForwardReply((int) $m2['id'], $fromAu));
+Settings::set('FORWARD_FEEDBACK_ENABLED', '1');
+Settings::set('OWNER_PHONE', '');
+T::eq('belum ada nomor pemilik: tidak diteruskan', null, BlastRepo::autoForwardReply((int) $m2['id'], $fromAu));
+
+// Jalur gateway: tidak boleh memanggil recordReply dengan null (dulu TypeError
+// di log untuk setiap pesan masuk yang tidak punya nomor pengirim).
+$gw = file_get_contents($root . '/routes/gateway.php');
+T::ok('gateway: cek null sebelum recordReply', strpos((string) $gw, '$cleanPhone !== null') !== false);
+T::ok('gateway: tidak lagi memakai kunci recipient', strpos((string) $gw, "'recipient'") === false);
+T::ok('gateway: memanggil autoForwardReply', strpos((string) $gw, 'autoForwardReply(') !== false);
+
+Settings::set('FORWARD_FEEDBACK_ENABLED', $prevFwdOn ?? '1');
+Settings::set('OWNER_PHONE', $prevOwner ?? '');
+
 exit(T::summary());

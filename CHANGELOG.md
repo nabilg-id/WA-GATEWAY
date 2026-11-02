@@ -3,6 +3,36 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: balasan penerima diteruskan otomatis ke nomor pemilik
+
+Sebelumnya tombol Teruskan harus ditekan manual untuk setiap balasan.
+Ternyata sudah ada kode auto-teruskan di `routes/gateway.php`, tapi tidak
+pernah berhasil: (1) memakai kunci `recipient` dan `source = system`, sama
+seperti bug Teruskan dulu, dan (2) `normalizePhone()` yang mengembalikan
+`null` lolos dari cek `!== ''`, sehingga `recordReply(null)` melempar
+TypeError untuk setiap pesan masuk yang tidak punya nomor pengirim. Request
+berhenti sebelum sampai ke bagian teruskan.
+
+Sekarang:
+- Balasan baru dari penerima blast langsung masuk antrean ke nomor pemilik
+  yang dipilih (`OWNER_PHONE`), memakai jalur yang sama dengan tombol Teruskan.
+- Hanya balasan yang benar-benar masuk yang diteruskan. Penerima yang diam
+  tidak menghasilkan apa-apa.
+- Setiap balasan diteruskan, termasuk balasan kedua dari orang yang sama.
+- Tidak diteruskan kalau: fitur dimatikan (`FORWARD_FEEDBACK_ENABLED`), belum
+  ada nomor pemilik, atau pengirimnya adalah nomor pemilik sendiri.
+- Gagal meneruskan dicatat ke error log, tapi tidak membatalkan pesan masuk
+  yang sudah tersimpan.
+- Logika ada di `BlastRepo::autoForwardReply()`, bukan di route.
+
+Mutation test: guard "pengirim = pemilik" dimatikan -> `test_blast.php` 1 FAIL
+dari 38; guard null di gateway dikembalikan ke `!== ''` -> 1 FAIL dari 38.
+Dipasang lagi -> 38/38 PASS.
+
+Catatan yang belum ditangani: endpoint pesan masuk belum punya deduplikasi
+berdasarkan `wa_message_id`. Kalau Node mengirim ulang pesan yang sama (retry
+setelah timeout), balasan itu bisa diteruskan dua kali.
+
 ## Pengaturan: kartu WA Pemilik, tersinkron dengan Blast & Schedule
 
 Sebelumnya daftar nomor pemilik hanya bisa dilihat dan ditambah dari modal
