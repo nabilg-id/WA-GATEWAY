@@ -256,6 +256,21 @@ PageBot.openRuleList = function () {
   Modal.open('modalRuleList');
   PageBot.loadRules();
   PageBot.load();
+
+  // Auto-refresh selama modal terbuka: perubahan dari device lain (mis. rule
+  // dinonaktifkan di tab lain) muncul sendiri. Modal tidak ditutup oleh ini.
+  // Berhenti sendiri begitu modal ditutup.
+  if (PageBot.ruleStop) PageBot.ruleStop();
+  let stop = null;
+  stop = startPolling(function () {
+    const m = $id('modalRuleList');
+    if (!m || !m.classList.contains('open')) {
+      if (stop) stop();
+      return;
+    }
+    return PageBot.loadRules();
+  }, 5000);
+  PageBot.ruleStop = stop;
 };
 
 /**
@@ -357,12 +372,12 @@ function ruleListRow(r) {
       el('span', { class: 'badge ' + (r.active ? 'badge-ok' : 'badge-muted'), text: r.active ? 'Aktif' : 'Nonaktif' })),
     el('td', { class: 'actions', 'data-label': 'Aksi' }, [
       el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
-        toggle(r.id).then(function () { Toast.ok('Status rule diubah.'); PageBot.load(); })
+        toggle(r.id).then(function () { Toast.ok('Status rule diubah.'); PageBot.loadRules(); PageBot.load(); })
           .catch(Toast.apiError);
       } }, r.active ? 'Nonaktifkan' : 'Aktifkan'),
       el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
         if (!confirm('Hapus rule ini?')) return;
-        remove(r.id).then(function () { Toast.ok('Rule dihapus.'); PageBot.load(); })
+        remove(r.id).then(function () { Toast.ok('Rule dihapus.'); PageBot.loadRules(); PageBot.load(); })
           .catch(Toast.apiError);
       } }, 'Hapus')
     ])

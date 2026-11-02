@@ -3,6 +3,26 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: LIST RULE langsung berubah tanpa tutup modal atau refresh manual
+
+Di modal LIST RULE, tombol Aktifkan/Nonaktifkan dan Hapus sebelumnya hanya
+memuat ulang halaman di belakang modal, bukan isi daftarnya. Akibatnya status di
+dalam modal baru berubah setelah modal ditutup dan dibuka lagi.
+
+- Setelah Aktifkan, Nonaktifkan, atau Hapus, daftar langsung dimuat ulang. Label
+  tombol dan badge status berubah saat itu juga.
+- Selama modal terbuka, daftar diperbarui sendiri setiap 5 detik. Ini menangkap
+  perubahan dari tab atau perangkat lain. Modal tidak ditutup oleh pembaruan ini.
+- Polling berhenti sendiri begitu modal ditutup.
+- Kata pencarian dan kategori tetap utuh saat daftar diperbarui.
+
+Test: `tests/unit/botRuleSource.test.js` 7/7 PASS (termasuk pemuatan ulang setelah
+tombol dan polling yang berhenti saat modal tertutup). Pengecekan jsdom: klik
+Nonaktifkan memuat ulang daftar, label berubah jadi Aktifkan, dan modal tetap
+terbuka. `npm test` 539/539.
+
+Belum diverifikasi di browser.
+
 ## Bot Auto Reply: LIST RULE menampilkan sumber device (termasuk device terhapus)
 
 Sebelumnya LIST RULE hanya menampilkan rule dari device yang sedang dipilih. Rule

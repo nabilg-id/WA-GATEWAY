@@ -42,3 +42,19 @@ test('status sumber: online, offline, dan dihapus dengan label yang jelas', () =
   assert.match(BOT, /offline: \['Offline', 'badge-muted'\]/);
   assert.match(BOT, /deleted: \['Dihapus', 'badge-danger'\]/);
 });
+
+test('tombol Aktifkan/Nonaktifkan/Hapus langsung memuat ulang daftar di dalam modal', () => {
+  const row = BOT.slice(BOT.indexOf('function ruleListRow('), BOT.indexOf('function ruleListRow(') + 1500);
+  assert.match(row, /toggle\(r\.id\)\.then\(function \(\) \{[^}]*PageBot\.loadRules\(\)/,
+    'setelah toggle, daftar rule dimuat ulang (bukan hanya halaman)');
+  assert.match(row, /remove\(r\.id\)\.then\(function \(\) \{[^}]*PageBot\.loadRules\(\)/,
+    'setelah hapus, daftar rule dimuat ulang');
+});
+
+test('modal LIST RULE auto-refresh selama terbuka, dan berhenti saat ditutup', () => {
+  assert.match(BOT, /PageBot\.openRuleList = function[\s\S]*?startPolling\(/,
+    'polling dimulai saat modal dibuka');
+  assert.match(BOT, /getElementById\(['"]modalRuleList['"]\)|\$id\('modalRuleList'\)/,
+    'polling memeriksa apakah modal masih terbuka');
+  assert.match(BOT, /\.classList\.contains\('open'\)/);
+});
