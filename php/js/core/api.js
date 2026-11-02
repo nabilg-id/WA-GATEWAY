@@ -350,6 +350,9 @@ const Api = {
   // ------------------------------------------------------------- blast ---
 
   blastStats() { return Api.get('/blast/stats'); },
+  blastOwners() { return Api.get('/blast/owners'); },
+  addBlastOwner(phone) { return Api.post('/blast/owners', { phone: phone }); },
+  selectBlastOwner(phone) { return Api.put('/blast/owners/selected', { phone: phone }); },
   blastCampaigns(params) { return Api.get('/blast/campaigns' + qs(params)); },
   createBlastCampaign(data) { return Api.post('/blast/campaigns', data); },
   cancelBlastCampaign(id) { return Api.post('/blast/campaigns/' + encodeURIComponent(id) + '/cancel', {}); },

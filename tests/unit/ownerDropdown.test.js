@@ -24,9 +24,19 @@ function loadNormalize() {
   return new Function(SRC.slice(start, end) + '\nreturn normalizeOwnerPhone;')();
 }
 
-test('daftar nomor pemilik disimpan di pengaturan OWNER_PHONES', () => {
-  assert.ok(/'OWNER_PHONES'/.test(read('lib', 'settings.php')),
-    'OWNER_PHONES harus termasuk writableKeys agar bisa disimpan lewat PUT /settings');
+test('daftar nomor pemilik lewat endpoint blast (bisa dipakai operator, bukan hanya admin)', () => {
+  const routes = read('routes', 'blast.php');
+  const seg = (sig) => {
+    const i = routes.indexOf(sig);
+    assert.ok(i > -1, sig + ' harus ada');
+    return routes.slice(i, routes.indexOf('\n});', i));
+  };
+  for (const sig of ["R->get('/api/v1/blast/owners'", "R->post('/api/v1/blast/owners'", "R->put('/api/v1/blast/owners/selected'"]) {
+    const body = seg(sig);
+    assert.ok(/Auth::require\(\)/.test(body), sig + ' harus Auth::require()');
+    assert.ok(!/requireAdmin/.test(body), sig + ' tidak boleh hanya admin');
+  }
+  assert.ok(/'OWNER_PHONES'/.test(routes), 'daftar disimpan di OWNER_PHONES');
 });
 
 test('normalisasi nomor: 0812 -> 62812, buang spasi/tanda', () => {
@@ -39,17 +49,20 @@ test('normalisasi nomor: 0812 -> 62812, buang spasi/tanda', () => {
   assert.equal(n(''), '');
 });
 
-test('dropdown nomor pemilik menggantikan kolom ketik bebas', () => {
+test('dropdown punya pilihan "+ Tambah nomor baru" di dalam dropdown itu sendiri', () => {
   const fn = SRC.slice(SRC.indexOf('function ownerPhoneRow('));
   const body = fn.slice(0, fn.indexOf('\n}\n') + 3);
-  assert.ok(/el\('select',\s*\{[^}]*id:\s*'blastOwnerSelect'/.test(body), 'dropdown #blastOwnerSelect');
-  assert.ok(/'Tambah'/.test(body), 'tombol Tambah nomor');
+  assert.ok(/'__new__'/.test(body), 'opsi tambah baru di dalam dropdown');
+  assert.ok(/'Tambah/.test(body), 'tombol Tambah nomor');
   assert.ok(!/id:\s*'blastOwnerPhone'/.test(body), 'kolom ketik bebas lama dihapus');
 });
 
-test('memilih nomor di dropdown menyimpan OWNER_PHONE', () => {
-  assert.ok(/OWNER_PHONE:\s*/.test(SRC), 'pilihan disimpan sebagai OWNER_PHONE');
-  assert.ok(/OWNER_PHONES:\s*/.test(SRC), 'daftar disimpan sebagai OWNER_PHONES');
+test('memilih dan menambah nomor memakai endpoint blast, bukan pengaturan admin', () => {
+  assert.ok(/Api\.addBlastOwner\(/.test(SRC), 'tambah lewat Api.addBlastOwner');
+  assert.ok(/Api\.selectBlastOwner\(/.test(SRC), 'pilih lewat Api.selectBlastOwner');
+  assert.ok(!/Api\.updateSettings\(\{\s*OWNER_/.test(SRC), 'tidak lagi lewat PUT /settings (admin saja)');
+  assert.ok(!/Api\.settings\(\)/.test(SRC.slice(SRC.indexOf('function ownerPhoneRow('), SRC.indexOf('function renderOwnerSlot('))),
+    'dropdown tidak boleh memanggil GET /settings (admin saja)');
 });
 
 test('route Teruskan memakai nomor pemilik yang dipilih (OWNER_PHONE)', () => {

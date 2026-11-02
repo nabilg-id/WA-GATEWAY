@@ -108,6 +108,68 @@ $R->post('/api/v1/blast/campaigns/{id}/cancel', function (array $p): void {
     ]);
 });
 
+/**
+ * Nomor WA pemilik untuk teruskan balasan: daftar di OWNER_PHONES (dipisah
+ * koma), yang dipilih di OWNER_PHONE. Dipakai dari halaman Blast & Schedule
+ * oleh operator, jadi tidak lewat pengaturan (yang hanya admin).
+ */
+function blast_owner_payload(): array
+{
+    $list = [];
+    foreach (explode(',', (string) Settings::get('OWNER_PHONES', '')) as $raw) {
+        $n = Validate::normalizePhone($raw);
+        if ($n !== null && $n !== '' && !in_array($n, $list, true)) {
+            $list[] = $n;
+        }
+    }
+    $selected = Validate::normalizePhone((string) Settings::get('OWNER_PHONE', ''));
+    if ($selected !== null && $selected !== '' && !in_array($selected, $list, true)) {
+        $list[] = $selected;
+    }
+    return ['items' => $list, 'selected' => $selected ?? ''];
+}
+
+$R->get('/api/v1/blast/owners', function (array $p): void {
+    Auth::require();
+    ApiResponse::ok(blast_owner_payload());
+});
+
+$R->post('/api/v1/blast/owners', function (array $p): void {
+    Auth::require();
+    $body = Validate::body();
+    $n = Validate::normalizePhone(Validate::str($body, 'phone', ''));
+    if ($n === null || $n === '') {
+        ApiResponse::validation(['fields' => ['phone' => 'Nomor tidak valid (minimal 9 angka).']]);
+    }
+
+    $payload = blast_owner_payload();
+    if (!in_array($n, $payload['items'], true)) {
+        $payload['items'][] = $n;
+    }
+    Settings::set('OWNER_PHONES', implode(',', $payload['items']));
+    Settings::set('OWNER_PHONE', $n);
+    Settings::set('FORWARD_FEEDBACK_ENABLED', '1');
+    Audit::log('blast.owner_added', 'settings', null, ['phone' => $n]);
+
+    ApiResponse::ok(blast_owner_payload());
+});
+
+$R->put('/api/v1/blast/owners/selected', function (array $p): void {
+    Auth::require();
+    $body = Validate::body();
+    $n = Validate::normalizePhone(Validate::str($body, 'phone', ''));
+    $payload = blast_owner_payload();
+    if ($n === null || !in_array($n, $payload['items'], true)) {
+        ApiResponse::validation(['fields' => ['phone' => 'Pilih nomor yang sudah ada di daftar.']]);
+    }
+
+    Settings::set('OWNER_PHONE', $n);
+    Settings::set('FORWARD_FEEDBACK_ENABLED', '1');
+    Audit::log('blast.owner_selected', 'settings', null, ['phone' => $n]);
+
+    ApiResponse::ok(blast_owner_payload());
+});
+
 $R->get('/api/v1/blast/stats', function (array $p): void {
     Auth::require();
     ApiResponse::ok(BlastRepo::stats());

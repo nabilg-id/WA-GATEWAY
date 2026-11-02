@@ -893,35 +893,58 @@ function normalizeOwnerPhone(raw) {
 }
 
 /**
- * Nomor pemilik sebagai dropdown. Daftar disimpan di OWNER_PHONES (dipisah
- * koma); yang dipilih disimpan sebagai OWNER_PHONE, tujuan Teruskan.
+ * Nomor WA pemilik sebagai dropdown. Pilihan terakhir "+ Tambah nomor baru"
+ * membuka kolom isian di tempat yang sama. Kalau belum ada nomor sama sekali,
+ * kolom isian langsung terbuka.
  */
 function ownerPhoneRow(current, list) {
   const nums = (list || []).filter(Boolean);
+  const NEW = '__new__';
   const sel = el('select', { id: 'blastOwnerSelect', 'aria-label': 'Pilih nomor WA pemilik',
-    style: 'min-width:200px', onchange: function () { pickOwnerPhone(this.value); } },
-    nums.length
-      ? nums.map(function (n) {
-          return el('option', { value: n, text: '+' + n, selected: n === current });
-        })
-      : [el('option', { value: '', text: '— belum ada nomor, tambahkan di bawah —' })]);
+    style: 'min-width:220px', onchange: function () { onOwnerSelectChange(this.value); } },
+    nums.map(function (n) {
+      return el('option', { value: n, text: '+' + n, selected: n === current });
+    }).concat([el('option', { value: NEW, text: '+ Tambah nomor baru...', selected: !nums.length })]));
 
   return el('div', { style: 'margin-bottom:12px' }, [
     el('label', { for: 'blastOwnerSelect', class: 'help', text: 'WA Pemilik (tujuan balasan yang diteruskan)' }),
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px' }, [sel]),
-    el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px' }, [
+    el('div', { id: 'blastOwnerAddRow',
+      style: 'display:' + (nums.length ? 'none' : 'flex') + ';gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px' }, [
       el('input', { type: 'text', id: 'blastOwnerNew', placeholder: '0812xxxxxxx', 'aria-label': 'Nomor WA pemilik baru',
         style: 'flex:1;min-width:180px',
         onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); addOwnerPhone(); } } }),
-      el('button', { class: 'btn btn-sm', type: 'button', onclick: addOwnerPhone }, 'Tambah')
+      el('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: addOwnerPhone }, 'Tambah & pilih'),
+      nums.length
+        ? el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { hideOwnerAddRow(); } }, 'Batal')
+        : null
     ])
   ]);
 }
 
-/** Simpan nomor yang dipilih sebagai tujuan teruskan. */
-function pickOwnerPhone(number) {
+function onOwnerSelectChange(value) {
+  if (value === '__new__') {
+    const row = $id('blastOwnerAddRow');
+    if (row) row.style.display = 'flex';
+    const input = $id('blastOwnerNew');
+    if (input) input.focus();
+    return;
+  }
+  hideOwnerAddRow();
+  selectOwnerPhone(value);
+}
+
+function hideOwnerAddRow() {
+  const row = $id('blastOwnerAddRow');
+  if (row) row.style.display = 'none';
+  const input = $id('blastOwnerNew');
+  if (input) input.value = '';
+}
+
+/** Pilih nomor yang sudah ada di daftar sebagai tujuan teruskan. */
+function selectOwnerPhone(number) {
   if (!number) return;
-  Api.updateSettings({ OWNER_PHONE: number, FORWARD_FEEDBACK_ENABLED: '1' })
+  Api.selectBlastOwner(number)
     .then(function () { Toast.ok('Nomor pemilik dipilih: +' + number + '.'); })
     .catch(Toast.apiError);
 }
@@ -932,31 +955,26 @@ function addOwnerPhone() {
   const n = normalizeOwnerPhone(input ? input.value : '');
   if (!n) { Toast.warn('Isi nomor WA pemilik yang valid (min. 9 angka).'); if (input) input.focus(); return; }
 
-  Api.settings().catch(function () { return {}; }).then(function (st) {
-    const list = String((st && st.OWNER_PHONES) || '').split(',').map(normalizeOwnerPhone).filter(Boolean);
-    if (list.indexOf(n) === -1) list.push(n);
-    return Api.updateSettings({
-      OWNER_PHONES: list.join(','),
-      OWNER_PHONE: n,
-      FORWARD_FEEDBACK_ENABLED: '1'
-    }).then(function () {
+  Api.addBlastOwner(n)
+    .then(function () {
       Toast.ok('Nomor +' + n + ' ditambahkan dan dipilih.');
       return renderOwnerSlot();
-    });
-  }).catch(Toast.apiError);
+    })
+    .catch(Toast.apiError);
 }
 
-/** Gambar ulang dropdown dari pengaturan terbaru. */
+/** Gambar ulang dropdown dari daftar terbaru di server. */
 function renderOwnerSlot() {
-  return Api.settings().catch(function () { return {}; }).then(function (st) {
+  return Api.blastOwners().then(function (r) {
     const slot = $id('blastOwnerSlot');
     if (!slot) return;
-    const list = String((st && st.OWNER_PHONES) || '').split(',').map(normalizeOwnerPhone).filter(Boolean);
-    const current = normalizeOwnerPhone((st && st.OWNER_PHONE) || '');
-    if (current && list.indexOf(current) === -1) list.push(current);
-    renderInto(slot, ownerPhoneRow(current, list));
+    renderInto(slot, ownerPhoneRow((r && r.selected) || '', (r && r.items) || []));
+  }).catch(function (err) {
+    const slot = $id('blastOwnerSlot');
+    if (slot) renderInto(slot, errorState(err, renderOwnerSlot));
   });
 }
+
 
 
 function detailRow(r) {
