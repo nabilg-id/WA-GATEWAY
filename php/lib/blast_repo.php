@@ -384,6 +384,48 @@ final class BlastRepo
     /**
      * Tandai bahwa feedback kontak sudah diteruskan (forward) ke pemilik bot.
      */
+    /**
+     * Teruskan balasan satu penerima ke nomor pemilik lewat antrean kirim.
+     *
+     * Semua kolom antrean diisi di sini (termasuk target_jid, yang NOT NULL).
+     * Dulu route memanggil enqueue() tanpa target_jid -> error 500.
+     */
+    public static function forwardFeedback(int $recipientId, string $ownerPhone): int
+    {
+        $rec = Db::fetchOne(
+            'SELECT r.*, c.device_code, c.name AS campaign_name
+             FROM broadcast_recipients r JOIN broadcast_campaigns c ON r.campaign_id = c.id
+             WHERE r.id = ? LIMIT 1',
+            [$recipientId]
+        );
+        if ($rec === null) {
+            throw new RuntimeException('Data penerima broadcast tidak ditemukan.');
+        }
+
+        $contactPhone = (string) $rec['phone'];
+        $contactName  = (string) ($rec['name'] ?: 'Pelanggan');
+        $replyText    = (string) ($rec['last_reply_text'] ?: '-');
+
+        $text = "🔔 *FEEDBACK BROADCAST MASUK*\n\n"
+            . "📁 *Kampanye:* " . $rec['campaign_name'] . "\n"
+            . "👤 *Dari:* " . $contactName . " (+" . $contactPhone . ")\n"
+            . "💬 *Pesan Balasan:*\n\"" . $replyText . "\"\n\n"
+            . "👉 *Balas sekarang ke prospek:*\n"
+            . "https://wa.me/" . $contactPhone;
+
+        $queueId = Repo::queue()->enqueue([
+            'device_code'  => (string) $rec['device_code'],
+            'target_jid'   => $ownerPhone . '@s.whatsapp.net',
+            'target_phone' => $ownerPhone,
+            'text'         => $text,
+            'message_type' => 'text',
+            'source'       => 'broadcast',
+        ]);
+
+        self::markForwarded($recipientId);
+        return $queueId;
+    }
+
     public static function markForwarded(int $recipientId): void
     {
         Db::query('

@@ -147,16 +147,9 @@ $R->get('/api/v1/blast/feedbacks', function (array $p): void {
 $R->post('/api/v1/blast/feedbacks/{id}/forward', function (array $p): void {
     Auth::require();
     $recId = (int) $p['id'];
-    $body = Validate::body();
+    $body  = Validate::body();
 
-    $rec = Db::fetchOne('
-        SELECT r.*, c.device_code, c.name as campaign_name
-        FROM broadcast_recipients r
-        JOIN broadcast_campaigns c ON r.campaign_id = c.id
-        WHERE r.id = ? LIMIT 1
-    ', [$recId]);
-
-    if ($rec === null) {
+    if (Db::fetchValue('SELECT id FROM broadcast_recipients WHERE id = ?', [$recId]) === null) {
         ApiResponse::notFound('Data penerima broadcast tidak ditemukan.');
     }
 
@@ -165,28 +158,7 @@ $R->post('/api/v1/blast/feedbacks/{id}/forward', function (array $p): void {
         ApiResponse::validation(['fields' => ['owner_phone' => 'Nomor WA Pemilik belum ditentukan.']]);
     }
 
-    $contactPhone = (string) $rec['phone'];
-    $contactName  = (string) ($rec['name'] ?: 'Pelanggan');
-    $replyText    = (string) ($rec['last_reply_text'] ?: '-');
-    $campaignName = (string) $rec['campaign_name'];
-
-    $notifyText = "🔔 *FEEDBACK BROADCAST MASUK*\n\n"
-        . "📁 *Kampanye:* " . $campaignName . "\n"
-        . "👤 *Dari:* " . $contactName . " (+" . $contactPhone . ")\n"
-        . "💬 *Pesan Balasan:*\n\"" . $replyText . "\"\n\n"
-        . "👉 *Balas sekarang ke prospek:*\n"
-        . "https://wa.me/" . $contactPhone;
-
-    $queueId = Repo::queue()->enqueue([
-        'device_code'    => (string) $rec['device_code'],
-        'recipient'      => $ownerPhone . '@s.whatsapp.net',
-        'text'           => $notifyText,
-        'message_type'   => 'text',
-        'source'         => 'system',
-        'payload'        => null,
-    ]);
-
-    BlastRepo::markForwarded($recId);
+    $queueId = BlastRepo::forwardFeedback($recId, $ownerPhone);
 
     ApiResponse::ok([
         'success'      => true,

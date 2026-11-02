@@ -155,4 +155,24 @@ T::eq('yang masih menunggu jadwal dibatalkan', 'cancelled', $sOf($rowsS[2]['id']
 T::eq('status kampanye jadi cancelled', 'cancelled',
     Db::fetchValue('SELECT status FROM broadcast_campaigns WHERE id = ?', [(int) $stop['id']]));
 
+// --- Teruskan balasan ke nomor pemilik ----------------------------------------
+// Dulu route ini memanggil enqueue() dengan kunci 'recipient' dan tanpa
+// 'target_jid' -> "Undefined index: target_jid" -> 500 "terjadi masalah pada server".
+$fw = BlastRepo::createCampaign([
+    'name' => 'Uji Teruskan', 'device_code' => 'test_blast_dev', 'message' => 'x',
+    'start_at' => '2099-01-01 08:00:00',
+], [['phone' => '081211110031', 'name' => 'Rini']]);
+$campaignIds[] = (int) $fw['id'];
+$recFw = (int) Db::fetchValue('SELECT id FROM broadcast_recipients WHERE campaign_id = ?', [(int) $fw['id']]);
+Db::query("UPDATE broadcast_recipients SET has_replied = 1, last_reply_text = 'mau tanya harga' WHERE id = ?", [$recFw]);
+
+$qidFw = BlastRepo::forwardFeedback($recFw, '6289900111222');
+$qFw = Db::fetchOne('SELECT * FROM message_queue WHERE id = ?', [$qidFw]) ?? [];
+T::ok('teruskan berhasil masuk antrean (tidak error)', $qidFw > 0);
+T::eq('tujuan = nomor pemilik', '6289900111222@s.whatsapp.net', $qFw['target_jid'] ?? null);
+T::eq('sumber antrean valid (broadcast)', 'broadcast', $qFw['source'] ?? null);
+T::ok('isi memuat balasan', strpos((string) ($qFw['text'] ?? ''), 'mau tanya harga') !== false);
+T::eq('ditandai sudah diteruskan', 1,
+    (int) Db::fetchValue('SELECT forwarded_to_owner FROM broadcast_recipients WHERE id = ?', [$recFw]));
+
 exit(T::summary());
