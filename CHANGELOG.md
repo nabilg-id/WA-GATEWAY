@@ -3,6 +3,28 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Pengaturan: kartu WA Pemilik, tersinkron dengan Blast & Schedule
+
+Sebelumnya daftar nomor pemilik hanya bisa dilihat dan ditambah dari modal
+Detail blast. Sekarang Pengaturan punya kartu **WA Pemilik** yang menampilkan
+semua nomor, menandai mana yang dipilih, dan bisa menambah atau memilih nomor.
+
+- Kartu memakai `GET /blast/owners`, `POST /blast/owners`, dan
+  `PUT /blast/owners/selected`, endpoint yang sama dengan dropdown Blast.
+  Karena data hanya ada di server, perubahan di satu tempat langsung terbaca
+  di tempat lain: modal Detail blast mengambil daftar setiap kali dibuka, dan
+  kartu Pengaturan mengambil daftar setiap kali halaman dibuka atau setelah
+  tambah/pilih.
+- Tidak menulis `OWNER_*` lewat `/settings`, karena endpoint itu hanya admin.
+
+Perbaikan kecil di sekitarnya: test `pengaturanModal` untuk rotasi token
+masih mencari `$id('tokBox')` di body `rotateToken()`, padahal penulisan
+token sudah dipindah ke `showToken()`. Test sekarang mengikuti pemanggilan itu.
+
+Tes: `tests/unit/pengaturanOwner.test.js` (5 tes) mengunci kartu di daftar
+`sections`, pemuatan di `mount()`, pemakaian endpoint blast yang sama, dan
+pemuatan ulang setelah tambah/pilih. `npm test` 494/494 PASS.
+
 ## Blast & Schedule: nomor WA pemilik bisa ditambah dari modal Detail
 
 Sebelumnya dropdown WA Pemilik memakai `GET/PUT /settings`, yang hanya

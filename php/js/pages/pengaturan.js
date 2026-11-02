@@ -158,6 +158,81 @@ function clearGeminiKey() {
   });
 }
 
+/* --- WA pemilik ----------------------------------------------------------
+   Daftar yang sama dengan dropdown WA Pemilik di Blast & Schedule. Keduanya
+   membaca dan menulis lewat /blast/owners, jadi tidak ada salinan lokal yang
+   bisa berbeda. Endpoint itu bisa dipakai operator, sedangkan /settings
+   hanya admin - itu sebabnya kartu ini tidak menulis OWNER_* lewat /settings.
+   ------------------------------------------------------------------------ */
+function ownerCardBody() {
+  return el('div', {}, [
+    el('div', { id: 'pmOwnerList' }, [loadingState('Memuat daftar...')]),
+    el('div', { class: 'gem-row', style: 'margin-top:12px' }, [
+      el('div', { class: 'grow' }, [
+        el('input', { type: 'text', id: 'pmOwnerNew', placeholder: '0812xxxxxxx',
+          'aria-label': 'Nomor WA pemilik baru',
+          onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); addPmOwner(); } } })
+      ]),
+      el('button', { class: 'btn btn-primary btn-sm', type: 'button', id: 'pmOwnerAdd',
+        onclick: function () { addPmOwner(); } }, 'Tambah & pilih')
+    ]),
+    el('div', { class: 'help', style: 'margin-top:6px' },
+      ['Nomor yang bertanda "dipilih" dipakai tombol Teruskan. Daftar ini sama dengan dropdown WA Pemilik di Blast & Schedule.'])
+  ]);
+}
+
+function loadPmOwners() {
+  if (!$id('pmOwnerList')) return Promise.resolve();
+  return Api.blastOwners().then(function (r) {
+    renderPmOwners(r || {});
+  }).catch(function (err) {
+    const box = $id('pmOwnerList');
+    if (box) renderInto(box, errorState(err, loadPmOwners));
+  });
+}
+
+function renderPmOwners(r) {
+  const box = $id('pmOwnerList');
+  if (!box) return;
+  const items = r.items || [];
+  if (!items.length) {
+    renderInto(box, el('div', { class: 'help', text: 'Belum ada nomor pemilik. Tambah di bawah.' }));
+    return;
+  }
+  renderInto(box, el('div', {}, items.map(function (n) {
+    const dipilih = n === r.selected;
+    return el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: '+' + n }),
+      el('span', { class: 'v' }, [dipilih
+        ? el('span', { class: 'badge badge-ok', text: 'dipilih' })
+        : el('button', { class: 'btn btn-sm', type: 'button',
+            onclick: function () { selectPmOwner(n); } }, 'Pilih')])
+    ]);
+  })));
+}
+
+function selectPmOwner(number) {
+  Api.selectBlastOwner(number).then(function () {
+    Toast.ok('Nomor pemilik dipilih: +' + number + '.');
+    return loadPmOwners();
+  }).catch(Toast.apiError);
+}
+
+function addPmOwner() {
+  const input = $id('pmOwnerNew');
+  const n = normalizeOwnerPhone(input ? input.value : '');
+  if (!n) {
+    Toast.warn('Isi nomor WA pemilik yang valid (min. 9 angka).');
+    if (input) input.focus();
+    return;
+  }
+  Api.addBlastOwner(n).then(function () {
+    if (input) input.value = '';
+    Toast.ok('Nomor +' + n + ' ditambahkan dan dipilih.');
+    return loadPmOwners();
+  }).catch(Toast.apiError);
+}
+
 const PagePengaturan = {
   title: 'Pengaturan',
   sub: 'Anti-ban, token bridge, keamanan, dan audit',
@@ -199,6 +274,10 @@ const PagePengaturan = {
         }
       }, [icon('key', 13), 'Ganti Password'])
     ]);
+
+    /* ---------- WA pemilik ---------- */
+    const ownerCard = settingModal('owner', 'WA Pemilik',
+      'Nomor tujuan balasan yang diteruskan dari Blast', [ownerCardBody()]);
 
     /* ---------- token bridge ---------- */
     const tokenCard = settingModal('token', 'Token Bridge Node.js',
@@ -406,7 +485,7 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
     // node ini tiap navigasi, jadi modal ikut hilang dan tidak menumpuk
     // dengan id kembar (set_*, btnSave*) setiap kali Pengaturan dibuka.
     const sections = [
-      accountCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
+      accountCard, ownerCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
       opsCard, auditCard,
     ];
     const node = el('div', {}, [
@@ -434,6 +513,7 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
         // menemukan element yang benar.
         wirePengaturan();
         loadAudit();
+        loadPmOwners();
       }
     };
   }

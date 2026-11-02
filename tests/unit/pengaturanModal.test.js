@@ -20,7 +20,7 @@ const CSS = fs.readFileSync(path.join(PHP, 'css', 'app.css'), 'utf8');
 
 test('setiap bagian jadi kotak menu yang membuka modal sendiri', () => {
   const keys = (SRC.match(/settingModal\('([a-z]+)'/g) || []).map((s) => s.split("'")[1]);
-  assert.deepEqual(keys, ['akun', 'token', 'antiban', 'ketik', 'schedule', 'ops', 'audit']);
+  assert.deepEqual(keys, ['akun', 'owner', 'token', 'antiban', 'ketik', 'schedule', 'ops', 'audit']);
   assert.ok(/Modal\.open\(id\)/.test(SRC), 'kotak membuka modal');
   assert.ok(/class: 'card setting-tile'/.test(SRC));
   assert.ok(/(^|\n)\.setting-tile\s*\{/.test(CSS), '.setting-tile harus punya gaya');
@@ -123,7 +123,10 @@ test('token hasil rotasi tampil di modal Token Bridge, bukan di modal mati', () 
   // baru hasil rotasi ditulis ke kotak yang tidak pernah terlihat.
   const rot = SRC.slice(SRC.indexOf('function rotateToken('));
   const body = rot.slice(0, rot.indexOf('\n}\n'));
-  assert.ok(/\$id\('tokBox'\)/.test(body));
+  // Token ditulis lewat showToken(), yang memegang #tokBox.
+  assert.ok(/showToken\(r\.token\)/.test(body), 'rotasi harus menampilkan token baru');
+  const show = SRC.slice(SRC.indexOf('function showToken('));
+  assert.ok(/\$id\('tokBox'\)/.test(show.slice(0, show.indexOf('\n}\n'))));
   assert.ok(!/mTkBox|modalToken/.test(SRC), 'sisa modal token lama harus dihapus');
   const html = fs.readFileSync(path.join(PHP, 'app.html'), 'utf8');
   assert.ok(!/id="modalToken"/.test(html), '#modalToken yang tidak pernah dibuka dihapus');
