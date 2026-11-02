@@ -431,7 +431,8 @@ final class BlastRepo
     }
 
     /**
-     * Balasan baru dari penerima blast langsung diteruskan ke nomor pemilik.
+     * Balasan pertama dari sebuah nomor diteruskan ke nomor pemilik, SEKALI saja
+     * per nomor. Balasan berikutnya dari nomor yang sama tidak diteruskan lagi.
      *
      * Dipanggil dari jalur pesan masuk setelah recordReply() mencocokkan
      * pengirim dengan penerima, jadi tidak ada balasan = tidak dipanggil sama
@@ -448,6 +449,15 @@ final class BlastRepo
         }
         $owner = Validate::normalizePhone((string) Settings::get('OWNER_PHONE', ''));
         if ($owner === null || $owner === '' || $owner === $fromPhone) {
+            return null;
+        }
+        // Satu notifikasi per nomor: kalau nomor ini sudah pernah diteruskan
+        // (di kampanye mana pun), balasan berikutnya tidak diteruskan lagi.
+        $sudah = Db::fetchValue(
+            'SELECT 1 FROM broadcast_recipients WHERE phone = ? AND forwarded_to_owner = 1 LIMIT 1',
+            [$fromPhone]
+        );
+        if ($sudah !== null) {
             return null;
         }
         return self::forwardFeedback($recipientId, $owner);

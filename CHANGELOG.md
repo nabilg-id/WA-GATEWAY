@@ -3,6 +3,27 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: auto-teruskan hanya sekali per nomor
+
+Aturan yang diminta: satu nomor yang membalas diteruskan ke nomor pemilik
+SEKALI. Balasan berikutnya dari nomor yang sama, termasuk di kampanye lain,
+tidak diteruskan lagi. Nomor yang tidak membalas tidak pernah diteruskan.
+
+Ini mengoreksi entri di bawah: di sana tertulis "setiap balasan diteruskan",
+dan itu sudah tidak berlaku.
+
+- `BlastRepo::autoForwardReply()` memeriksa apakah nomor pengirim sudah punya
+  baris `broadcast_recipients` dengan `forwarded_to_owner = 1`. Kalau sudah,
+  tidak ada yang masuk antrean. Pemeriksaannya per nomor, bukan per baris
+  penerima, supaya nomor yang sama di kampanye lain juga terhitung.
+- Tombol Teruskan manual tidak berubah dan tetap bisa dipakai kapan saja.
+
+Mutation test: penjaga "sudah diteruskan" dimatikan -> `test_blast.php` 2 FAIL
+dari 40; dipasang lagi -> 40/40 PASS.
+
+Catatan: kalau ada dua pesan masuk dari nomor yang sama persis bersamaan,
+pemeriksaan ini belum atomik, jadi keduanya bisa lolos. Belum ditangani.
+
 ## Blast & Schedule: balasan penerima diteruskan otomatis ke nomor pemilik
 
 Sebelumnya tombol Teruskan harus ditekan manual untuk setiap balasan.
