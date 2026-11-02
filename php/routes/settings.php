@@ -59,6 +59,12 @@ $R->get('/api/v1/audit-logs', function (array $p): void {
     ]);
 });
 
+// Ringkasan halaman Home: satu bagian per menu, dihitung langsung dari tabel.
+$R->get('/api/v1/home/overview', function (array $p): void {
+    Auth::require();
+    ApiResponse::ok(HomeRepo::overview());
+});
+
 $R->get('/api/v1/dashboard/summary', function (array $p): void {
     ApiResponse::ok(Repo::dashboardSummary());
 });

@@ -350,6 +350,8 @@ const Api = {
   // ----------------------------------------------------------- dashboard ---
 
   summary() { return Api.get('/dashboard/summary'); },
+  // Ringkasan halaman Home: satu bagian per menu.
+  homeOverview() { return Api.get('/home/overview'); },
 
   // ------------------------------------------------------------- blast ---
 

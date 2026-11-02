@@ -2681,6 +2681,90 @@ final class BotRuleList
 }
 
 /**
+ * Ringkasan untuk halaman Home: satu bagian per menu.
+ *
+ * Angka dihitung langsung dari tabel tiap menu, tanpa cache. "Hari ini" memakai
+ * tanggal server. Setiap bagian punya penanda attention bila ada yang perlu dilihat
+ * (device offline, pesan gagal, dan sebagainya).
+ */
+final class HomeRepo
+{
+    /** @return array<string,array<string,mixed>> */
+    public static function overview(): array
+    {
+        $today = date('Y-m-d 00:00:00');
+        $f = static function (string $sql, array $p = []): int {
+            return (int) Db::fetchValue($sql, $p);
+        };
+
+        $devTotal   = $f('SELECT COUNT(*) FROM devices WHERE deleted_at IS NULL');
+        $devOnline  = $f("SELECT COUNT(*) FROM devices WHERE deleted_at IS NULL AND status = 'connected'");
+        $devDeleted = $f('SELECT COUNT(*) FROM devices WHERE deleted_at IS NOT NULL');
+        $devOffline = $devTotal - $devOnline;
+
+        $sendSent   = $f("SELECT COUNT(*) FROM message_queue WHERE source = 'manual' AND status = 'sent' AND created_at >= ?", [$today]);
+        $sendQueued = $f("SELECT COUNT(*) FROM message_queue WHERE source = 'manual' AND status IN ('pending', 'processing')");
+        $sendFailed = $f("SELECT COUNT(*) FROM message_queue WHERE source = 'manual' AND status = 'failed' AND created_at >= ?", [$today]);
+
+        $blastRunning = $f("SELECT COUNT(*) FROM broadcast_campaigns WHERE status = 'running'");
+        $blastTotal   = $f('SELECT COUNT(*) FROM broadcast_campaigns');
+        $blastPending = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status IN ('pending', 'queued')");
+        $blastSent    = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status = 'sent'");
+        $blastFailed  = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status = 'failed'");
+
+        $jadwalPending = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status = 'pending'");
+        $jadwalNext    = Db::fetchValue(
+            "SELECT MIN(scheduled_at) FROM scheduled_messages WHERE status = 'pending' AND scheduled_at >= NOW()"
+        );
+
+        $antreanPending = $f("SELECT COUNT(*) FROM message_queue WHERE status IN ('pending', 'processing')");
+        $antreanFailed  = $f("SELECT COUNT(*) FROM message_queue WHERE status = 'failed'");
+        $antreanSent    = $f("SELECT COUNT(*) FROM message_queue WHERE status = 'sent' AND created_at >= ?", [$today]);
+
+        $botRules   = $f('SELECT COUNT(*) FROM ai_rules WHERE is_active = 1')
+            + $f('SELECT COUNT(*) FROM auto_replies WHERE is_active = 1');
+        $botReplies = $f("SELECT COUNT(*) FROM messages WHERE direction = 'out' AND source IN ('bot', 'ai') AND created_at >= ?", [$today]);
+
+        $contTotal = $f('SELECT COUNT(*) FROM contacts WHERE is_group = 0 AND phone_number IS NOT NULL');
+        $contBlack = $f('SELECT COUNT(*) FROM contacts WHERE is_blacklisted = 1');
+
+        $tplTotal  = $f('SELECT COUNT(*) FROM message_templates');
+        $tplActive = $f('SELECT COUNT(*) FROM message_templates WHERE is_active = 1');
+
+        return [
+            'devices' => [
+                'total' => $devTotal, 'online' => $devOnline, 'offline' => $devOffline, 'deleted' => $devDeleted,
+                'attention' => $devOffline > 0,
+            ],
+            'sender' => [
+                'sent_today' => $sendSent, 'queued' => $sendQueued, 'failed_today' => $sendFailed,
+                'attention' => $sendFailed > 0,
+            ],
+            'blast' => [
+                'running' => $blastRunning, 'total' => $blastTotal, 'pending' => $blastPending,
+                'sent' => $blastSent, 'failed' => $blastFailed, 'attention' => $blastFailed > 0,
+            ],
+            'jadwal' => [
+                'pending' => $jadwalPending, 'next_at' => $jadwalNext, 'attention' => false,
+            ],
+            'antrean' => [
+                'pending' => $antreanPending, 'failed' => $antreanFailed, 'sent_today' => $antreanSent,
+                'attention' => $antreanFailed > 0,
+            ],
+            'bot' => [
+                'rules_active' => $botRules, 'replies_today' => $botReplies, 'attention' => false,
+            ],
+            'contacts' => [
+                'total' => $contTotal, 'blacklisted' => $contBlack, 'attention' => false,
+            ],
+            'template' => [
+                'total' => $tplTotal, 'active' => $tplActive, 'attention' => false,
+            ],
+        ];
+    }
+}
+
+/**
  * Template pesan: potongan teks yang disimpan lalu dipakai ulang.
  *
  * Sengaja dipisah dari ScheduleRepo - template tidak punya jadwal, device,

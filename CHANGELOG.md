@@ -3,6 +3,38 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Home: ringkasan semua menu di paling atas sidebar
+
+Menu baru **Home** di paling atas sidebar, di atas Devices. Berisi satu kartu per
+menu, masing-masing dengan angka utama, badge **Normal** atau **Perlu dicek**, dan
+tombol **Buka** ke halaman menu itu.
+
+- Devices: total, online, offline, dihapus.
+- WA Sender: terkirim hari ini, antre, gagal hari ini.
+- Blast & Schedule: berjalan, pesan terjadwal, terkirim, gagal.
+- Jadwal: menunggu, dan jadwal berikutnya.
+- Antrean: menunggu, gagal, terkirim hari ini.
+- Bot Auto Reply: rule aktif, balasan hari ini.
+- Contact Management: kontak, diblokir.
+- Template Pesan: total, aktif.
+
+Data: `GET /api/v1/home/overview` memanggil `HomeRepo::overview()` (`lib/repository.php`),
+yang menghitung langsung dari tabel tiap menu. Halaman dimuat ulang otomatis setiap
+10 detik. "Perlu dicek" muncul untuk device offline, pesan WA Sender gagal, pesan
+Blast gagal, dan antrean gagal.
+
+Devices tetap halaman awal setelah login, supaya perilaku login tidak berubah.
+Kalau kamu ingin Home jadi halaman awal, bilang saja.
+
+Test: `test_home_overview.php` 11/11 PASS (selisih angka sebelum dan sesudah data
+uji ditambahkan). `homePage.test.js` 7/7 PASS. `sidebarNav.test.js` diperbarui untuk
+urutan baru (Home lalu Devices). `npm test` 552/552. `run.php` penuh lulus.
+
+Catatan: menu Dashboard dulu dihapus, dan `dashboardRemoved.test.js` masih lulus.
+Home adalah halaman baru dengan nama dan fungsi yang berbeda, bukan Dashboard lama.
+
+Belum diverifikasi di browser.
+
 ## Bot Auto Reply: detail dan hapus permanen di riwayat balasan, susunan tombol konsisten
 
 **Susunan tombol.** Tombol Buat Rule, List Rule, dan pilihan device dipindah dari

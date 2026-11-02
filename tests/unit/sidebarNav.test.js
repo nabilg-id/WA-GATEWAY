@@ -113,18 +113,20 @@ test('menu lama WA Schedule dan WA Blast sudah tidak ada', () => {
 // urutan di dalam group
 // ---------------------------------------------------------------------------
 
-test('Devices adalah item pertama sidebar', () => {
-  // Alur pakai dimulai dari scan QR; tanpa device terhubung menu lain belum
-  // bisa dipakai, jadi Devices tidak boleh tenggelam di bawah Manajemen.
-  const first = sidebar.flatMap((g) => g.items)[0];
-  assert.equal(first.label, 'Devices', 'item pertama sekarang: ' + first.label);
-  assert.equal(first.route, '/devices');
-  assert.equal(first.badge, 'deviceBadge', 'badge device harus ikut pindah');
+test('Home adalah item pertama sidebar, Devices tepat sesudahnya', () => {
+  // Home = ringkasan semua menu. Devices tetap di posisi kedua: alur pakai dimulai
+  // dari scan QR, jadi tidak boleh tenggelam di bawah Manajemen.
+  const items = sidebar.flatMap((g) => g.items);
+  assert.equal(items[0].label, 'Home', 'item pertama sekarang: ' + items[0].label);
+  assert.equal(items[0].route, '/home');
+  assert.equal(items[1].label, 'Devices', 'item kedua sekarang: ' + items[1].label);
+  assert.equal(items[1].route, '/devices');
+  assert.equal(items[1].badge, 'deviceBadge', 'badge device harus ikut pindah');
 });
 
 test('urutan sidebar utama', () => {
   assert.deepEqual(labelsIn(''),
-    ['Devices', 'WA Sender', MERGED, 'Bot Auto Reply', 'Contact Management']);
+    ['Home', 'Devices', 'WA Sender', MERGED, 'Bot Auto Reply', 'Contact Management']);
 });
 
 test('Devices hanya muncul sekali dan tidak lagi di Manajemen', () => {
