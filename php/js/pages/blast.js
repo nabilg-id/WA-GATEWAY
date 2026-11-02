@@ -112,6 +112,17 @@ function blastStatsGrid(q) {
 const BLAST_MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
+/**
+ * Pilihan tahun di filter riwayat: mulai dari 2026, naik satu-satu, sampai
+ * 10 tahun setelah tahun berjalan. Tahun berjalan tidak pernah terlewat.
+ */
+function blastYearList(thisYear) {
+  const last = Math.max(2026, thisYear) + 10;
+  const out = [];
+  for (let y = 2026; y <= last; y++) out.push(y);
+  return out;
+}
+
 let blastSearchTimer = null;
 
 /**
@@ -154,7 +165,7 @@ function blastFilterBar() {
         return el('option', { value: String(i + 1), text: m });
       }))),
     el('select', { id: 'blastFilterYear', 'aria-label': 'Filter tahun dibuat', onchange: onBlastMonthYearChange },
-      [el('option', { value: '', text: 'Semua tahun' })].concat([thisYear + 1, thisYear, thisYear - 1, thisYear - 2]
+      [el('option', { value: '', text: 'Semua tahun' })].concat(blastYearList(thisYear)
         .map(function (y) { return el('option', { value: String(y), text: String(y) }); }))),
     blastDatePicker('blastFilterFrom', 'Dari', 'Dibuat dari tanggal', onBlastRangeChange),
     blastDatePicker('blastFilterTo', 'Sampai', 'Dibuat sampai tanggal', onBlastRangeChange),

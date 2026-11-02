@@ -3,6 +3,16 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: pilihan tahun mulai 2026 dan seterusnya
+
+Dropdown tahun sebelumnya hanya menampilkan tiga tahun di sekitar tahun
+berjalan. Sekarang daftarnya mulai dari 2026, naik satu-satu, sampai 10 tahun
+setelah tahun berjalan (saat ini 2026 sampai 2036). Tahun berjalan tidak
+pernah terlewat, dan daftarnya ikut bertambah setiap tahun.
+
+Fungsi `blastYearList()` menghasilkan daftar itu. Test:
+`tests/unit/blastFilter.test.js` 12/12 PASS. `npm test` 531/531.
+
 ## Semua menu: pencarian ikon dan filter tanggal dari/sampai
 
 Setiap menu (kecuali Bot Auto Reply) sekarang punya:

@@ -83,3 +83,18 @@ test('bar filter tidak turun ke baris sendiri di bawah judul', () => {
   assert.match(css, /\.blast-filters\s*\{[^}]*flex-wrap:\s*wrap/, '.blast-filters harus flex-wrap');
   assert.match(css, /\.card-head\.blast-head\s*\{[^}]*flex-wrap:\s*wrap/, 'card-head blast bisa turun baris di layar kecil');
 });
+
+test('pilihan tahun dimulai dari 2026 dan berurutan ke tahun-tahun berikutnya', () => {
+  const years = extract('blastYearList');
+  const list = years(2026);
+  assert.equal(list[0], 2026, 'mulai dari 2026');
+  assert.equal(list[1], 2027, 'berurutan');
+  assert.equal(list[list.length - 1], 2036, 'sampai 10 tahun setelah tahun berjalan');
+  for (let i = 1; i < list.length; i++) assert.equal(list[i], list[i - 1] + 1);
+});
+
+test('tahun berjalan jauh di depan: daftar tetap sampai 10 tahun setelahnya', () => {
+  const list = extract('blastYearList')(2030);
+  assert.equal(list[0], 2026);
+  assert.equal(list[list.length - 1], 2040);
+});
