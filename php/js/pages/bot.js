@@ -194,7 +194,7 @@ function botHistoryTable(rows) {
           el('td', { class: 'nowrap', 'data-label': 'Waktu' },
             el('div', { class: 'cell-sub', text: m.created_at ? fmtShort(m.created_at) : '-' })),
           el('td', { class: 'nowrap', 'data-label': 'Nomor' },
-            el('span', { class: 'mono', text: m.chat_name || m.target_phone || '-' })),
+            el('span', { class: 'mono', text: m.target_phone || '-' })),
           el('td', { 'data-label': 'Jawaban', text: truncate(m.text || '', 80) }),
           el('td', { 'data-label': 'Kategori' }, kategoriBadge(m.source === 'ai'))
         ]);

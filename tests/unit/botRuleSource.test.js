@@ -58,3 +58,9 @@ test('modal LIST RULE auto-refresh selama terbuka, dan berhenti saat ditutup', (
     'polling memeriksa apakah modal masih terbuka');
   assert.match(BOT, /\.classList\.contains\('open'\)/);
 });
+
+test('riwayat balasan: kolom Nomor menampilkan nomor pembalas saja, bukan nama kontak', () => {
+  const fn = BOT.slice(BOT.indexOf('function botHistoryTable('), BOT.indexOf('function botHistoryTable(') + 1200);
+  assert.match(fn, /text: m\.target_phone \|\| '-'/, 'nomor dari target_phone');
+  assert.doesNotMatch(fn, /m\.chat_name/, 'nama kontak tidak lagi menggantikan nomor');
+});

@@ -3,6 +3,18 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: nomor pembalas di riwayat balasan ditampilkan lengkap
+
+Kolom **Nomor** di riwayat balasan menampilkan nama kontak (kalau ada), bukan
+nomornya. Sekarang kolom itu hanya menampilkan nomor pembalas, dengan format yang
+sama dengan Contact Management (`target_phone` dari server, dibentuk oleh
+`Validate::prettyPhone`). Nama kontak tidak lagi menggantikan nomor.
+
+Test: `botRuleSource.test.js` 8/8 PASS, termasuk pengecekan bahwa sel Nomor memakai
+`target_phone` dan tidak memakai `chat_name`. `npm test` 540/540.
+
+Belum diverifikasi di browser.
+
 ## Bot Auto Reply: LIST RULE langsung berubah tanpa tutup modal atau refresh manual
 
 Di modal LIST RULE, tombol Aktifkan/Nonaktifkan dan Hapus sebelumnya hanya
