@@ -242,7 +242,7 @@ T::ok(
         && is_bool($me['json']['data']['gemini_key_set'])
 );
 
-$SECRET = 'AIzaSyUJIJGY9uzQ7sd0testKEYdontUse000000';
+$SECRET = 'FAKE-KEY-' . str_repeat('x', 20); // dummy, bukan kunci Gemini sungguhan
 $userId = (int) ($me['json']['data']['id'] ?? 0);
 
 // Bersihkan sisa test sebelumnya supaya assertion di bawah deterministik.
