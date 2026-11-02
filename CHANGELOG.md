@@ -4197,3 +4197,28 @@ bukan di fungsi yang relevan).
   `onRuleSearch` dan `openRuleList`
 - `tests/unit/blastDetailLive.test.js`: satu test baru untuk id pager yang tepat
 - `npm test`: lihat hasil di bagian verifikasi commit
+
+## 2026-11-02 - Kontras tema: danger mode gelap diperbaiki, dijaga test
+
+Audit kontras WCAG AA (4.5:1) untuk token di `php/css/app.css`, light dan dark.
+Hampir semua token sudah lulus. Satu pasangan gagal:
+
+- `--danger` mode gelap `#EF4444` di kartu `#1B2336` = 4.16:1 -> `#F87171`
+  (5.66:1 di kartu, 6.45:1 di latar)
+
+Test baru `tests/unit/themeContrast.test.js` membaca token langsung dari
+`app.css` dan memeriksa 13 pasangan teks/komponen di kedua mode.
+
+### Validasi dengan mutation test
+- M1 `--danger` mode gelap dikembalikan ke `#EF4444` -> 2 test gagal (dijalankan,
+  lalu file dipulihkan dan diverifikasi identik)
+
+### Catatan audit
+- Token warna dan font sudah mengikuti palet dari design-system (Fira Sans/Code).
+  Tidak ada perubahan palet lain.
+- Fokus pada `.date-filter` sudah diberi cincin lewat `:focus-within`.
+- `prefers-reduced-motion` sudah ada sebagai aturan global (`app.css`).
+
+### Test
+- `npm test`: 522/522 PASS
+- `php tests/run.php`: SEMUA SUITE LULUS

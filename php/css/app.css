@@ -84,9 +84,10 @@
   --secondary-rgb: 51, 65, 85;
   --purple:        #334155;
 
-  --danger:      #EF4444;
-  --danger-rgb:  239, 68, 68;
-  --danger-dim:  rgba(239, 68, 68, 0.14);
+  /* #F87171, bukan #EF4444: merah lama 4.16:1 di kartu gelap (gagal WCAG AA). */
+  --danger:      #F87171;
+  --danger-rgb:  248, 113, 113;
+  --danger-dim:  rgba(248, 113, 113, 0.14);
   --warn:        #ffa502;
   --warn-dim:    rgba(255, 165, 2, 0.14);
   --info:        #38BDF8;
