@@ -88,8 +88,18 @@ final class T
 /** HTTP client kecil berbasis curl, dengan cookie jar per nama. */
 final class Http
 {
+    // Salinan app untuk test (lihat prepare_http_test.php). Tanpa env, pakai app utama.
     public static string $base = 'http://localhost/wa-gateway';
     private static array $jars = [];
+
+    /** Terapkan WAGW_BASE_URL kalau ada. Dipanggil sekali saat harness dimuat. */
+    public static function fromEnv(): void
+    {
+        $env = trim((string) getenv('WAGW_BASE_URL'));
+        if ($env !== '') {
+            self::$base = rtrim($env, '/');
+        }
+    }
 
     public static function jar(string $name): string
     {
@@ -232,3 +242,5 @@ final class TestDb
         return self::pdo() !== null;
     }
 }
+
+Http::fromEnv();

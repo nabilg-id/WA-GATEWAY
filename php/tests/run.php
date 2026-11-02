@@ -14,6 +14,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/test_credentials.php';
+require_once __DIR__ . '/prepare_http_test.php';
 
 $root = dirname(__DIR__);
 
@@ -56,6 +57,23 @@ $missing = [];
 if (!is_file($root . '/config.php')) {
     $missing[] = 'config.php (salinan dari config.example.php)';
 }
+if ($missing === []) {
+    // Lingkungan test: semua suite (CLI dan HTTP) memakai database uji.
+    // Salinan app untuk suite HTTP dibangun dulu, karena akun test dibuat di sana
+    // dan pemeriksaan kredensial di bawah membutuhkannya.
+    if (trim((string) getenv('WA_TEST_DB_NAME')) === '') {
+        putenv('WA_TEST_DB_NAME=wa_gateway_test');
+    }
+    $htdocsRoot = trim((string) getenv('WAGW_HTDOCS')) ?: 'C:/xampp/htdocs';
+    try {
+        foreach (wagw_prepare_http_env($root, $htdocsRoot) as $k => $v) {
+            putenv($k . '=' . $v);
+        }
+    } catch (Throwable $e) {
+        $missing[] = 'persiapan lingkungan test gagal: ' . $e->getMessage();
+    }
+}
+
 if (!test_credentials_or_null()) {
     $missing[] = 'tests/credentials.php (salinan dari credentials.example.php)';
 }
@@ -79,19 +97,21 @@ if ($missing !== []) {
 $totalFail = 0;
 $totalSkip = 0;
 
-// Suite yang request-nya dijawab Apache (XAMPP) dan karena itu menulis ke
-// database APLIKASI, bukan database uji. Dijalankan hanya kalau diminta
-// sengaja, supaya database asli tidak tercemar setiap kali tes jalan.
+// Suite yang request-nya dijawab Apache. Apache menunjuk ke salinan app
+// (wa-gateway-test) yang databasenya database uji, jadi aman dijalankan.
+// Kalau salinan itu tidak menjawab, suite ini di-skip dengan alasan tercetak,
+// bukan dianggap lulus.
 $httpSuites = ['test_http.php', 'test_schedule_http.php', 'test_template_http.php',
     'test_xlsx_http.php', 'test_xlsx_browser.php', 'test_watchdog.php',
     'test_safety.php', 'test_ai_bot.php'];
-$httpAllowed = getenv('WAGW_HTTP_APP_DB') === '1';
+$httpBase = (string) getenv('WAGW_BASE_URL');
+$httpUp = $httpBase !== '' && wagw_http_reachable($httpBase);
 
 foreach ($suites as $suite) {
-    if (in_array(basename($suite['file']), $httpSuites, true) && !$httpAllowed) {
+    if (in_array(basename($suite['file']), $httpSuites, true) && !$httpUp) {
         echo "\n>>> {$suite['label']} ({$suite['file']})\n";
-        echo "  SKIP  suite HTTP menulis ke database aplikasi lewat Apache.\n";
-        echo "        Jalankan dengan WAGW_HTTP_APP_DB=1 bila memang disengaja.\n";
+        echo "  SKIP  salinan app tidak menjawab di " . ($httpBase ?: '(tidak diset)') . "\n";
+        echo "        Jalankan php tests/prepare_http_test.php atau cek Apache.\n";
         $totalSkip++;
         continue;
     }
@@ -112,13 +132,21 @@ foreach ($suites as $suite) {
 
 echo "\n" . str_repeat('=', 62) . "\n";
 if ($totalSkip > 0) {
-    echo "  {$totalSkip} suite di-skip (HTTP, lihat di atas)\n";
+    echo "  {$totalSkip} suite di-skip (lihat di atas)\n";
 }
 if ($totalFail === 0) {
-    echo "  SEMUA SUITE LULUS\n";
+    echo $totalSkip > 0 ? "  TIDAK ADA YANG GAGAL, tapi ada yang di-skip\n" : "  SEMUA SUITE LULUS\n";
 } else {
     echo "  {$totalFail} suite GAGAL\n";
 }
 echo str_repeat('=', 62) . "\n";
+
+// Database uji dibangun ulang setiap run dan dibersihkan di sini. Database
+// aplikasi tidak pernah disentuh oleh run ini.
+try {
+    wagw_teardown_test_db($root);
+} catch (Throwable $e) {
+    echo "!! Pembersihan database uji gagal: " . $e->getMessage() . "\n";
+}
 
 exit($totalFail === 0 ? 0 : 1);

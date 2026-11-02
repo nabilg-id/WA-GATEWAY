@@ -3,6 +3,44 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Test HTTP: jalan penuh di salinan app + database uji, dibersihkan setiap run
+
+Menutup dua hal yang tertunda dari entri sebelumnya: suite HTTP sekarang
+benar-benar dijalankan, dan tidak ada lagi data yang tertinggal di database
+aplikasi.
+
+**Cara kerja** (`tests/prepare_http_test.php`, dipanggil dari `run.php`):
+1. Salinan app dibuat di `htdocs\wa-gateway-test\` dari `php/` (tanpa `tests/`,
+   `config.php`, dan `credentials.php`). `config.php` salinannya menunjuk ke
+   `wa_gateway_test`, dan base URL-nya ke `wa-gateway-test`.
+2. Database `wa_gateway_test` dibangun ulang: semua tabel di-drop, lalu
+   `schema.sql` dan migrasi device-id dijalankan.
+3. Akun test `wagw_test` dibuat dengan password acak per run. Kredensial itu
+   hanya hidup di env proses; tidak ada yang disimpan di file. Akun ini juga
+   memegang `api_token` yang sama dengan `NODE_API_TOKEN` (diambil dari `.env`,
+   hanya dibaca).
+4. Satu device uji disediakan (`wagw_test_device`), karena beberapa suite
+   mengambil device pertama yang ada.
+5. Setelah run, database uji dibangun ulang lagi (teardown), jadi tidak ada sisa.
+
+Database aplikasi tidak pernah disentuh oleh run ini: diverifikasi dengan
+menghitung baris per tabel sebelum dan sesudah run penuh. Angkanya sama.
+
+**Hasil**: `php tests/run.php` keluar dengan kode 0, "SEMUA SUITE LULUS", tanpa
+skip. Semua 21 suite PHP lulus, termasuk `test_http`, `test_safety`,
+`test_watchdog`, `test_ai_bot`, dan `test_schedule_http`.
+
+**Perubahan kode pendukung:**
+- `Http::$base` membaca `WAGW_BASE_URL` (`tests/harness.php`).
+- Suite HTTP tidak lagi di-skip. Kalau salinan app tidak menjawab, suite itu
+  di-skip dengan alasan tercetak, dan ringkasan tidak mengatakan "lulus".
+- `test_prepare_http.php` (9/9): penulisan ulang config hanya mengubah blok
+  database, penjaga menolak `wa_gateway`, dan pembacaan token dari `.env`.
+
+**Catatan:** salinan `htdocs\wa-gateway-test\` tetap ada setelah run (hanya
+database-nya yang dibangun ulang). Itu disengaja, supaya bisa dicek manual.
+Menjalankan `run.php` lagi akan menimpanya dengan kode terbaru.
+
 ## Test: suite lulus tanpa menyentuh database aplikasi
 
 Tindak lanjut dari perbaikan database di atas. Hasil terakhir dengan
