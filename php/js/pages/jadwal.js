@@ -447,12 +447,7 @@ const PageJadwal = {
             el('h3', { text: 'Jadwal Terjadwal' }),
             el('div', { class: 'sub', text: 'Node.js memindahkan pesan ke antrean saat waktunya tiba' })
           ]),
-          el('div', { class: 'spacer' }),
-          el('button', {
-            class: 'btn btn-sm', type: 'button', onclick: function () { PageJadwal.load(); }
-          }, [icon('refresh', 14), 'Refresh'])
-        ]),
-        el('div', { class: 'toolbar' }, [
+          el('div', { class: 'card-tools' }, [
           el('div', { style: 'min-width:150px' }, [
             el('label', { text: 'Status' }),
             el('select', {
@@ -482,6 +477,10 @@ const PageJadwal = {
               .concat(devices.map(function (d) {
                 return el('option', { value: d.device_code, text: d.name });
               })))
+          ]),
+          el('button', {
+            class: 'btn btn-sm', type: 'button', onclick: function () { PageJadwal.load(); }
+          }, [icon('refresh', 14), 'Refresh'])
           ])
         ]),
         el('div', { id: 'jadwalTable' }, loadingState('Memuat jadwal...'))

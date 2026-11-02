@@ -26,24 +26,21 @@ const PageTemplate = {
     return {
       node: el('div', {}, [
         el('div', { id: 'tplStats' }, templateStatsGrid(total)),
-        el('div', { class: 'page-action' }, el('button', {
-          class: 'btn btn-primary', type: 'button', onclick: function () { openTemplateModal(); }
-        }, [icon('plus', 15), 'Buat Template Pesan'])),
         el('div', { class: 'card' }, [
-          el('div', { class: 'card-head', style: 'flex-wrap:wrap;gap:10px' }, [
+          el('div', { class: 'card-head' }, [
             el('h3', { text: 'List Template Pesan' }),
-            el('div', { class: 'spacer' }),
-            el('input', {
-              type: 'search', id: 'tplSearch', placeholder: 'Cari nama atau isi...',
-              'aria-label': 'Cari template', value: PageTemplate.filter.q,
-              style: 'width:auto;min-width:180px',
-              oninput: debounce(function () {
-                PageTemplate.filter.q = val('tplSearch');
-                PageTemplate.load();
-              }, 350)
-            }),
-            el('button', { class: 'btn btn-sm', type: 'button',
-              onclick: function () { openTemplateModal(); } }, [icon('plus', 14), 'Buat baru'])
+            el('div', { class: 'card-tools' }, [
+              el('input', {
+                type: 'search', id: 'tplSearch', placeholder: 'Cari nama atau isi...',
+                'aria-label': 'Cari template', value: PageTemplate.filter.q,
+                oninput: debounce(function () {
+                  PageTemplate.filter.q = val('tplSearch');
+                  PageTemplate.load();
+                }, 350)
+              }),
+              el('button', { class: 'btn btn-primary btn-sm', type: 'button',
+                onclick: function () { openTemplateModal(); } }, [icon('plus', 14), 'Buat Template Pesan'])
+            ])
           ]),
           el('div', { id: 'tplList' }, templateTable(data.items || []))
         ])

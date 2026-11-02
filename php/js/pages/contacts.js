@@ -48,27 +48,27 @@ const PageContacts = {
     return {
       node: el('div', {}, [
         el('div', { id: 'contactStats' }, contactStatsGrid(stats)),
-        el('div', { class: 'page-action' }, el('button', {
-          class: 'btn btn-primary', type: 'button', onclick: function () { openContactModal(); }
-        }, [icon('plus', 15), 'Buat Kontak'])),
         el('div', { class: 'card' }, [
-          el('div', { class: 'card-head', style: 'flex-wrap:wrap;gap:8px' }, [
+          el('div', { class: 'card-head' }, [
             el('h3', { text: 'Daftar Kontak' }),
-            el('div', { class: 'spacer' }),
-            el('input', {
-              type: 'search', id: 'cSearch', placeholder: 'Cari nomor atau nama...',
-              'aria-label': 'Cari kontak', value: PageContacts.filter.search,
-              style: 'width:auto;min-width:170px',
-              oninput: debounce(function () {
-                PageContacts.filter.search = val('cSearch');
-                PageContacts.load();
-              }, 350)
-            }),
-            contactFilterSelect('source', 'Semua sumber',
-              Object.keys(CONTACT_SOURCES).map(function (k) {
-                return { value: k, label: CONTACT_SOURCES[k] };
-              })),
-            contactFilterSelect('category', 'Semua kategori', CONTACT_CATEGORIES)
+            el('div', { class: 'card-tools' }, [
+              el('input', {
+                type: 'search', id: 'cSearch', placeholder: 'Cari nomor atau nama...',
+                'aria-label': 'Cari kontak', value: PageContacts.filter.search,
+                oninput: debounce(function () {
+                  PageContacts.filter.search = val('cSearch');
+                  PageContacts.load();
+                }, 350)
+              }),
+              contactFilterSelect('source', 'Semua sumber',
+                Object.keys(CONTACT_SOURCES).map(function (k) {
+                  return { value: k, label: CONTACT_SOURCES[k] };
+                })),
+              contactFilterSelect('category', 'Semua kategori', CONTACT_CATEGORIES),
+              el('button', {
+                class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { openContactModal(); }
+              }, [icon('plus', 14), 'Buat Kontak'])
+            ])
           ]),
           el('div', { id: 'contactList' }, contactTable(data.items || []))
         ])

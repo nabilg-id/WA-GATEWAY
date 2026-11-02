@@ -42,9 +42,9 @@ test('kartu atas cukup satu: Total Template', () => {
   assert.ok(!/undefined|NaN/.test(textOf(templateStatsGrid(undefined))), 'belum termuat tampil 0');
 });
 
-test('tombol Buat Template Pesan dan Buat baru membuka modal', () => {
+test('tombol Buat Template Pesan membuka modal (satu tombol, tidak ada duplikat "Buat baru")', () => {
   assert.ok(SRC.includes("'Buat Template Pesan'"));
-  assert.ok(SRC.includes("'Buat baru'"));
+  assert.ok(!SRC.includes("'Buat baru'"), 'tombol duplikat tidak boleh lagi ada');
   assert.ok(/Modal\.open\('modalTemplate'\)/.test(SRC));
   assert.ok(!/function editorCard\(/.test(SRC), 'form tidak lagi menempel di halaman');
 });

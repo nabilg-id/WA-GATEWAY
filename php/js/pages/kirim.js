@@ -32,8 +32,12 @@ const PageKirim = {
 
     const node = el('div', {}, [
       el('div', { id: 'senderStats' }, sendStatsGrid(stats)),
-      el('div', { class: 'page-action' }, el('button', {
-        class: 'btn btn-primary', type: 'button',
+      el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          el('h3', { text: 'Riwayat Pesan' }),
+          el('div', { class: 'card-tools' }, [
+            el('button', {
+        class: 'btn btn-primary btn-sm', type: 'button',
         onclick: function () {
           const body = $id('sendMessageBody');
           if (body) clear(body);
@@ -75,14 +79,11 @@ const PageKirim = {
             if (devSel) devSel.focus();
           }, 100);
         }
-      }, [icon('plus', 15), 'Buat Pesan'])),
-      el('div', { class: 'card' }, [
-        el('div', { class: 'card-head' }, [
-          el('h3', { text: 'Riwayat Pesan' }),
-          el('div', { class: 'spacer' }),
-          el('button', {
-            class: 'btn btn-sm', type: 'button', onclick: refreshSender
-          }, [icon('refresh', 14), 'Refresh'])
+      }, [icon('plus', 15), 'Buat Pesan']),
+            el('button', {
+              class: 'btn btn-sm', type: 'button', onclick: refreshSender
+            }, [icon('refresh', 14), 'Refresh'])
+          ])
         ]),
         el('div', { id: 'senderHistory' }, sendHistoryTable(history && history.items))
       ])

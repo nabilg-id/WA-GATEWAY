@@ -1,0 +1,40 @@
+'use strict';
+
+/**
+ * Baris judul kartu di setiap menu (kecuali Bot Auto Reply).
+ *
+ * Filter, pencarian, dan tombol aksi harus sejajar dengan Refresh di kanan
+ * judul, bukan turun ke baris sendiri. Tombol "Buat ..." yang dulu berdiri
+ * di atas kartu (page-action) ikut pindah ke baris itu.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PHP = path.join(__dirname, '..', '..', 'php');
+const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
+const CSS = read('css', 'app.css');
+
+const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices'];
+
+test('CSS: .card-tools sejajar di kanan judul dan hanya turun baris di layar sempit', () => {
+  assert.match(CSS, /\.card-tools\s*\{[^}]*margin-left:\s*auto/, '.card-tools harus di kanan');
+  assert.match(CSS, /\.card-tools\s*\{[^}]*flex-wrap:\s*wrap/, '.card-tools boleh turun baris');
+  assert.match(CSS, /\.card-head\s*\{[^}]*flex-wrap:\s*wrap/, 'card-head boleh turun baris saat sempit');
+});
+
+for (const menu of MENUS) {
+  test(menu + ': kontrol di baris judul (card-tools), tanpa page-action di atas kartu', () => {
+    const src = read('js', 'pages', menu + '.js');
+    assert.match(src, /class: 'card-tools'/, 'kontrol harus di card-tools');
+    assert.doesNotMatch(src, /class: 'page-action'/, 'page-action tidak boleh lagi di atas kartu');
+    assert.doesNotMatch(src, /class: 'card-head', style: 'flex-wrap/, 'tidak ada style flex-wrap inline di card-head');
+  });
+}
+
+test('Jadwal: toolbar tidak lagi turun di bawah judul', () => {
+  const src = read('js', 'pages', 'jadwal.js');
+  assert.doesNotMatch(src, /class: 'toolbar'/);
+});

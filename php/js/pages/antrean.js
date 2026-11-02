@@ -51,14 +51,15 @@ const PageAntrean = {
         queueStatBoxes(stats)),
 
       el('div', { class: 'card' }, [
-        el('div', { class: 'card-head', style: 'flex-wrap:wrap;gap:8px' }, [
+        el('div', { class: 'card-head' }, [
           el('h3', { text: 'Antrean Pesan' }),
-          el('div', { class: 'spacer' }),
-          devSel, statusSel, srcSel,
-          el('button', {
-            class: 'btn btn-sm', type: 'button',
-            onclick: function () { PageAntrean.load(); }
-          }, [icon('refresh', 14), 'Refresh'])
+          el('div', { class: 'card-tools' }, [
+            devSel, statusSel, srcSel,
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () { PageAntrean.load(); }
+            }, [icon('refresh', 14), 'Refresh'])
+          ])
         ]),
         el('div', { id: 'antreanTable' }, loadingState('Memuat antrean...'))
       ])

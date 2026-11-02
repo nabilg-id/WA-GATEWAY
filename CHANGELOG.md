@@ -3,6 +3,36 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Semua menu: filter dan tombol sejajar dengan Refresh di baris judul
+
+Pola dari riwayat Blast & Schedule diterapkan ke menu lain. Judul di kiri;
+pencarian, filter, tombol aksi, dan Refresh di kanan dalam satu baris. Baris
+hanya turun di layar sempit. Bot Auto Reply tidak diubah (menunggu pembahasan).
+
+- CSS baru `.card-tools` (kontrol di kanan judul) dan `.card-head` boleh turun
+  baris. Menggantikan inline `style="flex-wrap:wrap"` dan `spacer` di setiap
+  halaman.
+- **Devices**: tombol "Buat Device" masuk ke baris judul, tidak lagi berdiri
+  sendiri di atas kartu.
+- **WA Sender**: "Buat Pesan" masuk ke baris judul "Riwayat Pesan".
+- **Contact Management**: "Buat Kontak" masuk ke baris judul bersama pencarian
+  dan filter sumber/kategori.
+- **Template Pesan**: "Buat Template Pesan" masuk ke baris judul bersama
+  pencarian. Tombol "Buat baru" yang duplikat dihapus; keduanya membuka modal
+  yang sama. `templatePage.test.js` disesuaikan.
+- **Antrean**: filter device, status, dan sumber sejajar dengan Refresh.
+- **Jadwal**: toolbar filter (status dan device) yang dulu di bawah judul
+  dipindah ke baris judul, bersama Refresh.
+
+Logika dan handler tidak berubah; hanya susunan DOM dan kelas CSS.
+
+Test: `tests/unit/menuHeaderLayout.test.js` 8/8 PASS. Mengunci bahwa setiap
+menu punya `card-tools` di dalam `card-head`, tidak ada `page-action` di atas
+kartu, dan tidak ada `flex-wrap` inline. `npm test` 519/519 PASS.
+
+Yang belum diverifikasi: tampilan di browser. Chrome tidak tersedia di mesin
+ini, jadi penempatan hanya dipastikan lewat test struktur dan sintaks.
+
 ## Blast & Schedule: filter riwayat sejajar dengan tombol Refresh
 
 Bar filter sebelumnya dirender di baris sendiri di bawah judul, sehingga

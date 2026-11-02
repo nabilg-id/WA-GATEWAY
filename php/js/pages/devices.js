@@ -27,17 +27,18 @@ const PageDevices = {
 
     const node = el('div', {}, [
       el('div', { id: 'deviceStats' }, deviceStatsGrid(rows)),
-      el('div', { class: 'page-action' }, el('button', {
-        class: 'btn btn-primary', type: 'button', onclick: openAddDevice
-      }, [icon('plus', 15), 'Buat Device'])),
       el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Device' }),
-          el('div', { class: 'spacer' }),
-          el('button', {
-            class: 'btn btn-sm', type: 'button',
-            onclick: function () { PageDevices.refresh(); }
-          }, [icon('refresh', 14), 'Refresh'])
+          el('div', { class: 'card-tools' }, [
+            el('button', {
+              class: 'btn btn-primary btn-sm', type: 'button', onclick: openAddDevice
+            }, [icon('plus', 14), 'Buat Device']),
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () { PageDevices.refresh(); }
+            }, [icon('refresh', 14), 'Refresh'])
+          ])
         ]),
         body
       ])

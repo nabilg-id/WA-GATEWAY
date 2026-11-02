@@ -508,6 +508,24 @@ a:hover { text-decoration: underline; }
 
 .card-head .spacer { margin-left: auto; }
 
+/* Semua menu: filter dan tombol aksi sejajar dengan Refresh di kanan judul.
+   Baris turun hanya saat layar sempit. */
+.card-head { flex-wrap: wrap; }
+
+.card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.card-tools input[type="search"] { width: 200px; }
+.card-tools select { width: auto; min-width: 120px; padding: 7px 10px; font-size: 0.82rem; }
+.card-tools .picker-field { gap: 6px; }
+.card-tools .picker-field input[type='date'] { min-width: 0; width: 150px; padding: 7px 10px; font-size: 0.82rem; }
+.card-tools .picker-hint { white-space: nowrap; }
+
 /* Riwayat Blast: filter sejajar dengan tombol Refresh di kanan judul.
    Baris hanya turun saat layar sempit, bukan di bawah judul di layar lebar. */
 .card-head.blast-head { flex-wrap: wrap; }
