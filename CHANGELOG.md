@@ -3,6 +3,33 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Bot Auto Reply: LIST RULE menampilkan sumber device (termasuk device terhapus)
+
+Sebelumnya LIST RULE hanya menampilkan rule dari device yang sedang dipilih. Rule
+dari device yang sudah dihapus jadi tidak terlihat, padahal masih ada di database.
+
+Sekarang LIST RULE menampilkan rule dari **semua** device. Setiap baris punya kolom
+**Sumber device**: nama device, kodenya, dan statusnya.
+- **Online**: device status `connected`.
+- **Offline**: device selain itu (disconnected, offline, failed).
+- **Dihapus**: device sudah soft-delete. Rule-nya tetap tampil, tidak disembunyikan.
+
+Data: `GET /api/v1/bot/rules` (`routes/replies.php`) memanggil `BotRuleList::all()`
+(`lib/repository.php`). Rule AI dan rule manual digabung, masing-masing dengan
+`device_id`, nama, kode, dan status device. Device yang sudah hilang sama sekali
+dari tabel tetap tampil sebagai "Device tidak ditemukan".
+
+Tombol Aktifkan dan Hapus tetap memakai endpoint per-rule yang sudah ada, jadi
+rule device terhapus juga bisa dinonaktifkan atau dihapus dari sini. Kalau daftar
+baru gagal dimuat, halaman memakai cara lama (device yang dipilih).
+
+Test: `test_bot_rule_list.php` 11/11 PASS (status online/offline/dihapus, rule
+device terhapus tetap ada dengan sumbernya, kategori ai/manual). Di
+`tests/unit/botRuleSource.test.js` 5 tes memastikan endpoint, pemuatan, kolom,
+dan label status ada. `npm test` 537/537. `run.php` penuh lulus.
+
+Belum diverifikasi di browser.
+
 ## Test HTTP: jalan penuh di salinan app + database uji, dibersihkan setiap run
 
 Menutup dua hal yang tertunda dari entri sebelumnya: suite HTTP sekarang
