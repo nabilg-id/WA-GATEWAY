@@ -42,3 +42,12 @@ test('bot: tidak disentuh (pembahasan terpisah)', () => {
   const src = read('js', 'pages', 'bot.js');
   assert.doesNotMatch(src, /searchToggle\(/);
 });
+
+test('filter tanggal: tanpa placeholder mm/dd/yyyy saat kosong, hanya ikon dan label', () => {
+  // Input date kosong menampilkan mm/dd/yyyy. Saat kosong teksnya disembunyikan,
+  // jadi yang terlihat hanya ikon kalender dan label Dari/Sampai.
+  assert.match(CSS, /\.date-filter:not\(\.has-value\)\s+input\[type=['"]?date['"]?\]\s*\{[^}]*color:\s*transparent/,
+    'teks mm/dd/yyyy harus disembunyikan saat belum diisi');
+  assert.match(HELPERS, /class:\s*'date-filter'/, 'filterDatePicker memakai wrapper .date-filter');
+  assert.match(HELPERS, /classList\.toggle\('has-value'/, 'status diisi disinkronkan ke wrapper');
+});

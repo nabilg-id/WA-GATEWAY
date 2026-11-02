@@ -522,9 +522,35 @@ a:hover { text-decoration: underline; }
 
 .card-tools input[type="search"] { width: 200px; }
 .card-tools select { width: auto; min-width: 120px; padding: 7px 10px; font-size: 0.82rem; }
-.card-tools .picker-field { gap: 6px; }
-.card-tools .picker-field input[type='date'] { min-width: 0; width: 150px; padding: 7px 10px; font-size: 0.82rem; }
-.card-tools .picker-hint { white-space: nowrap; }
+/* Filter tanggal: ikon + label Dari/Sampai + input. Teks mm/dd/yyyy hanya
+   muncul setelah tanggal diisi. */
+.date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.date-filter:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+.date-filter .picker-icon { color: var(--text-3); }
+.date-filter-label { font-size: 0.78rem; white-space: nowrap; }
+.date-filter input[type='date'] {
+  width: 128px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.date-filter:not(.has-value) input[type='date'] { color: transparent; }
+.date-filter input:focus { box-shadow: none; }
 
 /* Pencarian berbentuk ikon: kolom baru muncul saat ikon diklik. */
 .search-toggle { display: inline-flex; align-items: center; gap: 6px; }
@@ -545,9 +571,6 @@ a:hover { text-decoration: underline; }
 
 .blast-filters input[type="search"] { width: 200px; }
 .blast-filters select { width: auto; min-width: 120px; padding: 7px 10px; font-size: 0.82rem; }
-.blast-filters .picker-field { gap: 6px; }
-.blast-filters .picker-field input[type='date'] { min-width: 0; width: 150px; padding: 7px 10px; font-size: 0.82rem; }
-.blast-filters .picker-hint { white-space: nowrap; }
 
 .grid { display: grid; gap: 16px; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }

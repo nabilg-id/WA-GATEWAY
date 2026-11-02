@@ -3,6 +3,25 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Filter tanggal: tampilan lebih rapi, tanpa teks mm/dd/yyyy
+
+Picker tanggal di filter menampilkan teks placeholder `mm/dd/yyyy` dari browser
+saat belum diisi. Sekarang yang tampil hanya ikon kalender dan label **Dari** /
+**Sampai** di depan input. Setelah tanggal dipilih, tanggalnya tampil.
+
+- `filterDatePicker()` membungkus picker dalam `.date-filter`. Kelas
+  `has-value` ditambahkan saat input berisi, dan teks input disembunyikan
+  selama kosong lewat CSS.
+- Dipakai di semua menu dengan filter tanggal, termasuk Blast & Schedule.
+- Perilaku callback tidak berubah.
+
+Test: `tests/unit/menuSearchDate.test.js` mengunci aturan CSS yang
+menyembunyikan teks saat kosong dan wrapper `.date-filter` di helper.
+Pengecekan jsdom: status `has-value` berubah saat tanggal dipilih, dan callback
+tetap jalan. `npm test` 532/532.
+
+Belum diverifikasi di browser.
+
 ## Blast & Schedule: pilihan tahun mulai 2026 dan seterusnya
 
 Dropdown tahun sebelumnya hanya menampilkan tiga tahun di sekitar tahun

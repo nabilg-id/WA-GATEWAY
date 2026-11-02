@@ -83,17 +83,26 @@ function searchToggle(o) {
 }
 
 /**
- * Picker tanggal dengan ikon kalender, sama dengan halaman Jadwal.
- * Penanda bawaan browser hanya muncul saat hover, jadi operator sering
- * mengira field itu teks biasa.
+ * Picker tanggal untuk filter: ikon kalender, label (Dari / Sampai), lalu
+ * input. Saat belum diisi, teks mm/dd/yyyy disembunyikan lewat kelas
+ * has-value di wrapper, jadi yang tampil cuma ikon dan labelnya.
  */
 function filterDatePicker(id, hint, label, onChange, value) {
-  return el('div', { class: 'picker-field' }, [
-    el('span', { class: 'picker-icon', 'aria-hidden': 'true' }, [icon('calendar', 15)]),
-    el('input', { type: 'date', id: id, autocomplete: 'off', 'aria-label': label,
-      value: value || '', onchange: onChange }),
-    el('span', { class: 'picker-hint', text: hint })
+  const input = el('input', {
+    type: 'date', id: id, autocomplete: 'off', 'aria-label': label, value: value || ''
+  });
+  const wrap = el('div', { class: 'date-filter' + (value ? ' has-value' : '') }, [
+    el('span', { class: 'picker-icon', 'aria-hidden': 'true' }, [icon('calendar', 14)]),
+    el('span', { class: 'date-filter-label', text: hint }),
+    input
   ]);
+  const sync = function () { wrap.classList.toggle('has-value', !!input.value); };
+  input.addEventListener('input', sync);
+  input.addEventListener('change', function (e) {
+    sync();
+    if (typeof onChange === 'function') onChange(e);
+  });
+  return wrap;
 }
 
 /**
