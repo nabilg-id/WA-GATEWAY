@@ -59,6 +59,16 @@ const PageKirim = {
             ])
           ]);
           if (body) body.appendChild(modalForm);
+
+          // Tombol di modal-foot, di LUAR <form> ini (form hanya di-append
+          // ke modal-body) - submit lewat form.onsubmit tidak akan terpicu
+          // oleh tombol itu, jadi dihubungkan manual ke doSend().
+          const submitBtn = $id('mSmSubmit');
+          if (submitBtn) {
+            submitBtn.style.display = '';
+            submitBtn.onclick = doSend;
+          }
+
           Modal.open('modalSendMessage');
           setTimeout(function () {
             const devSel = $id('sendDevice');
@@ -180,12 +190,22 @@ function doSend() {
   if (!to.trim()) { Toast.warn('Isi nomor tujuan.'); $id('sendTo').focus(); return; }
   if (!text.trim()) { Toast.warn('Isi pesan dulu.'); $id('sendText').focus(); return; }
 
+  // Modal ditutup sekarang juga, supaya operator tidak menunggu. Isinya
+  // disimpan dulu: kalau kirim gagal, modal dibuka lagi dengan teks yang
+  // tadi diketik, tidak hilang.
+  Modal.close('modalSendMessage');
+
   Api.sendMessage({ device_code: device, to: to, text: text, source: 'manual' })
     .then(function (r) {
       Toast.ok('Pesan diantrikan (#' + r.queue_id + ').');
-      $id('sendText').value = '';
-      $id('sendTo').value = '';
       refreshSender();
     })
-    .catch(Toast.apiError);
+    .catch(function (err) {
+      Toast.apiError(err);
+      Modal.open('modalSendMessage');
+      $id('sendTo').value = to;
+      $id('sendText').value = text;
+      const dev = $id('sendDevice');
+      if (dev) dev.value = device;
+    });
 }

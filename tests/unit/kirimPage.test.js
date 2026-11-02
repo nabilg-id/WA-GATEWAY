@@ -98,3 +98,37 @@ test('modal Buat Pesan tanpa kotak peringatan anti-ban', () => {
   assert.ok(!/Batas anti-ban/.test(SRC), 'kotak peringatan anti-ban masih ada');
   assert.ok(!/Api\.settings\(/.test(SRC), 'settings tidak dipakai lagi, jangan dimuat');
 });
+
+test('tombol Kirim di modal Buat Pesan ditampilkan dan terhubung ke doSend', () => {
+  // #mSmSubmit di app.html mulai dengan style="display:none" dan TIDAK
+  // pernah dipasangi onclick di mana pun - operator tidak punya tombol
+  // kirim yang terlihat, satu-satunya jalan adalah menekan Enter di kolom
+  // Nomor Tujuan (textarea pesan tidak memicu submit form dengan Enter).
+  const appHtml = fs.readFileSync(path.join(JS_DIR, '..', 'app.html'), 'utf8');
+  assert.ok(/id="mSmSubmit"/.test(appHtml), 'tombol #mSmSubmit harus ada di app.html');
+
+  assert.ok(/\$id\('mSmSubmit'\)/.test(SRC), 'kirim.js harus mengambil referensi #mSmSubmit');
+  assert.ok(/\.onclick\s*=\s*doSend/.test(SRC) || /\.addEventListener\('click',\s*doSend/.test(SRC),
+    'tombol #mSmSubmit harus memanggil doSend() saat diklik');
+  assert.ok(/\.style\.display\s*=\s*('|")('|")/.test(SRC),
+    'tombol harus ditampilkan kembali (style.display dikosongkan) saat modal dibuka');
+});
+
+test('tombol Kirim langsung menutup modal setelah validasi lolos', () => {
+  const fn = SRC.slice(SRC.indexOf('function doSend('));
+  const body = fn.slice(0, fn.indexOf('\n}\n') + 3);
+  const close = body.indexOf("Modal.close('modalSendMessage')");
+  const send = body.indexOf('Api.sendMessage(');
+  assert.ok(close > -1, 'doSend harus menutup modalSendMessage');
+  assert.ok(close < send, 'modal ditutup SEBELUM request dikirim, bukan menunggu hasilnya');
+  const warnAt = body.indexOf('Toast.warn');
+  assert.ok(warnAt > -1 && warnAt < close, 'validasi tetap di atas: input kosong tidak menutup modal');
+});
+
+test('kalau kirim gagal, modal dibuka lagi dengan isi yang sudah diketik', () => {
+  const fn = SRC.slice(SRC.indexOf('function doSend('));
+  const body = fn.slice(0, fn.indexOf('\n}\n') + 3);
+  assert.ok(/Modal\.open\('modalSendMessage'\)/.test(body.slice(body.indexOf('.catch('))),
+    'di jalur error modal harus dibuka lagi');
+  assert.ok(/sendText/.test(body.slice(body.indexOf('.catch('))), 'isi pesan dikembalikan');
+});
