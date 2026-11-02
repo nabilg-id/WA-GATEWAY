@@ -3,6 +3,28 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Devices: auto-refresh mengikuti status device
+
+Sebelumnya tabel Devices diperbarui setiap 8 detik dengan interval tetap, dan
+perubahan status tidak memberi tanda apa-apa. Sekarang:
+
+- **Interval adaptif.** Kalau ada device yang sedang menyambung (`initializing`,
+  `waiting_scan`, `connecting`, `reconnecting`), pembaruan tiap **2 detik**. Kalau
+  semua sudah stabil, tiap **6 detik**.
+- **Notifikasi perubahan.** Saat device menjadi `connected` muncul "terhubung".
+  Saat menjadi `disconnected` atau `failed` muncul "terputus". Pembacaan pertama
+  hanya mencatat, tidak memunculkan notifikasi.
+- **Waktu pembaruan terakhir** ditampilkan di atas tabel ("Diperbarui HH:MM:SS").
+- Polling berhenti sendiri saat halaman ditutup (fungsi stop dikembalikan ke router).
+
+Pengecekan jsdom: saat ada device `connecting`, 2 pembacaan dalam 4,5 detik. Setelah
+`connected`, 1 pembacaan dalam 7 detik. Notifikasi dan label waktu berubah.
+
+Test: `deviceAutoRefresh.test.js` 5/5 PASS. `deviceStats.test.js` diarahkan ke
+`paint()`. `npm test` 501/501.
+
+Belum diverifikasi di browser, terutama notifikasi saat koneksi sungguhan berubah.
+
 ## Halaman Jadwal dipindah ke folder tidak_dipakai (tidak ikut upload ke hosting)
 
 Halaman Jadwal sudah digabung ke Blast & Schedule, jadi file-nya tidak dipakai lagi.
