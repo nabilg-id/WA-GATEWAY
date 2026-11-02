@@ -51,6 +51,7 @@ const PageBlast = {
             el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.load },
               [icon('refresh', 14), 'Refresh'])
           ]),
+          blastFilterBar(),
           el('div', { id: 'blastList' }, loadingState('Memuat...'))
         ])
       ]),
@@ -62,19 +63,23 @@ const PageBlast = {
   },
 
   load: function () {
+    const f = readBlastFilters();
     return Promise.all([
       Api.blastStats(),
-      Api.blastCampaigns({ limit: 50 })
+      Api.blastCampaigns(Object.assign({ limit: 50 }, f))
     ]).then(function (r) {
       const stats = $id('blastStats');
       if (stats) renderInto(stats, blastStatsGrid(r[0]));
 
       PageBlast.campaigns = (r[1] && r[1].items) || [];
+      const total = (r[1] && r[1].total) || 0;
       const cnt = $id('blastCount');
-      if (cnt) cnt.textContent = fmtNum((r[1] && r[1].total) || 0) + ' blast & schedule';
+      if (cnt) cnt.textContent = blastFilterActive(f)
+        ? fmtNum(total) + ' cocok dengan filter'
+        : fmtNum(total) + ' blast & schedule';
 
       const list = $id('blastList');
-      if (list) renderInto(list, blastTable(PageBlast.campaigns));
+      if (list) renderInto(list, blastTable(PageBlast.campaigns, blastFilterActive(f)));
 
       const badge = $id('scheduleBadge');
       if (badge) {
@@ -103,6 +108,89 @@ function blastStatsGrid(q) {
   ]);
 }
 
+/* ------------------------------------------------------- riwayat: filter -- */
+
+const BLAST_MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+let blastSearchTimer = null;
+
+/**
+ * Bulan dan/atau tahun -> rentang tanggal dibuat (YYYY-MM-DD).
+ * Bulan tanpa tahun memakai tahun berjalan. Tahun saja = satu tahun penuh.
+ * Tidak mengisi apa-apa kalau keduanya kosong.
+ */
+function blastMonthYearRange(month, year) {
+  if (!month && !year) return null;
+  const y = Number(year) || new Date().getFullYear();
+  if (!month) return { from: y + '-01-01', to: y + '-12-31' };
+  const m = Number(month);
+  const last = new Date(y, m, 0).getDate();
+  const mm = String(m).padStart(2, '0');
+  return { from: y + '-' + mm + '-01', to: y + '-' + mm + '-' + String(last).padStart(2, '0') };
+}
+
+/** Isi filter dari form. Dibaca setiap kali daftar dimuat, termasuk polling. */
+function readBlastFilters() {
+  const val = function (id) { const n = $id(id); return n ? String(n.value || '').trim() : ''; };
+  return { q: val('blastFilterQ'), state: val('blastFilterState'), from: val('blastFilterFrom'), to: val('blastFilterTo') };
+}
+
+function blastFilterActive(f) {
+  return !!(f && (f.q || f.state || f.from || f.to));
+}
+
+function blastFilterBar() {
+  const thisYear = new Date().getFullYear();
+  const states = [['', 'Semua status'], ['berjalan', 'Berjalan'], ['terjadwal', 'Terjadwal'],
+    ['selesai', 'Selesai'], ['dihentikan', 'Dihentikan']];
+  return el('div', { class: 'blast-filter', style: 'display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center' }, [
+    el('input', { type: 'search', id: 'blastFilterQ', placeholder: 'Cari nama blast...',
+      'aria-label': 'Cari nama blast', style: 'flex:1;min-width:180px', oninput: onBlastSearchInput }),
+    el('select', { id: 'blastFilterState', 'aria-label': 'Filter status', onchange: function () { PageBlast.load(); } },
+      states.map(function (s) { return el('option', { value: s[0], text: s[1] }); })),
+    el('select', { id: 'blastFilterMonth', 'aria-label': 'Filter bulan dibuat', onchange: onBlastMonthYearChange },
+      [el('option', { value: '', text: 'Semua bulan' })].concat(BLAST_MONTHS.map(function (m, i) {
+        return el('option', { value: String(i + 1), text: m });
+      }))),
+    el('select', { id: 'blastFilterYear', 'aria-label': 'Filter tahun dibuat', onchange: onBlastMonthYearChange },
+      [el('option', { value: '', text: 'Semua tahun' })].concat([thisYear + 1, thisYear, thisYear - 1, thisYear - 2]
+        .map(function (y) { return el('option', { value: String(y), text: String(y) }); }))),
+    el('input', { type: 'date', id: 'blastFilterFrom', 'aria-label': 'Dibuat dari tanggal', onchange: onBlastRangeChange }),
+    el('input', { type: 'date', id: 'blastFilterTo', 'aria-label': 'Dibuat sampai tanggal', onchange: onBlastRangeChange }),
+    el('button', { class: 'btn btn-sm', type: 'button', id: 'blastFilterReset', onclick: resetBlastFilters }, 'Reset')
+  ]);
+}
+
+/** Ketik cari: tunggu sebentar supaya tidak minta data tiap huruf. */
+function onBlastSearchInput() {
+  clearTimeout(blastSearchTimer);
+  blastSearchTimer = setTimeout(function () { PageBlast.load(); }, 300);
+}
+
+/** Pilih bulan/tahun: isi tanggal dari/sampai supaya rentangnya terlihat. */
+function onBlastMonthYearChange() {
+  const range = blastMonthYearRange($id('blastFilterMonth').value, $id('blastFilterYear').value);
+  $id('blastFilterFrom').value = range ? range.from : '';
+  $id('blastFilterTo').value = range ? range.to : '';
+  PageBlast.load();
+}
+
+/** Tanggal diubah manual: bulan/tahun dilepas, karena rentangnya sekarang dari tanggal itu. */
+function onBlastRangeChange() {
+  $id('blastFilterMonth').value = '';
+  $id('blastFilterYear').value = '';
+  PageBlast.load();
+}
+
+function resetBlastFilters() {
+  ['blastFilterQ', 'blastFilterFrom', 'blastFilterTo', 'blastFilterState',
+    'blastFilterMonth', 'blastFilterYear'].forEach(function (id) {
+    const n = $id(id); if (n) n.value = '';
+  });
+  PageBlast.load();
+}
+
 /* -------------------------------------------------------------- daftar -- */
 
 /** Status kampanye dihitung dari jumlah pesan, bukan kolom status. */
@@ -115,10 +203,13 @@ function campaignState(c, now) {
   return { label: 'Berjalan', cls: 'badge-ok' };
 }
 
-function blastTable(rows) {
+function blastTable(rows, filtered) {
   if (!rows.length) {
-    return emptyState('Belum ada blast & schedule',
-      'Klik "Buat Blast & Schedule" untuk membuat yang pertama.', 'schedule');
+    // Daftar kosong karena filter berbeda artinya dari "belum ada blast".
+    return filtered
+      ? emptyState('Tidak ada blast yang cocok dengan filter', 'Ubah atau reset filter di atas.', 'schedule')
+      : emptyState('Belum ada blast & schedule',
+          'Klik "Buat Blast & Schedule" untuk membuat yang pertama.', 'schedule');
   }
   const now = new Date();
   return el('div', { class: 'table-wrap' }, [

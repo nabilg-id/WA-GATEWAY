@@ -296,6 +296,67 @@ T::eq('pesan keluar dengan id sama tidak dihitung duplikat masuk', null,
     Repo::messages()->findIncomingByWaId($waKeluar));
 Db::query('DELETE FROM messages WHERE wa_message_id IN (?, ?)', [$waUji, $waKeluar]);
 
+// --- Riwayat blast: pencarian dan filter di server -----------------------------
+// Filter dijalankan di SQL, bukan di browser: daftar hanya memuat 50 data, jadi
+// filter di browser tidak akan menemukan blast yang lebih lama.
+$tok = 'FLT' . bin2hex(random_bytes(3));
+$mkFlt = static function (string $name, string $created) use (&$campaignIds): int {
+    $c = BlastRepo::createCampaign([
+        'name' => $name, 'device_code' => 'test_blast_dev', 'message' => 'x',
+        'start_at' => '2099-01-01 08:00:00',
+    ], [['phone' => '0812' . random_int(1000000, 9999999), 'name' => 'Uji']]);
+    $id = (int) $c['id'];
+    $campaignIds[] = $id;
+    Db::query('UPDATE broadcast_campaigns SET created_at = ? WHERE id = ?', [$created, $id]);
+    return $id;
+};
+$idMar  = $mkFlt('Tagihan ' . $tok, '2026-03-15 09:00:00');
+$idApr  = $mkFlt('Promo ' . $tok, '2026-04-02 10:00:00');
+$idApr2 = $mkFlt('Diskon 100% ' . $tok, '2026-04-30 23:30:00');
+$idLitA = $mkFlt('A_B ' . $tok, '2026-05-10 08:00:00');
+$idLitB = $mkFlt('AXB ' . $tok, '2026-05-11 08:00:00');
+
+$cariId = static function (array $filter): array {
+    $ids = array_map(static function ($r) { return (int) $r['id']; },
+        BlastRepo::listCampaigns(100, 0, $filter)['items']);
+    sort($ids);
+    return $ids;
+};
+$sorted = static function (array $a): array { sort($a); return $a; };
+
+T::eq('cari nama: hanya yang cocok', [$idMar], $cariId(['q' => 'Tagihan ' . $tok]));
+// '_' dan '%' dalam pencarian itu literal, bukan wildcard SQL.
+T::eq('cari dengan "_" literal (bukan wildcard)', [$idLitA], $cariId(['q' => 'A_B ' . $tok]));
+T::eq('cari dengan "%" literal', [$idApr2], $cariId(['q' => '100% ' . $tok]));
+T::eq('rentang tanggal April (inklusif sampai 30 April)', $sorted([$idApr, $idApr2]),
+    $cariId(['q' => $tok, 'from' => '2026-04-01', 'to' => '2026-04-30']));
+T::eq('rentang Maret saja', [$idMar], $cariId(['q' => $tok, 'from' => '2026-03-01', 'to' => '2026-03-31']));
+$totalApr = BlastRepo::listCampaigns(100, 0, ['q' => $tok, 'from' => '2026-04-01', 'to' => '2026-04-30'])['total'];
+T::eq('total mengikuti filter (bukan total semua blast)', 2, $totalApr);
+
+// Status turunan: sama dengan yang tampil di UI.
+Db::query("UPDATE broadcast_campaigns SET status = 'cancelled' WHERE id = ?", [$idApr2]);
+T::eq('status Dihentikan', [$idApr2], $cariId(['q' => $tok, 'state' => 'dihentikan']));
+T::eq('status Terjadwal (mulai 2099, masih pending)', $sorted([$idMar, $idApr, $idLitA, $idLitB]),
+    $cariId(['q' => $tok, 'state' => 'terjadwal']));
+T::eq('status Berjalan: tidak ada yang mulai di masa lalu', [],
+    $cariId(['q' => $tok, 'state' => 'berjalan']));
+
+// Input yang tidak valid ditolak, bukan diteruskan ke SQL.
+$tolak = static function (array $raw): string {
+    try {
+        BlastRepo::cleanCampaignFilters($raw);
+        return 'lolos';
+    } catch (InvalidArgumentException $e) {
+        return $e->getMessage();
+    }
+};
+T::ok('tanggal salah (bulan 13) ditolak', strpos($tolak(['from' => '2026-13-01']), 'from') !== false);
+T::ok('format tanggal salah ditolak', strpos($tolak(['to' => '30-04-2026']), 'to') !== false);
+T::ok('status tidak dikenal ditolak', strpos($tolak(['state' => 'hapus']), 'state') !== false);
+T::eq('filter kosong lolos', ['q' => '', 'state' => '', 'from' => '', 'to' => ''],
+    BlastRepo::cleanCampaignFilters([]));
+
 // Jalur gateway: tidak boleh memanggil recordReply dengan null (dulu TypeError
 // di log untuk setiap pesan masuk yang tidak punya nomor pengirim).
 $gw = file_get_contents($root . '/routes/gateway.php');

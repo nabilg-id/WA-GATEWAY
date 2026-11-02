@@ -15,7 +15,14 @@ $R->get('/api/v1/blast/campaigns', function (array $p): void {
     $limit  = max(1, min(100, Validate::int($q, 'limit', 20)));
     $offset = max(0, Validate::int($q, 'offset', 0));
 
-    $res = BlastRepo::listCampaigns($limit, $offset);
+    try {
+        $filter = BlastRepo::cleanCampaignFilters($q);
+    } catch (InvalidArgumentException $e) {
+        [$field, $msg] = explode(': ', $e->getMessage(), 2) + [null, null];
+        ApiResponse::validation(['fields' => [$field => $msg]]);
+    }
+
+    $res = BlastRepo::listCampaigns($limit, $offset, $filter);
     ApiResponse::ok($res);
 });
 

@@ -3,6 +3,44 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: pencarian dan filter riwayat blast
+
+Daftar riwayat di Blast & Schedule sebelumnya hanya memuat 50 blast terbaru
+tanpa filter. Sekarang ada bar pencarian di atas daftar.
+
+- **Cari nama** blast (ketik, tunggu sebentar, langsung tersaring).
+- **Status**: Berjalan, Terjadwal, Selesai, Dihentikan. Ini status yang sama
+  dengan yang tampil di kartu, dihitung dengan aturan yang sama
+  (`campaignState()` di JS dan `campaignListBase()` di PHP).
+- **Bulan dan tahun dibuat**: memilih bulan dan/atau tahun mengisi rentang
+  tanggal dari/sampai. Bulan tanpa tahun memakai tahun berjalan. Tahun saja
+  berarti satu tahun penuh.
+- **Dari / sampai tanggal**: rentang manual. Mengubah tanggal manual melepas
+  pilihan bulan dan tahun.
+- **Reset** mengosongkan semua filter.
+
+Filter dijalankan di server (`GET /blast/campaigns?q=&state=&from=&to=`).
+Browser tidak menyaring sendiri, karena daftar hanya memuat sebagian data,
+jadi filter di browser tidak akan menemukan blast yang lebih lama. Total
+angka di atas daftar ikut mengikuti filter ("N cocok dengan filter").
+
+Input yang salah ditolak dengan 422 dan pesan per field: tanggal selain
+`YYYY-MM-DD`, tanggal mulai setelah tanggal akhir, status yang tidak dikenal,
+dan pencarian lebih dari 100 karakter.
+
+Pencarian `%` dan `_` dianggap teks biasa, bukan wildcard SQL.
+Mutation test: escape LIKE dimatikan -> `test_blast.php` 1 FAIL dari 60
+(`A_B` ikut mencocokkan `AXB`); dipasang lagi -> 60/60 PASS.
+
+Test: `test_blast.php` 60/60 PASS (pencarian, rentang inklusif sampai akhir
+bulan, total mengikuti filter, status turunan, validasi).
+`tests/unit/blastFilter.test.js` 7/7 PASS. `npm test` 508/508 PASS.
+Perilaku UI dicek di jsdom: pilih bulan dan tahun, ketik cari, tanggal manual,
+dan reset menghasilkan query yang benar.
+
+Batasan: daftar tetap memuat 50 blast per tampilan. Blast yang lebih lama
+hanya bisa dijangkau lewat filter, belum ada tombol "muat lebih banyak".
+
 ## Blast & Schedule: deduplikasi pesan masuk tanpa key.id WhatsApp
 
 Entri sebelumnya menyisakan celah: pesan masuk tanpa `wa_message_id` tidak

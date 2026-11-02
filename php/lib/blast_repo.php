@@ -185,9 +185,56 @@ final class BlastRepo
      *
      * @return array<string,mixed>
      */
-    public static function listCampaigns(int $limit = 50, int $offset = 0): array
+    public static function listCampaigns(int $limit = 50, int $offset = 0, array $filter = []): array
     {
-        $rows = Db::fetchAll("
+        $f = self::cleanCampaignFilters($filter);
+
+        $where = [];
+        $params = [];
+        if ($f['q'] !== '') {
+            // Escape % dan _ supaya dicari sebagai teks biasa, bukan wildcard.
+            $where[] = 'x.name LIKE ?';
+            $params[] = '%' . addcslashes($f['q'], '%_\\') . '%';
+        }
+        if ($f['state'] !== '') {
+            $where[] = 'x.state_key = ?';
+            $params[] = $f['state'];
+        }
+        if ($f['from'] !== '') {
+            $where[] = 'x.created_at >= ?';
+            $params[] = $f['from'] . ' 00:00:00';
+        }
+        if ($f['to'] !== '') {
+            // Batas atas eksklusif di hari berikutnya: 30 April ikut terhitung
+            // walaupun dibuat jam 23:30.
+            $where[] = 'x.created_at < ?';
+            $params[] = (new DateTime($f['to']))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
+        $wsql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $base = self::campaignListBase();
+
+        $rows = Db::fetchAll(
+            "SELECT x.* FROM ({$base}) x{$wsql} ORDER BY x.id DESC LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        );
+        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM ({$base}) x{$wsql}", $params);
+
+        return [
+            'items' => $rows,
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * Kueri dasar daftar blast, dengan status yang tampil di UI.
+     *
+     * Status tidak disimpan di database: blast.js menghitungnya dari jumlah
+     * pesan pending dan waktu mulai. Aturan SQL di bawah ini harus sama
+     * dengan campaignState() di blast.js, urutannya juga.
+     */
+    private static function campaignListBase(): string
+    {
+        return "
             SELECT c.id, c.name, c.device_code, c.message, c.delay_min_sec, c.delay_max_sec,
                    c.status, c.total_contacts, c.created_at,
                    COALESCE(s.sent, 0)      AS sent_count,
@@ -196,7 +243,13 @@ final class BlastRepo
                    COALESCE(s.cancelled, 0) AS cancelled_count,
                    s.start_at,
                    (SELECT COUNT(*) FROM broadcast_recipients r
-                     WHERE r.campaign_id = c.id AND r.has_replied = 1) AS reply_count
+                     WHERE r.campaign_id = c.id AND r.has_replied = 1) AS reply_count,
+                   CASE
+                     WHEN c.status = 'cancelled' THEN 'dihentikan'
+                     WHEN COALESCE(s.pending, 0) = 0 THEN 'selesai'
+                     WHEN s.start_at > NOW() THEN 'terjadwal'
+                     ELSE 'berjalan'
+                   END AS state_key
             FROM broadcast_campaigns c
             LEFT JOIN (
                 SELECT SUBSTRING_INDEX(batch_code, '_', 2) AS k,
@@ -206,19 +259,47 @@ final class BlastRepo
                        SUM(status = 'cancelled') AS cancelled,
                        MIN(scheduled_at) AS start_at
                 FROM scheduled_messages
-                WHERE batch_code LIKE 'blast\\_%'
+                WHERE batch_code LIKE 'blast\\\\_%'
                 GROUP BY k
             ) s ON s.k = CONCAT('blast_', c.id)
-            ORDER BY c.id DESC
-            LIMIT ? OFFSET ?
-        ", [$limit, $offset]);
+        ";
+    }
 
-        $total = (int) Db::fetchValue('SELECT COUNT(*) FROM broadcast_campaigns');
+    /**
+     * Rapikan filter riwayat blast. Input yang salah dilempar sebagai
+     * InvalidArgumentException, supaya route bisa menjawab 422 dengan pesan.
+     *
+     * @param array<string,mixed> $raw
+     * @return array{q:string,state:string,from:string,to:string}
+     */
+    public static function cleanCampaignFilters(array $raw): array
+    {
+        $q = trim((string) ($raw['q'] ?? ''));
+        if (strlen($q) > 100) {
+            throw new InvalidArgumentException('q: pencarian terlalu panjang (maks 100 karakter).');
+        }
 
-        return [
-            'items' => $rows,
-            'total' => $total,
-        ];
+        $state = (string) ($raw['state'] ?? '');
+        if (!in_array($state, ['', 'berjalan', 'terjadwal', 'selesai', 'dihentikan'], true)) {
+            throw new InvalidArgumentException('state: status tidak dikenal.');
+        }
+
+        $out = ['q' => $q, 'state' => $state, 'from' => '', 'to' => ''];
+        foreach (['from', 'to'] as $k) {
+            $v = trim((string) ($raw[$k] ?? ''));
+            if ($v === '') {
+                continue;
+            }
+            $d = DateTime::createFromFormat('!Y-m-d', $v);
+            if ($d === false || $d->format('Y-m-d') !== $v) {
+                throw new InvalidArgumentException($k . ': tanggal harus berformat YYYY-MM-DD.');
+            }
+            $out[$k] = $v;
+        }
+        if ($out['from'] !== '' && $out['to'] !== '' && $out['from'] > $out['to']) {
+            throw new InvalidArgumentException('from: tanggal mulai setelah tanggal akhir.');
+        }
+        return $out;
     }
 
     /**
