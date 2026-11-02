@@ -124,19 +124,21 @@ test('suite ini tidak boleh menunggu jeda humansimuasi sungguhan', async () => {
   const humanTyping = require('../../src/whatsapp/humanTyping');
   humanTyping.resetCache();
 
+  // Dulu diukur dengan Date.now() < 1000. Itu rapuh: suite ini jalan paralel
+  // dengan file lain, jadi beban CPU bisa membuatnya gagal tanpa ada jeda
+  // sungguhan. Yang diperiksa sekarang penyebabnya langsung: konfigurasi
+  // ketik-manusia harus mati, dan kalau itu mati sendHumanLike tidak tidur.
   const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
-  const awal = Date.now();
 
   await handleMessage('dev1', fakeSock(), personalMsg('ping'), gw);
 
-  const elapsed = Date.now() - awal;
   assert.equal(gw.calls.settings > 0, true,
     'fakeGateway harus punya getAllSettings, kalau tidak balasViaHuman '
     + 'memakai default dan suite ini diam beberapa detik per balasan');
 
-  assert.ok(elapsed < 1000,
-    'satu balasan tidak boleh memakan ' + elapsed + ' ms di test. '
-    + 'Kalau ini gagal, HUMAN_TYPING di fakeGateway menyala lagi');
+  const cfg = await humanTyping.loadConfig(gw);
+  assert.equal(cfg.enabled, false,
+    'HUMAN_TYPING di fakeGateway harus 0. Kalau menyala, setiap balasan di test menunggu jeda sungguhan');
 });
 
 test('grup tidak pernah mencoba AI', async () => {
