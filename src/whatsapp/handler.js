@@ -24,6 +24,7 @@ const aiBot = require('./aiBot');
 const menuFlow = require('./menuFlow');
 const humanTyping = require('./humanTyping');
 const { resolveSenderPhone } = require('./senderPhone');
+const { incomingMessageId } = require('./messageId');
 
 /**
  * @param {string} deviceCode
@@ -73,8 +74,9 @@ async function handleMessage(deviceCode, sock, msg, gw) {
   else if (msg.message.documentMessage) messageType = 'document';
   else if (msg.message.stickerMessage) messageType = 'sticker';
 
-  // WA message id
-  const waMessageId = msg.key && msg.key.id ? msg.key.id : null;
+  // WA message id. Kalau key.id tidak ada, id sintetis dari isi + waktu pesan
+  // supaya retry Node tidak tersimpan dua kali di dashboard.
+  const waMessageId = incomingMessageId(deviceCode, msg, senderJid, text);
 
   // 1. Laporkan pesan masuk ke api.php
   const chatName = jid.endsWith('@g.us') ? await getGroupName(sock, jid) : null;

@@ -3,6 +3,36 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: deduplikasi pesan masuk tanpa key.id WhatsApp
+
+Entri sebelumnya menyisakan celah: pesan masuk tanpa `wa_message_id` tidak
+bisa dideduplikasi. Dari pemeriksaan kode, `handler.js` mengirim `null` kalau
+`msg.key.id` hilang, dan `retries: 3` di `reportMessage` berarti pengiriman
+ulang yang sama memang bisa terjadi.
+
+Dedupe berdasarkan isi saja tidak aman: dua pesan "ok" sah dari orang yang
+sama akan terbaca duplikat. Jadi id sintetis dibuat dari device, pengirim,
+waktu pesan (`messageTimestamp`), isi, dan pushName. Retry membawa timestamp
+yang sama; pesan sah berikutnya punya timestamp berbeda.
+
+- `src/whatsapp/messageId.js`: `incomingMessageId()`. Pakai `key.id` kalau ada.
+  Kalau tidak, id `synth:<sha256>`. Kalau timestamp juga tidak ada, `null`
+  (tidak ada dedupe), karena tanpa waktu tidak ada yang bisa dibedakan dengan
+  aman.
+- `handler.js` memakai helper itu untuk `wa_message_id` pesan masuk.
+- Dashboard tidak perlu diubah: `findIncomingByWaId` sudah mencocokkan string
+  id apa pun untuk pesan masuk.
+
+Batasan: dua pesan sah dengan isi, pengirim, dan detik yang sama persis tetap
+terbaca duplikat. Itu jarang, tapi tidak bisa dibedakan tanpa id WhatsApp.
+
+Perlu restart Node bridge supaya perubahan ini berlaku.
+
+Test: `tests/unit/messageId.test.js` 7/7 PASS. Termasuk id stabil untuk retry,
+waktu berbeda menghasilkan id berbeda, device berbeda tidak bertabrakan, dan
+`Long` dari protobuf. Mutation test: baris lama di `handler.js` dikembalikan ->
+1 FAIL dari 7; dipasang lagi -> 7/7 PASS. `npm test` 501/501 PASS.
+
 ## Blast & Schedule: kunci atomik untuk auto-teruskan + deduplikasi pesan masuk
 
 Dua celah dari entri sebelumnya, sekarang ditutup.
