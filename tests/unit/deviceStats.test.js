@@ -47,7 +47,8 @@ test('halaman memakai tiga kartu dan tombol Buat Device', () => {
 });
 
 test('kartu ikut diperbarui oleh polling, bukan hanya saat render', () => {
-  const poll = SRC.slice(SRC.indexOf('startPolling('));
-  assert.ok(/deviceStatsGrid\(/.test(poll.slice(0, poll.indexOf('}, 8000)'))),
-    'polling 8 detik harus menggambar ulang kartu statistik');
+  // Polling adaptif (deviceAutoRefresh.test.js) menggambar ulang lewat paint().
+  const paint = SRC.slice(SRC.indexOf('function paint('), SRC.indexOf('function schedule('));
+  assert.ok(/deviceStatsGrid\(/.test(paint),
+    'polling harus menggambar ulang kartu statistik lewat paint()');
 });

@@ -11,6 +11,38 @@ function devicesQuery() {
   return Object.assign(q, readDateFilter('devFrom', 'devTo'));
 }
 
+/* ---- auto-refresh: mengikuti status device ----------------------------------
+   Device yang sedang menyambung (initializing, waiting_scan, connecting,
+   reconnecting) diperbarui lebih sering supaya perubahannya langsung terlihat.
+   Kalau semua sudah stabil, cukup jarang. Perubahan status memunculkan
+   notifikasi, dan waktu pembaruan terakhir ditampilkan. */
+const TRANSITIONAL_STATUS = ['initializing', 'waiting_scan', 'connecting', 'reconnecting'];
+const DEVICE_POLL_BUSY_MS = 2000;
+const DEVICE_POLL_IDLE_MS = 6000;
+
+function isTransitionalDevice(d) {
+  return !!d && TRANSITIONAL_STATUS.indexOf(d.status) !== -1;
+}
+
+/** Notifikasi saat status berubah antar-pembaruan. Pembacaan pertama hanya mencatat. */
+function announceDeviceChanges(prev, items) {
+  items.forEach(function (d) {
+    const before = prev[d.id];
+    if (before === undefined || before === d.status) return;
+    if (d.status === 'connected') {
+      Toast.ok('"' + d.name + '" terhubung.');
+    } else if (d.status === 'disconnected' || d.status === 'failed') {
+      Toast.warn('"' + d.name + '" terputus.');
+    }
+  });
+}
+
+function clockNow() {
+  const t = new Date();
+  const p = function (n) { return String(n).padStart(2, '0'); };
+  return p(t.getHours()) + ':' + p(t.getMinutes()) + ':' + p(t.getSeconds());
+}
+
 const PageDevices = {
   title: 'Devices',
   sub: 'Kelola akun WhatsApp yang ditautkan',
@@ -55,6 +87,7 @@ const PageDevices = {
             }, [icon('refresh', 14), 'Refresh'])
           ])
         ]),
+        el('div', { id: 'deviceUpdated', class: 'cell-sub', style: 'margin-bottom:8px' }),
         body
       ])
     ]);
@@ -62,18 +95,51 @@ const PageDevices = {
     return {
       node: node,
       mount: function () {
-        // Polling status: device bisa berubah status tanpa interaksi user
-        return startPolling(function () {
-          return Api.devices(devicesQuery()).then(function (r) {
-            const t = $id('deviceTable');
-            const s = $id('deviceStats');
-            if (!t) return;
-            const items = (r && r.items) || [];
+        // Auto-refresh adaptif (lihat konstanta di atas). Berhenti saat halaman ditutup.
+        let stopped = false;
+        let timer = null;
+        let primed = false;
+        const prev = {};
+
+        function paint(items) {
+          const t = $id('deviceTable');
+          const s = $id('deviceStats');
+          const u = $id('deviceUpdated');
+          if (t) {
             clear(t);
             t.appendChild(deviceTableOrEmpty(items));
-            if (s) { clear(s); s.appendChild(deviceStatsGrid(items)); }
+          }
+          if (s) {
+            clear(s);
+            s.appendChild(deviceStatsGrid(items));
+          }
+          if (u) u.textContent = 'Diperbarui ' + clockNow();
+        }
+
+        function schedule(ms) {
+          if (!stopped) timer = setTimeout(tick, ms);
+        }
+
+        function tick() {
+          if (stopped) return;
+          Api.devices(devicesQuery()).then(function (r) {
+            if (stopped) return;
+            const items = (r && r.items) || [];
+            if (primed) announceDeviceChanges(prev, items);
+            items.forEach(function (d) { prev[d.id] = d.status; });
+            primed = true;
+            paint(items);
+            schedule(items.some(isTransitionalDevice) ? DEVICE_POLL_BUSY_MS : DEVICE_POLL_IDLE_MS);
+          }).catch(function () {
+            schedule(DEVICE_POLL_IDLE_MS);
           });
-        }, 8000);
+        }
+
+        tick();
+        return function () {
+          stopped = true;
+          clearTimeout(timer);
+        };
       }
     };
   },
