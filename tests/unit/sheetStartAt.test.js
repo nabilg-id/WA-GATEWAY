@@ -109,13 +109,13 @@ test('nomor 08... tidak jadi prefiks 62 dua kali', () => {
 // ---------------------------------------------------------------------------
 
 test('halaman jadwal mengirim start_at ke server', () => {
-  const src = fs.readFileSync(path.join(PHP_DIR, 'pages', 'jadwal.js'), 'utf8');
+  const src = fs.readFileSync(path.join(PHP_DIR, 'pages', 'blast.js'), 'utf8');
   assert.ok(src.indexOf('start_at') !== -1,
     'jadwal.js harus mengirim field start_at, tanpa itu alur satu tanggal mati');
 });
 
 test('halaman jadwal tidak mengirim fieldNgawur', () => {
-  const src = fs.readFileSync(path.join(PHP_DIR, 'pages', 'jadwal.js'), 'utf8');
+  const src = fs.readFileSync(path.join(PHP_DIR, 'pages', 'blast.js'), 'utf8');
   // start_at harus dikirim dari input tanggal, bukan dari teks bebas apa pun.
   assert.ok(!/start_at\s*:\s*form\./.test(src),
     'start_at jangan diambil dari objek form bebas');

@@ -16,7 +16,7 @@ const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
 const HELPERS = read('js', 'core', 'helpers.js');
 const CSS = read('css', 'app.css');
 
-const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices', 'blast'];
+const MENUS = ['contacts', 'template', 'antrean', 'kirim', 'devices', 'blast'];
 
 test('helpers: searchToggle, filterDatePicker, readDateFilter tersedia', () => {
   assert.match(HELPERS, /function searchToggle\(/);

@@ -3,6 +3,31 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Halaman Jadwal dipindah ke folder tidak_dipakai (tidak ikut upload ke hosting)
+
+Halaman Jadwal sudah digabung ke Blast & Schedule, jadi file-nya tidak dipakai lagi.
+Sekarang dipindah ke `tidak_dipakai/` di luar `php/`. Isi `php/` adalah yang diupload
+ke hosting, jadi folder ini tidak ikut terupload.
+
+Yang dipindah:
+- `php/js/pages/jadwal.js` -> `tidak_dipakai/php/js/pages/jadwal.js`
+- Test khusus halaman itu: `jadwalInputMode`, `jadwalPage`, `scheduleTemplate`,
+  `xlsxUpload` -> `tidak_dipakai/tests/unit/`
+
+Yang dilepas dari aplikasi:
+- Route `#/jadwal` (`app.js`) dan tag script `jadwal.js` (`app.html`).
+- Entri Jadwal di tes layout dan tes pencarian/tanggal.
+- Salinan `jadwal.js` di XAMPP.
+
+Yang TIDAK dipindah: backend jadwal (`routes/schedule.php`, `ScheduleRepo`,
+`/api/v1/schedules`), karena dipakai dispatcher dan impor Blast & Schedule.
+
+Cakupan test impor: `sheetStartAt.test.js` sekarang membaca `blast.js` (25/25 bersama
+`xlsxUpload` yang lama, lalu `xlsxUpload` dipindah). Test backend `test_xlsx.php` tidak
+berubah. Test UI khusus teks halaman Jadwal ikut dipindah.
+
+`npm test` 496/496. Lihat `tidak_dipakai/README.md` untuk cara mengembalikannya.
+
 ## Home jadi halaman pertama setelah login; kartu Jadwal digabung ke Blast & Schedule
 
 - **Setelah login, halaman pertama adalah Home** (`Router.home = '/home'`).

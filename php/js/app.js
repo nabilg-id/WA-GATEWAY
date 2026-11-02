@@ -150,8 +150,7 @@
       Router.register('/home', PageHome);
       Router.register('/devices', PageDevices);
 Router.register('/kirim', PageKirim);
-Router.register('/jadwal', PageJadwal);
-      Router.register('/blast', PageBlast);
+Router.register('/blast', PageBlast);
       Router.register('/template', PageTemplate);
       Router.register('/bot', PageBot);
       Router.register('/contacts', PageContacts);

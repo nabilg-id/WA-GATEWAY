@@ -17,7 +17,7 @@ const PHP = path.join(__dirname, '..', '..', 'php');
 const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
 const CSS = read('css', 'app.css');
 
-const MENUS = ['contacts', 'template', 'antrean', 'jadwal', 'kirim', 'devices', 'blast', 'bot'];
+const MENUS = ['contacts', 'template', 'antrean', 'kirim', 'devices', 'blast', 'bot'];
 
 test('CSS: .card-tools sejajar di kanan judul dan hanya turun baris di layar sempit', () => {
   assert.match(CSS, /\.card-tools\s*\{[^}]*margin-left:\s*auto/, '.card-tools harus di kanan');
@@ -35,7 +35,8 @@ for (const menu of MENUS) {
 }
 
 test('Jadwal: toolbar tidak lagi turun di bawah judul', () => {
-  const src = read('js', 'pages', 'jadwal.js');
+  // Halaman Jadwal sudah digabung ke Blast & Schedule; file-nya dipindah ke tidak_dipakai/.
+  const src = read('js', 'pages', 'blast.js');
   assert.doesNotMatch(src, /class: 'toolbar'/);
 });
 
