@@ -4170,3 +4170,30 @@ belum terbukti menghentikan kegagalan.
 ### Test
 - `npm test`: 515/515 PASS
 - `php tests/run.php`: SEMUA SUITE LULUS (0 skip; salinan XAMPP sudah diperbarui)
+
+## 2026-11-02 - Mutation test untuk perubahan JS Blast dan Bot
+
+Mutation test untuk `blast.js` dan `bot.js` (sebelumnya belum dijalankan).
+Setiap mutasi diterapkan ke salinan kerja, test relevan dijalankan, lalu file
+dikembalikan dan diverifikasi identik dengan cadangan.
+
+### Hasil awal: 4 dari 9 tertangkap
+Lolos: M4 (id pager diganti mirip), M6-M9 (pemeriksaan teks di seluruh file,
+bukan di fungsi yang relevan).
+
+### Setelah test diperkuat: 9 dari 9 tertangkap
+- M1 detail blast kembali `limit: 200`
+- M2 jumlah membalas tanpa `status: 'replied'`
+- M3 jumlah membalas dihitung dari halaman aktif
+- M4 id pager diganti `blastDetailPagerX`
+- M5 `rulePaging` tanpa `q`
+- M6 `q` tidak dari kotak cari
+- M7 ganti kata cari tanpa reset ke halaman 1
+- M8 kotak cari kembali memasang `renderRuleList`
+- M9 daftar dari server disaring ulang di browser
+
+### Test
+- `tests/unit/botRuleSource.test.js`: tiga test baru, dibatasi ke isi fungsi
+  `onRuleSearch` dan `openRuleList`
+- `tests/unit/blastDetailLive.test.js`: satu test baru untuk id pager yang tepat
+- `npm test`: lihat hasil di bagian verifikasi commit

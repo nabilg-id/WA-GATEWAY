@@ -89,3 +89,32 @@ test('pencarian LIST RULE dikirim ke server, bukan hanya disaring di browser', (
   assert.match(BOT, /PageBot\.rulePaging\.offset\s*=\s*0[\s\S]*?PageBot\.loadRules/,
     'ganti kata cari harus kembali ke halaman pertama');
 });
+
+// Pemeriksaan di bawah membatasi ke isi fungsi tertentu. Test di atas hanya
+// mencari teks di seluruh file, sehingga perubahan di fungsi lain lolos.
+function fnBlock(src, startMarker) {
+  const start = src.indexOf(startMarker);
+  assert.ok(start > -1, startMarker + ' tidak ditemukan');
+  const end = src.indexOf('\n};', start);
+  assert.ok(end > -1, 'penutup ' + startMarker + ' tidak ditemukan');
+  return src.slice(start, end + 3);
+}
+
+test('onRuleSearch: q dari kotak cari, kembali ke halaman 1, lalu ambil ulang', () => {
+  const fn = fnBlock(BOT, 'PageBot.onRuleSearch = function');
+  assert.match(fn, /PageBot\.rulePaging\.q\s*=\s*search\b/, 'q harus dari nilai kotak cari');
+  assert.match(fn, /PageBot\.rulePaging\.offset\s*=\s*0;\s*PageBot\.loadRules\(\);/,
+    'offset harus di-reset ke 0 sebelum loadRules');
+  assert.match(fn, /\}, 300\);/, 'ditunda 300 ms, tidak per ketukan');
+});
+
+test('openRuleList memasang onRuleSearch, bukan renderRuleList langsung', () => {
+  const fn = fnBlock(BOT, 'PageBot.openRuleList = function');
+  assert.match(fn, /search\.oninput = PageBot\.onRuleSearch;/);
+  assert.doesNotMatch(fn, /search\.oninput = renderRuleList/);
+});
+
+test('renderRuleList memakai hasil server apa adanya saat daftar dari server ada', () => {
+  assert.match(BOT, /const shown = Array\.isArray\(PageBot\.rules\) \? rows : filterRuleRows\(rows, q\);/,
+    'kalau daftar dari server ikut disaring lagi di browser, rule di halaman lain tetap hilang');
+});

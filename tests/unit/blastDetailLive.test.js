@@ -81,3 +81,8 @@ test('jumlah membalas diambil dari server, bukan dihitung dari halaman yang tamp
   assert.ok(!/items\.filter\(function \(r\) \{ return Number\(r\.has_replied\)/.test(live),
     'jangan hitung dari items halaman aktif');
 });
+
+test('pager detail memakai id yang tepat (tidak cocok dengan id mirip)', () => {
+  const live = fnBody('function refreshDetailLive(');
+  assert.match(live, /id:\s*'blastDetailPager'\s*\}/, 'id harus persis blastDetailPager');
+});
