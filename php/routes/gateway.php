@@ -450,6 +450,18 @@ $R->post('/api/v1/gateway/events/message', function (array $p): void {
         $matchedReplyId = (int) $body['matched_reply_id'];
     }
 
+    // Node bisa mengirim ulang pesan masuk yang sama (retry setelah timeout).
+    // Pesan itu sudah tersimpan dan sudah diproses - jangan diproses lagi,
+    // supaya tidak tersimpan dua kali, tidak menambah balasan, dan tidak
+    // diteruskan dua kali.
+    $waIdMasuk = Validate::str($body, 'wa_message_id', '');
+    if ($direction === 'in' && $waIdMasuk !== '') {
+        $sudahAda = Repo::messages()->findIncomingByWaId($waIdMasuk);
+        if ($sudahAda !== null) {
+            ApiResponse::ok(['message_id' => $sudahAda, 'duplicate' => true]);
+        }
+    }
+
     $messageId = Repo::messages()->insertFromGateway([
         'device_id'        => (int) $device['id'],
         'direction'        => $direction,

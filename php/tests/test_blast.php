@@ -252,12 +252,60 @@ Settings::set('OWNER_PHONE', '6289900111222');
 T::ok('nomor baru: balasan pertama diteruskan setelah penjaga dibuka',
     BlastRepo::autoForwardReply((int) $mg['id'], $fromG) !== null);
 
+// Dua balasan dari nomor yang sama bersamaan: pengecekan "sudah diteruskan"
+// dan penandaan harus satu kunci. Di sini koneksi lain memegang kunci baris
+// nomor itu; forward harus menunggu (dan gagal karena timeout), bukan lolos.
+$lk = BlastRepo::createCampaign([
+    'name' => 'Uji Kunci Teruskan', 'device_code' => 'test_blast_dev', 'message' => 'x',
+    'start_at' => '2099-01-01 08:00:00',
+], [['phone' => '081211110044', 'name' => 'Fani']]);
+$campaignIds[] = (int) $lk['id'];
+$fromLk = '6281211110044';
+$mlk = BlastRepo::recordReply($fromLk, 'halo');
+$other = TestDb::pdo();
+$other->beginTransaction();
+$other->prepare('SELECT id FROM broadcast_recipients WHERE phone = ? FOR UPDATE')->execute([$fromLk]);
+Db::query('SET SESSION innodb_lock_wait_timeout = 1');
+$terkunci = false;
+try {
+    BlastRepo::autoForwardReply((int) $mlk['id'], $fromLk);
+} catch (Throwable $e) {
+    $terkunci = true;
+}
+$other->rollBack();
+T::ok('nomor yang sedang dikunci transaksi lain: menunggu, tidak lolos diam-diam', $terkunci);
+T::ok('setelah kunci dilepas: balasan pertama diteruskan', BlastRepo::autoForwardReply((int) $mlk['id'], $fromLk) !== null);
+T::eq('lalu nomor yang sama tidak diteruskan lagi', null, BlastRepo::autoForwardReply((int) $mlk['id'], $fromLk));
+
+// Pesan masuk yang sama dikirim ulang oleh Node (retry setelah timeout) tidak
+// boleh diproses dua kali. Pencarian berdasarkan wa_message_id untuk pesan masuk.
+$waUji = 'TESTWA' . bin2hex(random_bytes(6));
+$idMasuk = Repo::messages()->insertFromGateway([
+    'device_id' => null, 'direction' => 'in', 'sender_jid' => '6281211110044@s.whatsapp.net',
+    'chat_jid' => '6281211110044@s.whatsapp.net', 'text' => 'halo', 'status' => 'received',
+    'wa_message_id' => $waUji,
+]);
+T::eq('pesan masuk ditemukan lewat wa_message_id', $idMasuk, Repo::messages()->findIncomingByWaId($waUji));
+T::eq('wa_message_id yang tidak ada: tidak ditemukan', null, Repo::messages()->findIncomingByWaId('TIDAKADA' . $waUji));
+$waKeluar = $waUji . 'OUT';
+Repo::messages()->insertFromGateway([
+    'device_id' => null, 'direction' => 'out', 'sender_jid' => 'bot', 'chat_jid' => '6281211110044@s.whatsapp.net',
+    'text' => 'balas', 'status' => 'sent', 'wa_message_id' => $waKeluar,
+]);
+T::eq('pesan keluar dengan id sama tidak dihitung duplikat masuk', null,
+    Repo::messages()->findIncomingByWaId($waKeluar));
+Db::query('DELETE FROM messages WHERE wa_message_id IN (?, ?)', [$waUji, $waKeluar]);
+
 // Jalur gateway: tidak boleh memanggil recordReply dengan null (dulu TypeError
 // di log untuk setiap pesan masuk yang tidak punya nomor pengirim).
 $gw = file_get_contents($root . '/routes/gateway.php');
 T::ok('gateway: cek null sebelum recordReply', strpos((string) $gw, '$cleanPhone !== null') !== false);
 T::ok('gateway: tidak lagi memakai kunci recipient', strpos((string) $gw, "'recipient'") === false);
 T::ok('gateway: memanggil autoForwardReply', strpos((string) $gw, 'autoForwardReply(') !== false);
+$posDup = strpos((string) $gw, 'findIncomingByWaId(');
+$posMatch = strpos((string) $gw, 'BlastRepo::recordReply(');
+T::ok('gateway: cek duplikat dilakukan sebelum recordReply',
+    $posDup !== false && $posMatch !== false && $posDup < $posMatch);
 
 Settings::set('FORWARD_FEEDBACK_ENABLED', $prevFwdOn ?? '1');
 Settings::set('OWNER_PHONE', $prevOwner ?? '');

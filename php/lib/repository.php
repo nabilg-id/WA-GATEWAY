@@ -1105,6 +1105,22 @@ final class MessageRepo
     }
 
     /**
+     * Cari pesan masuk dengan id WhatsApp yang sama.
+     *
+     * Node bisa mengirim ulang pesan yang sama (retry setelah timeout). Tanpa
+     * cek ini, balasan yang sama tersimpan dua kali dan diteruskan dua kali.
+     * Hanya pesan masuk - id WhatsApp pesan keluar tidak boleh menghalangi.
+     */
+    public function findIncomingByWaId(string $waId): ?int
+    {
+        $id = Db::fetchValue(
+            "SELECT id FROM messages WHERE direction = 'in' AND wa_message_id = ? ORDER BY id LIMIT 1",
+            [$waId]
+        );
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
      * @param array<string,mixed> $data
      * @return int id pesan baru
      */

@@ -451,16 +451,22 @@ final class BlastRepo
         if ($owner === null || $owner === '' || $owner === $fromPhone) {
             return null;
         }
-        // Satu notifikasi per nomor: kalau nomor ini sudah pernah diteruskan
-        // (di kampanye mana pun), balasan berikutnya tidak diteruskan lagi.
-        $sudah = Db::fetchValue(
-            'SELECT 1 FROM broadcast_recipients WHERE phone = ? AND forwarded_to_owner = 1 LIMIT 1',
-            [$fromPhone]
-        );
-        if ($sudah !== null) {
-            return null;
-        }
-        return self::forwardFeedback($recipientId, $owner);
+        // Satu notifikasi per nomor. Pengecekan dan penandaan harus satu
+        // transaksi dengan kunci baris nomor ini (FOR UPDATE): dua balasan
+        // bersamaan dari nomor yang sama menunggu giliran, jadi yang kedua
+        // melihat "sudah diteruskan" dan berhenti.
+        return Db::transaction(static function () use ($recipientId, $fromPhone, $owner): ?int {
+            $baris = Db::fetchAll(
+                'SELECT id, forwarded_to_owner FROM broadcast_recipients WHERE phone = ? FOR UPDATE',
+                [$fromPhone]
+            );
+            foreach ($baris as $b) {
+                if ((int) $b['forwarded_to_owner'] === 1) {
+                    return null;
+                }
+            }
+            return self::forwardFeedback($recipientId, $owner);
+        });
     }
 
     public static function markForwarded(int $recipientId): void

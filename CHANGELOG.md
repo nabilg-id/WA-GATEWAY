@@ -3,6 +3,49 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Blast & Schedule: kunci atomik untuk auto-teruskan + deduplikasi pesan masuk
+
+Dua celah dari entri sebelumnya, sekarang ditutup.
+
+**1. Dua balasan bersamaan dari nomor yang sama.** Pengecekan "sudah
+diteruskan" dan penandaan dulu terpisah, jadi dua balasan yang masuk
+berdekatan bisa sama-sama lolos. Sekarang `autoForwardReply()` berjalan dalam
+satu transaksi dan mengunci baris nomor itu dengan `SELECT ... FOR UPDATE`.
+Yang kedua menunggu, lalu melihat "sudah diteruskan" dan berhenti.
+
+**2. Pesan masuk yang dikirim ulang Node.** Sebelumnya setiap pesan masuk
+disimpan lagi, dibalas lagi, dan diteruskan lagi. Sekarang `gateway.php`
+mencari `wa_message_id` pesan masuk dulu (`MessageRepo::findIncomingByWaId`).
+Kalau sudah ada, request dijawab `duplicate: true` tanpa menyimpan atau
+memproses apa-apa. Hanya pesan `direction = 'in'` yang dicek, supaya id pesan
+keluar tidak ikut menghalangi.
+
+Test: `test_blast.php` 47/47 PASS. Termasuk:
+- kunci baris: koneksi lain memegang `FOR UPDATE` pada nomor itu, dan
+  `autoForwardReply` harus menunggu lalu gagal karena timeout, bukan lolos.
+- pencarian `wa_message_id`: ketemu untuk pesan masuk, tidak ketemu untuk
+  pesan keluar dengan id yang sama.
+- urutan di gateway: cek duplikat dilakukan sebelum `recordReply`.
+
+Mutation test, dan yang tidak tertangkap:
+- `FOR UPDATE` dihapus -> test tetap PASS. Tidak tertangkap. Test kunci hanya
+  membuktikan forward menunggu kunci baris. Celah waktu antara pengecekan dan
+  penulisan tidak bisa dipicu secara deterministik dalam satu proses. Jaminan
+  ini ada di InnoDB dan belum punya test yang bisa menangkap pelanggarannya.
+- cabang duplikat di gateway belum punya test perilaku. Test hanya mengunci
+  urutan pemanggilan dan keberadaan `findIncomingByWaId`.
+
+Batasan yang masih ada: dua pesan masuk yang persis sama tetapi dengan
+`wa_message_id` kosong (kalau Node tidak mengirim id) tidak terdeteksi.
+
+Suite PHP lain: test blast, dispatch, kontak, dan schedule non-HTTP lulus.
+Suite yang gagal (`test_http`, `test_schedule_http`, `test_template_http`,
+`test_ai_bot`, `test_xlsx_http`, `test_safety`, `test_watchdog`) gagal karena
+login HTTP: 429 (rate limit setelah percobaan login berulang) dan 401. Satu
+assertion di `test_unit` (`findByCode('nabil')`) bergantung pada data device
+yang hanya ada di database aplikasi, bukan di database test. Belum ada yang
+diperbaiki di sini.
+
 ## Blast & Schedule: auto-teruskan hanya sekali per nomor
 
 Aturan yang diminta: satu nomor yang membalas diteruskan ke nomor pemilik
