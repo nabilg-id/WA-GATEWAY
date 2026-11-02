@@ -11,11 +11,25 @@ function antreanQuery() {
   return Object.assign(q, readDateFilter('antreanFrom', 'antreanTo'));
 }
 
+/** Pager antrean: pindah halaman lalu muat ulang. */
+function antreanPager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageAntrean.filters.limit,
+    offset: PageAntrean.filters.offset,
+    onChange: function (p) {
+      PageAntrean.filters.limit = p.limit;
+      PageAntrean.filters.offset = p.offset;
+      PageAntrean.load();
+    }
+  });
+}
+
 const PageAntrean = {
   title: 'Antrean',
   sub: 'Pesan yang menunggu dikirim Node.js',
 
-  filters: { device_code: '', status: '', source: '', limit: 50, offset: 0 },
+  filters: { device_code: '', status: '', source: '', limit: 20, offset: 0 },
 
   async render() {
     const [devices, stats] = await Promise.all([loadDevices(true), Api.queueStats()]);
@@ -78,7 +92,8 @@ const PageAntrean = {
             }, [icon('refresh', 14), 'Refresh'])
           ])
         ]),
-        el('div', { id: 'antreanTable' }, loadingState('Memuat antrean...'))
+        el('div', { id: 'antreanTable' }, loadingState('Memuat antrean...')),
+        el('div', { id: 'antreanPager' })
       ])
     ]);
 
@@ -104,6 +119,8 @@ const PageAntrean = {
     if (!silent) renderInto(box, loadingState('Memuat antrean...'));
 
     return Api.queue(antreanQuery()).then(function (r) {
+      const pg = $id('antreanPager');
+      if (pg) renderInto(pg, antreanPager((r && r.total) || 0));
       const items = (r && r.items) || [];
 
       // stats header

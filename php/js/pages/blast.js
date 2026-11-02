@@ -21,6 +21,7 @@
    ========================================================================== */
 
 const PageBlast = {
+  paging: { limit: 20, offset: 0 },
   title: 'Blast & Schedule',
   sub: 'Kirim pesan ke banyak nomor dengan jeda aman',
 
@@ -52,7 +53,8 @@ const PageBlast = {
                 [icon('refresh', 14), 'Refresh'])
             ])
           ]),
-          el('div', { id: 'blastList' }, loadingState('Memuat...'))
+          el('div', { id: 'blastList' }, loadingState('Memuat...')),
+          el('div', { id: 'blastPager' })
         ])
       ]),
       mount: function () {
@@ -64,9 +66,10 @@ const PageBlast = {
 
   load: function () {
     const f = readBlastFilters();
+    const page = PageBlast.paging;
     return Promise.all([
       Api.blastStats(),
-      Api.blastCampaigns(Object.assign({ limit: 50 }, f))
+      Api.blastCampaigns(Object.assign({ limit: page.limit, offset: page.offset }, f))
     ]).then(function (r) {
       const stats = $id('blastStats');
       if (stats) renderInto(stats, blastStatsGrid(r[0]));
@@ -80,11 +83,13 @@ const PageBlast = {
 
       const list = $id('blastList');
       if (list) renderInto(list, blastTable(PageBlast.campaigns, blastFilterActive(f)));
+      const pg = $id('blastPager');
+      if (pg) renderInto(pg, blastPager(total));
 
+      // Badge dihitung dari statistik global, bukan halaman yang sedang tampil.
       const badge = $id('scheduleBadge');
       if (badge) {
-        let pending = 0;
-        PageBlast.campaigns.forEach(function (c) { pending += Number(c.pending_count) || 0; });
+        const pending = Number(r[0] && r[0].pending) || 0;
         badge.textContent = fmtNum(pending);
         badge.style.display = pending > 0 ? '' : 'none';
       }
@@ -158,8 +163,8 @@ function blastFilterBar() {
     ['selesai', 'Selesai'], ['dihentikan', 'Dihentikan']];
   return el('div', { class: 'blast-filters' }, [
     searchToggle({ id: 'blastFilterQ', placeholder: 'Cari nama blast...', label: 'Cari nama blast',
-      onSearch: function () { PageBlast.load(); } }),
-    el('select', { id: 'blastFilterState', 'aria-label': 'Filter status', onchange: function () { PageBlast.load(); } },
+      onSearch: function () { PageBlast.reloadFiltered(); } }),
+    el('select', { id: 'blastFilterState', 'aria-label': 'Filter status', onchange: function () { PageBlast.reloadFiltered(); } },
       states.map(function (s) { return el('option', { value: s[0], text: s[1] }); })),
     el('select', { id: 'blastFilterMonth', 'aria-label': 'Filter bulan dibuat', onchange: onBlastMonthYearChange },
       [el('option', { value: '', text: 'Semua bulan' })].concat(BLAST_MONTHS.map(function (m, i) {
@@ -179,10 +184,30 @@ function blastDatePicker(id, hint, ariaLabel, onChange) {
   return filterDatePicker(id, hint, ariaLabel, onChange);
 }
 
+/** Filter berubah: kembali ke halaman pertama, lalu muat ulang. */
+PageBlast.reloadFiltered = function () {
+  PageBlast.paging.offset = 0;
+  PageBlast.load();
+};
+
+/** Pager riwayat blast: pindah halaman lalu muat ulang dari server. */
+function blastPager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageBlast.paging.limit,
+    offset: PageBlast.paging.offset,
+    onChange: function (p) {
+      PageBlast.paging.limit = p.limit;
+      PageBlast.paging.offset = p.offset;
+      PageBlast.load();
+    }
+  });
+}
+
 /** Ketik cari: tunggu sebentar supaya tidak minta data tiap huruf. */
 function onBlastSearchInput() {
   clearTimeout(blastSearchTimer);
-  blastSearchTimer = setTimeout(function () { PageBlast.load(); }, 300);
+  blastSearchTimer = setTimeout(function () { PageBlast.reloadFiltered(); }, 300);
 }
 
 /** Pilih bulan/tahun: isi tanggal dari/sampai supaya rentangnya terlihat. */
@@ -190,14 +215,14 @@ function onBlastMonthYearChange() {
   const range = blastMonthYearRange($id('blastFilterMonth').value, $id('blastFilterYear').value);
   $id('blastFilterFrom').value = range ? range.from : '';
   $id('blastFilterTo').value = range ? range.to : '';
-  PageBlast.load();
+  PageBlast.reloadFiltered();
 }
 
 /** Tanggal diubah manual: bulan/tahun dilepas, karena rentangnya sekarang dari tanggal itu. */
 function onBlastRangeChange() {
   $id('blastFilterMonth').value = '';
   $id('blastFilterYear').value = '';
-  PageBlast.load();
+  PageBlast.reloadFiltered();
 }
 
 function resetBlastFilters() {
@@ -205,7 +230,7 @@ function resetBlastFilters() {
     'blastFilterMonth', 'blastFilterYear'].forEach(function (id) {
     const n = $id(id); if (n) n.value = '';
   });
-  PageBlast.load();
+  PageBlast.reloadFiltered();
 }
 
 /* -------------------------------------------------------------- daftar -- */

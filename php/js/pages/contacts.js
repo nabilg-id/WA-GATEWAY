@@ -35,6 +35,7 @@ const PageContacts = {
   sub: 'Nomor tujuan blast, otomatis tersimpan dari Blast & Schedule',
 
   filter: { search: '', source: '', category: '' },
+  paging: { limit: 20, offset: 0 },
   editingId: 0,
 
   async render() {
@@ -57,13 +58,14 @@ const PageContacts = {
                 value: PageContacts.filter.search,
                 onSearch: function () {
                   PageContacts.filter.search = val('cSearch');
+                  PageContacts.paging.offset = 0;
                   PageContacts.load();
                 }
               }),
               filterDatePicker('cFrom', 'Dari', 'Dibuat dari tanggal',
-                function () { PageContacts.load(); }),
+                function () { PageContacts.paging.offset = 0; PageContacts.load(); }),
               filterDatePicker('cTo', 'Sampai', 'Dibuat sampai tanggal',
-                function () { PageContacts.load(); }),
+                function () { PageContacts.paging.offset = 0; PageContacts.load(); }),
               contactFilterSelect('source', 'Semua sumber',
                 Object.keys(CONTACT_SOURCES).map(function (k) {
                   return { value: k, label: CONTACT_SOURCES[k] };
@@ -74,7 +76,8 @@ const PageContacts = {
               }, [icon('plus', 14), 'Buat Kontak'])
             ])
           ]),
-          el('div', { id: 'contactList' }, contactTable(data.items || []))
+          el('div', { id: 'contactList' }, contactTable(data.items || [])),
+          el('div', { id: 'contactPager' }, contactPager(data.total || 0))
         ])
       ])
     };
@@ -89,6 +92,8 @@ const PageContacts = {
       const list = $id('contactList');
       if (stats) renderInto(stats, contactStatsGrid(r[0]));
       if (list) renderInto(list, contactTable((r[1] && r[1].items) || []));
+      const pg = $id('contactPager');
+      if (pg) renderInto(pg, contactPager((r[1] && r[1].total) || 0));
     }).catch(function (err) {
       const list = $id('contactList');
       if (list) renderInto(list, errorState(err, PageContacts.load));
@@ -96,10 +101,26 @@ const PageContacts = {
   }
 };
 
+/** Pager kontak: pindah halaman lalu muat ulang dari server. */
+function contactPager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageContacts.paging.limit,
+    offset: PageContacts.paging.offset,
+    onChange: function (p) {
+      PageContacts.paging.limit = p.limit;
+      PageContacts.paging.offset = p.offset;
+      PageContacts.load();
+    }
+  });
+}
+
 function contactQuery() {
   const f = PageContacts.filter;
   return Object.assign({
-    personal: 1, limit: 300,
+    personal: 1,
+    limit: PageContacts.paging.limit,
+    offset: PageContacts.paging.offset,
     search: f.search || undefined,
     source: f.source || undefined,
     category: f.category || undefined
@@ -111,6 +132,7 @@ function contactFilterSelect(key, allLabel, options) {
     'aria-label': allLabel, style: 'width:auto',
     onchange: function () {
       PageContacts.filter[key] = this.value;
+      PageContacts.paging.offset = 0;
       PageContacts.load();
     }
   }, [el('option', { value: '', text: allLabel })].concat(options.map(function (o) {

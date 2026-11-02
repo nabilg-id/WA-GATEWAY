@@ -100,10 +100,9 @@ test('bot.js memakai endpoint /replies yang sudah ada', () => {
   }
 });
 
-test('riwayat balasan diambil dari source bot dan ai', () => {
+test('riwayat balasan diambil dari source bot dan ai dalam satu permintaan (sources)', () => {
   const bot = read('js', 'pages', 'bot.js');
-  assert.ok(/source:\s*'bot'/.test(bot), 'riwayat harus memuat balasan rule manual (source=bot)');
-  assert.ok(/source:\s*'ai'/.test(bot), 'riwayat harus memuat balasan AI (source=ai)');
+  assert.ok(/sources:\s*'bot,ai'/.test(bot), 'riwayat harus satu query untuk bot dan ai (sources=bot,ai)');
 });
 
 test('kartu statistik belum termuat tampil 0, bukan undefined', () => {

@@ -22,7 +22,7 @@ test('status transisi dikenali: initializing, waiting_scan, connecting, reconnec
 test('interval adaptif: cepat saat ada device transisi, lambat saat stabil', () => {
   assert.match(SRC, /DEVICE_POLL_BUSY_MS\s*=\s*2000/);
   assert.match(SRC, /DEVICE_POLL_IDLE_MS\s*=\s*6000/);
-  assert.match(SRC, /items\.some\(isTransitionalDevice\)/);
+  assert.match(SRC, /allItems\.some\(isTransitionalDevice\)/);
 });
 
 test('polling tidak lagi memakai interval tetap 8 detik, dan berhenti saat halaman ditutup', () => {

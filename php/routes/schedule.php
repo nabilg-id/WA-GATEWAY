@@ -426,6 +426,8 @@ $R->get('/api/v1/templates', function (array $p): void {
         'is_active' => Validate::str($q, 'is_active', ''),
         'from'      => Validate::str($q, 'from', ''),
         'to'        => Validate::str($q, 'to', ''),
+        'limit'     => isset($q['limit']) ? Validate::int($q, 'limit', 50) : null,
+        'offset'    => Validate::int($q, 'offset', 0),
     ]);
 
     ApiResponse::ok([

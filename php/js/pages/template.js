@@ -10,15 +10,39 @@
    supaya pratinjau tidak tampil "Halo , ..." karena placeholder kosong.
    ========================================================================== */
 
+/** Query daftar template: pencarian, rentang tanggal, dan halaman. */
+function templateQuery() {
+  return Object.assign({
+    q: PageTemplate.filter.q,
+    limit: PageTemplate.paging.limit,
+    offset: PageTemplate.paging.offset
+  }, readDateFilter('tplFrom', 'tplTo'));
+}
+
+/** Pager template: pindah halaman lalu muat ulang dari server. */
+function templatePager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageTemplate.paging.limit,
+    offset: PageTemplate.paging.offset,
+    onChange: function (p) {
+      PageTemplate.paging.limit = p.limit;
+      PageTemplate.paging.offset = p.offset;
+      PageTemplate.load();
+    }
+  });
+}
+
 const PageTemplate = {
   title: 'Template Pesan',
   sub: 'Simpan sekali, pakai berulang di Blast & Schedule',
 
   filter: { q: '' },
+  paging: { limit: 20, offset: 0 },
   editingId: 0,
 
   async render() {
-    const data = await Api.templates(Object.assign({ q: PageTemplate.filter.q }, readDateFilter('tplFrom', 'tplTo')));
+    const data = await Api.templates(templateQuery());
     const total = await templateTotal(data);
     setHeadActions(null);
     wireTemplateModal();
@@ -35,18 +59,20 @@ const PageTemplate = {
                 value: PageTemplate.filter.q,
                 onSearch: function () {
                   PageTemplate.filter.q = val('tplSearch');
+                  PageTemplate.paging.offset = 0;
                   PageTemplate.load();
                 }
               }),
               filterDatePicker('tplFrom', 'Dari', 'Dibuat dari tanggal',
-                function () { PageTemplate.load(); }),
+                function () { PageTemplate.paging.offset = 0; PageTemplate.load(); }),
               filterDatePicker('tplTo', 'Sampai', 'Dibuat sampai tanggal',
-                function () { PageTemplate.load(); }),
+                function () { PageTemplate.paging.offset = 0; PageTemplate.load(); }),
               el('button', { class: 'btn btn-primary btn-sm', type: 'button',
                 onclick: function () { openTemplateModal(); } }, [icon('plus', 14), 'Buat Template Pesan'])
             ])
           ]),
-          el('div', { id: 'tplList' }, templateTable(data.items || []))
+          el('div', { id: 'tplList' }, templateTable(data.items || [])),
+          el('div', { id: 'tplPager' }, templatePager(data.total || 0))
         ])
       ])
     };
@@ -54,9 +80,11 @@ const PageTemplate = {
 
   /** Muat ulang kartu + daftar tanpa merender ulang kotak cari (fokus tidak hilang). */
   load: function () {
-    return Api.templates(Object.assign({ q: PageTemplate.filter.q }, readDateFilter('tplFrom', 'tplTo'))).then(function (data) {
+    return Api.templates(templateQuery()).then(function (data) {
       const list = $id('tplList');
       if (list) renderInto(list, templateTable(data.items || []));
+      const pg = $id('tplPager');
+      if (pg) renderInto(pg, templatePager(data.total || 0));
       return templateTotal(data);
     }).then(function (total) {
       const stats = $id('tplStats');
@@ -72,7 +100,7 @@ const PageTemplate = {
  */
 function templateTotal(data) {
   if (!PageTemplate.filter.q) return Promise.resolve((data && data.total) || 0);
-  return Api.templates({}).then(function (all) { return (all && all.total) || 0; });
+  return Api.templates({ limit: 1 }).then(function (all) { return (all && all.total) || 0; });
 }
 
 function templateStatsGrid(total) {

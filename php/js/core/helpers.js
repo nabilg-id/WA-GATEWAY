@@ -120,6 +120,45 @@ function readDateFilter(fromId, toId) {
   return out;
 }
 
+/**
+ * Pager daftar: "1-20 dari 1.234", tombol Sebelumnya dan Berikutnya, dan jumlah per
+ * halaman. Halaman tidak menyimpan state sendiri: pemanggil menyimpan limit dan
+ * offset, lalu memuat ulang saat onChange dipanggil dengan nilai baru.
+ *
+ * @param {{total:number, limit:number, offset:number, onChange:function({limit:number, offset:number})}} o
+ */
+function pagerBar(o) {
+  const total = Number(o.total) || 0;
+  const limit = Number(o.limit) || 20;
+  const offset = Number(o.offset) || 0;
+  const from = total === 0 ? 0 : offset + 1;
+  const to = Math.min(offset + limit, total);
+  const hasPrev = offset > 0;
+  const hasNext = offset + limit < total;
+
+  const sizeSel = el('select', {
+    'aria-label': 'Jumlah per halaman',
+    onchange: function () { o.onChange({ limit: Number(this.value), offset: 0 }); }
+  }, [10, 20, 50, 100].map(function (n) {
+    return el('option', { value: String(n), text: n + ' / halaman', selected: n === limit });
+  }));
+
+  return el('div', { class: 'pager' }, [
+    el('span', { class: 'cell-sub', text: total
+      ? fmtNum(from) + '-' + fmtNum(to) + ' dari ' + fmtNum(total)
+      : 'Tidak ada data' }),
+    el('div', { class: 'pager-ctl' }, [
+      sizeSel,
+      el('button', { class: 'btn btn-sm', type: 'button', disabled: !hasPrev,
+        onclick: function () { o.onChange({ limit: limit, offset: Math.max(0, offset - limit) }); } },
+        'Sebelumnya'),
+      el('button', { class: 'btn btn-sm', type: 'button', disabled: !hasNext,
+        onclick: function () { o.onChange({ limit: limit, offset: offset + limit }); } },
+        'Berikutnya')
+    ])
+  ]);
+}
+
 /** Hapus semua anak sebuah node. */
 function clear(node) {
   while (node && node.firstChild) node.removeChild(node.firstChild);

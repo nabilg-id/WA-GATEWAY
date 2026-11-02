@@ -858,6 +858,19 @@ final class MessageRepo
             $where[] = 'm.source = ?';
             $params[] = (string) $q['source'];
         }
+        if (!empty($q['sources'])) {
+            // Daftar sumber dipisah koma (mis. "bot,ai"). Hanya nilai yang dikenal.
+            $list = array_values(array_intersect(
+                array_map('trim', explode(',', (string) $q['sources'])),
+                ['manual', 'api', 'broadcast', 'schedule', 'bot', 'ai', 'system']
+            ));
+            if ($list !== []) {
+                $where[] = 'm.source IN (' . implode(',', array_fill(0, count($list), '?')) . ')';
+                foreach ($list as $s) {
+                    $params[] = $s;
+                }
+            }
+        }
         if (!empty($q['status'])) {
             $where[] = 'm.status = ?';
             $params[] = (string) $q['status'];
@@ -912,7 +925,8 @@ final class MessageRepo
 
         $whereSql = implode(' AND ', $where);
 
-        $limitSql = Db::limit($limit, 0);
+        $offset   = max(0, (int) ($q['offset'] ?? 0));
+        $limitSql = Db::limit($limit, $offset);
 
         if ($sinceId > 0) {
             $rows = Db::fetchAll(
@@ -2662,6 +2676,20 @@ final class BotRuleList
         return $out;
     }
 
+    /**
+     * Satu halaman LIST RULE. Total = semua rule, bukan jumlah di halaman.
+     *
+     * @return array{items:array<int,array<string,mixed>>,total:int}
+     */
+    public static function page(int $limit, int $offset): array
+    {
+        $all = self::all();
+        return [
+            'items' => array_slice($all, max(0, $offset), max(1, $limit)),
+            'total' => count($all),
+        ];
+    }
+
     /** @param array<string,mixed> $r */
     private static function row(string $kind, array $r, string $text): array
     {
@@ -2793,13 +2821,22 @@ final class TemplateRepo
             $params[] = ((int) $q['is_active']) === 1 ? 1 : 0;
         }
 
-        $sql = 'SELECT * FROM message_templates WHERE '
-             . implode(' AND ', $where)
+        // Tanpa limit: semua baris (pemanggil lama). Dengan limit: satu halaman,
+        // dan total = jumlah yang cocok di seluruh data, bukan jumlah halaman.
+        $limit  = isset($q['limit']) ? max(1, min(200, (int) $q['limit'])) : null;
+        $offset = max(0, (int) ($q['offset'] ?? 0));
+        $whereSql = implode(' AND ', $where);
+
+        $sql = 'SELECT * FROM message_templates WHERE ' . $whereSql
              // Template yang tidak aktif tetap bisa dicari, tapi yang paling
              // sering dipakai naik lebih dulu supaya daftar terasa hidup.
-             . ' ORDER BY is_active DESC, usage_count DESC, name ASC';
+             . ' ORDER BY is_active DESC, usage_count DESC, name ASC'
+             . ($limit !== null ? ' ' . Db::limit($limit, $offset) : '');
 
         $rows = Db::query($sql, $params)->fetchAll(PDO::FETCH_ASSOC);
+        $total = $limit === null
+            ? count($rows)
+            : (int) Db::fetchValue("SELECT COUNT(*) FROM message_templates WHERE {$whereSql}", $params);
 
         foreach ($rows as &$row) {
             $row['id']         = (int) $row['id'];
@@ -2812,7 +2849,7 @@ final class TemplateRepo
         }
         unset($row);
 
-        return ['items' => $rows, 'total' => count($rows)];
+        return ['items' => $rows, 'total' => $total];
     }
 
     public function findById(int $id): ?array

@@ -38,6 +38,7 @@ $suites = [
     ['file' => __DIR__ . '/test_bot_rule_list.php', 'label' => 'Daftar rule bot dengan sumber device'],
     ['file' => __DIR__ . '/test_bot_history.php', 'label' => 'Riwayat balasan bot: hapus permanen'],
     ['file' => __DIR__ . '/test_home_overview.php', 'label' => 'Home: ringkasan semua menu'],
+    ['file' => __DIR__ . '/test_pagination.php', 'label' => 'Pagination daftar: template, riwayat bot, LIST RULE'],
     ['file' => __DIR__ . '/test_gemini_reveal.php', 'label' => 'Kunci Gemini (lihat setelah password)'],
     ['file' => __DIR__ . '/test_contacts.php', 'label' => 'Contact Management (repo)'],
     ['file' => __DIR__ . '/test_dispatch_safety.php', 'label' => 'Dispatch jadwal (kuota + blacklist)'],

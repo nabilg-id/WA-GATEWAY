@@ -9,7 +9,11 @@
 // baru yang menambah route; tidak mengubah route replies yang sudah ada.
 $R->get('/api/v1/bot/rules', function (array $p): void {
     Auth::require();
-    ApiResponse::ok(['items' => BotRuleList::all()]);
+    $q = Validate::query();
+    $limit  = max(1, min(200, Validate::int($q, 'limit', 50)));
+    $offset = max(0, Validate::int($q, 'offset', 0));
+    $res = BotRuleList::page($limit, $offset);
+    ApiResponse::ok(['items' => $res['items'], 'total' => $res['total'], 'limit' => $limit, 'offset' => $offset]);
 });
 
 // Hapus permanen satu balasan Bot dari riwayat. Hanya balasan bot/AI yang bisa

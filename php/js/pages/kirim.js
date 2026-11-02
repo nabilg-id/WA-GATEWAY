@@ -3,6 +3,7 @@
    ========================================================================== */
 
 const PageKirim = {
+  paging: { limit: 20, offset: 0 },
   title: 'WA Sender',
   sub: 'Kirim pesan manual ke satu nomor',
 
@@ -38,10 +39,10 @@ const PageKirim = {
           el('div', { class: 'card-tools' }, [
             searchToggle({
               id: 'kirimSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari riwayat pesan',
-              onSearch: function () { refreshSender(); }
+              onSearch: function () { PageKirim.paging.offset = 0; refreshSender(); }
             }),
-            filterDatePicker('kirimFrom', 'Dari', 'Dibuat dari tanggal', function () { refreshSender(); }),
-            filterDatePicker('kirimTo', 'Sampai', 'Dibuat sampai tanggal', function () { refreshSender(); }),
+            filterDatePicker('kirimFrom', 'Dari', 'Dibuat dari tanggal', function () { PageKirim.paging.offset = 0; refreshSender(); }),
+            filterDatePicker('kirimTo', 'Sampai', 'Dibuat sampai tanggal', function () { PageKirim.paging.offset = 0; refreshSender(); }),
             el('button', {
         class: 'btn btn-primary btn-sm', type: 'button',
         onclick: function () {
@@ -91,7 +92,8 @@ const PageKirim = {
             }, [icon('refresh', 14), 'Refresh'])
           ])
         ]),
-        el('div', { id: 'senderHistory' }, sendHistoryTable(history && history.items))
+        el('div', { id: 'senderHistory' }, sendHistoryTable(history && history.items)),
+        el('div', { id: 'senderPager' }, senderPager((history && history.total) || 0))
       ])
     ]);
 
@@ -173,11 +175,25 @@ function sendHistoryRow(m) {
 
 /** Gambar ulang kartu + riwayat. Dipakai polling dan tombol Refresh. */
 function senderHistoryQuery() {
-  const q = { source: 'manual', limit: 50 };
+  const q = { source: 'manual', limit: PageKirim.paging.limit, offset: PageKirim.paging.offset };
   const s = $id('kirimSearch');
   const text = s ? String(s.value || '').trim() : '';
   if (text) q.q = text;
   return Object.assign(q, readDateFilter('kirimFrom', 'kirimTo'));
+}
+
+/** Pager riwayat WA Sender: pindah halaman lalu muat ulang. */
+function senderPager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageKirim.paging.limit,
+    offset: PageKirim.paging.offset,
+    onChange: function (p) {
+      PageKirim.paging.limit = p.limit;
+      PageKirim.paging.offset = p.offset;
+      refreshSender();
+    }
+  });
 }
 
 function loadSenderPanels() {
@@ -187,8 +203,10 @@ function loadSenderPanels() {
   ]).then(function (r) {
     const s = $id('senderStats');
     const h = $id('senderHistory');
+    const pg = $id('senderPager');
     if (s) { clear(s); s.appendChild(sendStatsGrid(r[0])); }
     if (h) { clear(h); h.appendChild(sendHistoryTable(r[1] && r[1].items)); }
+    if (pg) renderInto(pg, senderPager((r[1] && r[1].total) || 0));
   });
 }
 

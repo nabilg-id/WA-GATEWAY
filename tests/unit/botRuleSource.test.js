@@ -17,13 +17,13 @@ const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
 const API = read('js', 'core', 'api.js');
 const BOT = read('js', 'pages', 'bot.js');
 
-test('api: botRules memanggil /bot/rules', () => {
-  assert.match(API, /botRules\(\)\s*\{\s*return Api\.get\('\/bot\/rules'\)/);
+test('api: botRules memanggil /bot/rules dengan limit dan offset', () => {
+  assert.match(API, /botRules\(params\)\s*\{\s*return Api\.get\('\/bot\/rules' \+ qs\(params\)\)/);
 });
 
 test('LIST RULE memuat daftar lintas device saat modal dibuka', () => {
   assert.match(BOT, /PageBot\.openRuleList = function[\s\S]*?PageBot\.loadRules\(\)/);
-  assert.match(BOT, /PageBot\.loadRules = function[\s\S]*?Api\.botRules\(\)/);
+  assert.match(BOT, /PageBot\.loadRules = function[\s\S]*?Api\.botRules\(PageBot\.rulePaging\)/);
 });
 
 test('daftar tetap punya cara lama kalau data lintas device gagal dimuat', () => {

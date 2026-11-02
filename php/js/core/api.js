@@ -263,7 +263,7 @@ const Api = {
   // dicocokkan. Server menggabungkan semua rule aktif jadi satu instruksi.
   aiRules(deviceId) { return Api.get('/devices/' + encodeURIComponent(deviceId) + '/ai-rules'); },
   // Semua rule dari semua device, termasuk device terhapus (dengan sumber dan status).
-  botRules() { return Api.get('/bot/rules'); },
+  botRules(params) { return Api.get('/bot/rules' + qs(params)); },
   // Hapus permanen satu balasan bot dari riwayat (server menolak selain balasan bot).
   deleteBotReply(id) { return Api.post('/bot/history/' + encodeURIComponent(id) + '/delete', {}); },
   createAiRule(deviceId, data) { return Api.post('/devices/' + encodeURIComponent(deviceId) + '/ai-rules', data); },

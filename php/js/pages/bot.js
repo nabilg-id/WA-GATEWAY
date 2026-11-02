@@ -12,6 +12,8 @@
    ========================================================================== */
 
 const PageBot = {
+  paging: { limit: 20, offset: 0 },
+  rulePaging: { limit: 20, offset: 0 },
   title: 'Bot Auto Reply',
   sub: 'AI dan rule manual untuk jawaban otomatis',
 
@@ -50,7 +52,8 @@ const PageBot = {
                 [icon('refresh', 14), 'Refresh'])
             ])
           ]),
-          el('div', { id: 'botHistory' }, loadingState('Memuat riwayat...'))
+          el('div', { id: 'botHistory' }, loadingState('Memuat riwayat...')),
+          el('div', { id: 'botHistoryPager' })
         ])
       ]),
       mount: function () {
@@ -71,12 +74,12 @@ const PageBot = {
     }
 
     const id = PageBot.deviceId;
-    const out = { device_id: id, direction: 'out', limit: 20 };
+    const out = { device_id: id, direction: 'out', limit: PageBot.paging.limit, offset: PageBot.paging.offset };
     return Promise.all([
       Api.replies(id),
       Api.aiRules(id),
-      Api.messages(Object.assign({ source: 'bot' }, out)),
-      Api.messages(Object.assign({ source: 'ai' }, out))
+      // Balasan bot dan AI dalam satu permintaan, supaya halaman dan total konsisten.
+      Api.messages(Object.assign({ sources: 'bot,ai' }, out))
     ]).then(function (r) {
       // Device diganti saat request masih jalan: hasil lama dibuang.
       if (id !== PageBot.deviceId) return;
@@ -101,8 +104,10 @@ const PageBot = {
       const stats = $id('botStats');
       if (stats) renderInto(stats, botStatsGrid({ ai: PageBot.ai.length, manual: PageBot.manual.length }));
 
-      const rows = mergeBotHistory(r[2] && r[2].items, r[3] && r[3].items, 20);
+      const rows = (r[2] && r[2].items) || [];
       if (history) renderInto(history, botHistoryTable(rows));
+      const hp = $id('botHistoryPager');
+      if (hp) renderInto(hp, botHistoryPager((r[2] && r[2].total) || 0));
       renderRuleList();
     }).catch(function (err) {
       if (history) renderInto(history, errorState(err, PageBot.load));
@@ -149,6 +154,8 @@ function botDeviceSelect() {
     'aria-label': 'Pilih device',
     onchange: function () {
       PageBot.deviceId = this.value;
+      PageBot.paging.offset = 0;
+      PageBot.rulePaging.offset = 0;
       PageBot.load();
     }
   }, PageBot.devices.map(function (d) {
@@ -163,6 +170,34 @@ function botDeviceSelect() {
 /* ------------------------------------------------------------- riwayat -- */
 
 /** Gabung balasan manual + AI, terbaru dulu, dipotong ke `limit`. */
+/** Pager riwayat balasan: pindah halaman lalu muat ulang dari server. */
+function botHistoryPager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageBot.paging.limit,
+    offset: PageBot.paging.offset,
+    onChange: function (p) {
+      PageBot.paging.limit = p.limit;
+      PageBot.paging.offset = p.offset;
+      PageBot.load();
+    }
+  });
+}
+
+/** Pager LIST RULE: pindah halaman lalu ambil ulang rule dari server. */
+function rulePager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageBot.rulePaging.limit,
+    offset: PageBot.rulePaging.offset,
+    onChange: function (p) {
+      PageBot.rulePaging.limit = p.limit;
+      PageBot.rulePaging.offset = p.offset;
+      PageBot.loadRules();
+    }
+  });
+}
+
 function mergeBotHistory(manual, ai, limit) {
   const all = (Array.isArray(manual) ? manual : []).concat(Array.isArray(ai) ? ai : []);
   all.sort(function (a, b) {
@@ -327,8 +362,9 @@ PageBot.openRuleList = function () {
  * gagal diambil, daftar memakai data device yang dipilih (cara lama).
  */
 PageBot.loadRules = function () {
-  return Api.botRules().then(function (r) {
+  return Api.botRules(PageBot.rulePaging).then(function (r) {
     PageBot.rules = Array.isArray(r && r.items) ? r.items : [];
+    PageBot.rulesTotal = (r && r.total) || 0;
   }).catch(function () {
     PageBot.rules = null;
   }).then(renderRuleList);
@@ -351,6 +387,8 @@ function filterRuleRows(rows, q) {
 function renderRuleList() {
   const content = $id('ruleListContent');
   if (!content) return;
+  const rp = $id('ruleListPager');
+  if (rp) renderInto(rp, rulePager(Array.isArray(PageBot.rules) ? (PageBot.rulesTotal || 0) : 0));
 
   const rows = Array.isArray(PageBot.rules)
     ? PageBot.rules.map(function (r) {

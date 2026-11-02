@@ -3,6 +3,46 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Pagination di semua menu daftar
+
+Daftar yang tadinya memuat ratusan data sekaligus sekarang dipaging. Setiap halaman
+menampilkan **1-20 dari N**, tombol Sebelumnya dan Berikutnya, dan pilihan 10, 20,
+50, atau 100 per halaman. Pindah halaman mengambil data dari server, bukan memuat
+semua lalu memotong di browser.
+
+Menu yang dipaging:
+- **Devices**: tabel dipaging. Statistik dan notifikasi memakai daftar lengkap (sampai
+  200 device), supaya angkanya tetap benar.
+- **WA Sender** (riwayat pesan), **Antrean**, **Contact Management**, **Blast & Schedule**
+  (kampanye), dan **Template Pesan**.
+- **Bot Auto Reply**: riwayat balasan dan LIST RULE di modalnya.
+
+Yang berubah di server:
+- Template: `limit`/`offset`, dengan `total` yang dihitung dari seluruh data yang cocok
+  (bukan jumlah halaman). Tanpa `limit` tetap mengembalikan semua, untuk pemanggil lama.
+- Riwayat pesan (`/messages`): `offset` dan `sources` (mis. `bot,ai`) dalam satu
+  permintaan. Sebelumnya riwayat bot dua kali minta lalu digabung di browser, dan
+  paging-nya tidak mungkin tepat.
+- LIST RULE (`/bot/rules`): `limit`/`offset`, dan `total`.
+
+Saat filter atau pencarian berubah, halaman kembali ke yang pertama. Berpindah device
+di Bot juga kembali ke halaman pertama.
+
+Test: `test_pagination.php` 10/10 PASS. `pagination.test.js` memastikan setiap menu
+memakai pager. `pagerBar` dicek di jsdom untuk halaman pertama, tengah, terakhir, dan
+kosong. `npm test` 512/512, `run.php` penuh lulus, dan database aplikasi tidak berubah.
+
+Yang belum dipaging:
+- Tabel rincian penerima di modal Detail Blast masih memuat sampai 200 baris.
+- Pencarian di LIST RULE masih di browser, jadi hanya mencari di halaman yang tampil.
+  Kalau daftar rule sangat banyak, pencarian itu perlu dipindah ke server.
+
+Catatan: `handlerAiFlow.test.js` mengukur waktu nyata (jeda human-typing). Sekali gagal
+saat suite penuh berjalan karena beban, tapi lulus saat dijalankan sendiri. Test itu
+perlu dibuat tidak bergantung pada waktu.
+
+Belum diverifikasi di browser.
+
 ## Devices: auto-refresh mengikuti status device
 
 Sebelumnya tabel Devices diperbarui setiap 8 detik dengan interval tetap, dan

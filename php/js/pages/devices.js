@@ -4,7 +4,7 @@
 
 /** Daftar device + pencarian + rentang tanggal dibuat dari form. */
 function devicesQuery() {
-  const q = { limit: 100 };
+  const q = { limit: PageDevices.paging.limit, offset: PageDevices.paging.offset };
   const s = $id('devSearch');
   const text = s ? String(s.value || '').trim() : '';
   if (text) q.search = text;
@@ -43,17 +43,37 @@ function clockNow() {
   return p(t.getHours()) + ':' + p(t.getMinutes()) + ':' + p(t.getSeconds());
 }
 
+/** Semua device (sampai 200) untuk statistik dan notifikasi: tidak ikut dipaging. */
+const DEVICE_ALL_LIMIT = 200;
+
+/** Pager device: pindah halaman lalu muat ulang dari server. */
+function devicePager(total) {
+  return pagerBar({
+    total: total,
+    limit: PageDevices.paging.limit,
+    offset: PageDevices.paging.offset,
+    onChange: function (p) {
+      PageDevices.paging.limit = p.limit;
+      PageDevices.paging.offset = p.offset;
+      PageDevices.refresh();
+    }
+  });
+}
+
 const PageDevices = {
+  paging: { limit: 20, offset: 0 },
   title: 'Devices',
   sub: 'Kelola akun WhatsApp yang ditautkan',
 
   async render() {
-    const [res, devices] = await Promise.all([
+    const [res, all, devices] = await Promise.all([
       Api.devices(devicesQuery()),
+      Api.devices({ limit: DEVICE_ALL_LIMIT }),
       loadDevices(true)
     ]);
 
     const rows = (res && res.items) || [];
+    const allRows = (all && all.items) || [];
 
     // Header dikosongkan: tombol utama ada di bawah kartu, sesuai pola tiap menu.
     setHeadActions(null);
@@ -67,17 +87,17 @@ const PageDevices = {
     }
 
     const node = el('div', {}, [
-      el('div', { id: 'deviceStats' }, deviceStatsGrid(rows)),
+      el('div', { id: 'deviceStats' }, deviceStatsGrid(allRows)),
       el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Device' }),
           el('div', { class: 'card-tools' }, [
             searchToggle({
               id: 'devSearch', placeholder: 'Cari nama, device code, atau nomor...', label: 'Cari device',
-              onSearch: function () { PageDevices.refresh(); }
+              onSearch: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
             }),
-            filterDatePicker('devFrom', 'Dari', 'Dibuat dari tanggal', function () { PageDevices.refresh(); }),
-            filterDatePicker('devTo', 'Sampai', 'Dibuat sampai tanggal', function () { PageDevices.refresh(); }),
+            filterDatePicker('devFrom', 'Dari', 'Dibuat dari tanggal', function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }),
+            filterDatePicker('devTo', 'Sampai', 'Dibuat sampai tanggal', function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }),
             el('button', {
               class: 'btn btn-primary btn-sm', type: 'button', onclick: openAddDevice
             }, [icon('plus', 14), 'Buat Device']),
@@ -88,7 +108,8 @@ const PageDevices = {
           ])
         ]),
         el('div', { id: 'deviceUpdated', class: 'cell-sub', style: 'margin-bottom:8px' }),
-        body
+        body,
+        el('div', { id: 'devicePager' }, devicePager((res && res.total) || 0))
       ])
     ]);
 
@@ -101,18 +122,20 @@ const PageDevices = {
         let primed = false;
         const prev = {};
 
-        function paint(items) {
+        function paint(page, allItems) {
           const t = $id('deviceTable');
           const s = $id('deviceStats');
           const u = $id('deviceUpdated');
+          const pg = $id('devicePager');
           if (t) {
             clear(t);
-            t.appendChild(deviceTableOrEmpty(items));
+            t.appendChild(deviceTableOrEmpty(page.items));
           }
           if (s) {
             clear(s);
-            s.appendChild(deviceStatsGrid(items));
+            s.appendChild(deviceStatsGrid(allItems));
           }
+          if (pg) renderInto(pg, devicePager(page.total || 0));
           if (u) u.textContent = 'Diperbarui ' + clockNow();
         }
 
@@ -122,14 +145,18 @@ const PageDevices = {
 
         function tick() {
           if (stopped) return;
-          Api.devices(devicesQuery()).then(function (r) {
+          Promise.all([
+            Api.devices(devicesQuery()),
+            Api.devices({ limit: DEVICE_ALL_LIMIT })
+          ]).then(function (r) {
             if (stopped) return;
-            const items = (r && r.items) || [];
-            if (primed) announceDeviceChanges(prev, items);
-            items.forEach(function (d) { prev[d.id] = d.status; });
+            const page = r[0] || {};
+            const allItems = (r[1] && r[1].items) || [];
+            if (primed) announceDeviceChanges(prev, allItems);
+            allItems.forEach(function (d) { prev[d.id] = d.status; });
             primed = true;
-            paint(items);
-            schedule(items.some(isTransitionalDevice) ? DEVICE_POLL_BUSY_MS : DEVICE_POLL_IDLE_MS);
+            paint({ items: page.items || [], total: page.total || 0 }, allItems);
+            schedule(allItems.some(isTransitionalDevice) ? DEVICE_POLL_BUSY_MS : DEVICE_POLL_IDLE_MS);
           }).catch(function () {
             schedule(DEVICE_POLL_IDLE_MS);
           });

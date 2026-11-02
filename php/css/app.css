@@ -552,6 +552,18 @@ a:hover { text-decoration: underline; }
 .date-filter:not(.has-value) input[type='date'] { color: transparent; }
 .date-filter input:focus { box-shadow: none; }
 
+/* Pager daftar: info "1-20 dari N" di kiri, kontrol di kanan. Turun baris di layar sempit. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+.pager-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pager-ctl select { width: auto; min-width: 110px; padding: 6px 8px; font-size: 0.82rem; }
+
 /* Pencarian berbentuk ikon: kolom baru muncul saat ikon diklik. */
 .search-toggle { display: inline-flex; align-items: center; gap: 6px; }
 .search-toggle input { display: none; }

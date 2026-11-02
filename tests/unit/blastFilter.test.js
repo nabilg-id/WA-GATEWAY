@@ -31,7 +31,7 @@ test('filter riwayat punya kontrol: cari, status, bulan, tahun, dari, sampai, re
 
 test('filter dikirim ke server, bukan disaring di browser', () => {
   assert.match(SRC, /const f = readBlastFilters\(\);/, 'load() membaca filter dari form');
-  assert.match(SRC, /Api\.blastCampaigns\(Object\.assign\(\{ limit: 50 \}, f\)\)/,
+  assert.match(SRC, /Api\.blastCampaigns\(Object\.assign\(\{ limit: page\.limit, offset: page\.offset \}, f\)\)/,
     'filter ikut ke request daftar');
 });
 
