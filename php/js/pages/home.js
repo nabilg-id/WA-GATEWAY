@@ -40,7 +40,6 @@ function homeGrid(d) {
   const dev = sec('devices');
   const sen = sec('sender');
   const bl = sec('blast');
-  const jd = sec('jadwal');
   const an = sec('antrean');
   const bot = sec('bot');
   const con = sec('contacts');
@@ -54,10 +53,8 @@ function homeGrid(d) {
       ['Terkirim hari ini', n(sen.sent_today)], ['Antre', n(sen.queued)], ['Gagal hari ini', n(sen.failed_today)]
     ] },
     { title: 'Blast & Schedule', route: '#/blast', attention: !!bl.attention, rows: [
-      ['Berjalan', n(bl.running)], ['Pesan terjadwal', n(bl.pending)], ['Terkirim', n(bl.sent)], ['Gagal', n(bl.failed)]
-    ] },
-    { title: 'Jadwal', route: '#/jadwal', attention: !!jd.attention, rows: [
-      ['Menunggu', n(jd.pending)], ['Berikutnya', jd.next_at ? fmtDateTime(jd.next_at) : '-']
+      ['Berjalan', n(bl.running)], ['Pesan terjadwal', n(bl.pending)],
+      ['Berikutnya', bl.next_at ? fmtDateTime(bl.next_at) : '-'], ['Terkirim', n(bl.sent)], ['Gagal', n(bl.failed)]
     ] },
     { title: 'Antrean', route: '#/antrean', attention: !!an.attention, rows: [
       ['Menunggu', n(an.pending)], ['Gagal', n(an.failed)], ['Terkirim hari ini', n(an.sent_today)]

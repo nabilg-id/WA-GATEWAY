@@ -56,9 +56,9 @@ test('statCard dari core/ui.js benar-benar bisa dipanggil', () => {
   assert.equal(value.attrs.text, '0', 'nilai belum termuat harus tampil 0');
 });
 
-test('hash kosong atau tidak dikenal jatuh ke Devices dan Devices yang disorot', () => {
+test('hash kosong atau tidak dikenal jatuh ke Home dan Home yang disorot', () => {
   const r = read('js', 'core', 'router.js');
-  assert.ok(/home:\s*'\/devices'/.test(r), "Router.home harus '/devices'");
+  assert.ok(/home:\s*'\/home'/.test(r), "Router.home harus '/home' (Home halaman pertama setelah login)");
   assert.ok(/Router\.routes\[requested\]\s*\|\|\s*Router\.routes\[Router\.home\]/.test(r),
     'fallback render harus ke Router.home');
   assert.ok(/Router\.routes\[requested\]\s*\?\s*requested\s*:\s*Router\.home/.test(r),

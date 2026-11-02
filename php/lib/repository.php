@@ -2712,8 +2712,7 @@ final class HomeRepo
         $blastSent    = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status = 'sent'");
         $blastFailed  = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status = 'failed'");
 
-        $jadwalPending = $f("SELECT COUNT(*) FROM scheduled_messages WHERE status = 'pending'");
-        $jadwalNext    = Db::fetchValue(
+        $blastNext    = Db::fetchValue(
             "SELECT MIN(scheduled_at) FROM scheduled_messages WHERE status = 'pending' AND scheduled_at >= NOW()"
         );
 
@@ -2742,10 +2741,8 @@ final class HomeRepo
             ],
             'blast' => [
                 'running' => $blastRunning, 'total' => $blastTotal, 'pending' => $blastPending,
-                'sent' => $blastSent, 'failed' => $blastFailed, 'attention' => $blastFailed > 0,
-            ],
-            'jadwal' => [
-                'pending' => $jadwalPending, 'next_at' => $jadwalNext, 'attention' => false,
+                'next_at' => $blastNext, 'sent' => $blastSent, 'failed' => $blastFailed,
+                'attention' => $blastFailed > 0,
             ],
             'antrean' => [
                 'pending' => $antreanPending, 'failed' => $antreanFailed, 'sent_today' => $antreanSent,

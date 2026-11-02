@@ -68,7 +68,7 @@ T::eq('sender: antre bertambah 1 (source manual)', 1, $selisih('sender', 'queued
 T::eq('template: total bertambah 1', 1, $selisih('template', 'total'));
 T::eq('template: aktif bertambah 1', 1, $selisih('template', 'active'));
 T::eq('kontak: bertambah 1', 1, $selisih('contacts', 'total'));
-T::ok('setiap menu punya bagian', count($after) === 8);
+T::ok('setiap menu punya bagian (7: Jadwal sudah digabung ke Blast & Schedule)', count($after) === 7);
 T::ok('bagian devices punya penanda perhatian', array_key_exists('attention', $after['devices']));
 
 exit(T::summary());

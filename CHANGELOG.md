@@ -3,6 +3,21 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## Home jadi halaman pertama setelah login; kartu Jadwal digabung ke Blast & Schedule
+
+- **Setelah login, halaman pertama adalah Home** (`Router.home = '/home'`).
+  Sebelumnya Devices. Hash yang tidak dikenal juga jatuh ke Home.
+- **Kartu Jadwal dihapus dari Home.** Jadwal sudah bagian dari Blast & Schedule, jadi
+  kartu Blast sekarang memuat "Pesan terjadwal" dan "Berikutnya" (jadwal terdekat).
+  Bagian `jadwal` dihapus dari `HomeRepo::overview()`. Ringkasannya sekarang 7 menu.
+- Halaman `/jadwal` masih terdaftar sebagai URL langsung, tapi tidak ada di sidebar
+  maupun di Home. Kalau mau dihapus sepenuhnya, bilang saja.
+
+Test: `dashboardRemoved.test.js` mengunci `Router.home = '/home'`. `homePage.test.js`
+memastikan tidak ada kartu Jadwal. `test_home_overview.php` 11/11 PASS. `npm test` 553/553.
+
+Belum diverifikasi di browser.
+
 ## Home: ringkasan semua menu di paling atas sidebar
 
 Menu baru **Home** di paling atas sidebar, di atas Devices. Berisi satu kartu per

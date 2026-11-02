@@ -39,9 +39,14 @@ test('api: homeOverview memanggil /home/overview', () => {
 });
 
 test('kartu untuk tiap menu, masing-masing menaut ke halamannya', () => {
-  for (const route of ['#/devices', '#/kirim', '#/blast', '#/jadwal', '#/antrean', '#/bot', '#/contacts', '#/template']) {
+  for (const route of ['#/devices', '#/kirim', '#/blast', '#/antrean', '#/bot', '#/contacts', '#/template']) {
     assert.ok(SRC.indexOf(route) > -1, 'kartu harus menaut ke ' + route);
   }
+});
+
+test('Jadwal tidak punya kartu sendiri di Home (sudah digabung ke Blast & Schedule)', () => {
+  assert.doesNotMatch(SRC, /title: 'Jadwal'/);
+  assert.doesNotMatch(SRC, /#\/jadwal/);
 });
 
 test('ringkasan diperbarui otomatis tanpa menunggu klik', () => {

@@ -35,7 +35,7 @@ const Router = {
   },
 
   // Tujuan hash kosong / tidak dikenal. Dulu '/', milik Dashboard yang sudah dihapus.
-  home: '/devices',
+  home: '/home',
 
   register(path, page) {
     Router.routes[path] = page;
