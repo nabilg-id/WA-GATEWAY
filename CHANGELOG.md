@@ -4481,3 +4481,20 @@ AI tidak dipanggil. AI hanya menjawab pesan yang tidak cocok dengan rule manual 
 
 ### Catatan
 - Perubahan ini berlaku setelah proses Node direstart.
+
+## 2026-11-03 - Nomor pembalas untuk chat @lid di Riwayat bot
+
+Gejala: kolom nomor pembalas di Riwayat balasan kosong (`-`) untuk chat yang memakai ID `@lid`.
+
+Penyebab: nomor dihitung dari `chat_jid`. Untuk `@lid`, bagian sebelum `@` adalah ID
+WhatsApp, bukan nomor telepon. `prettyPhone()` menolak atau menghasilkan angka yang salah.
+
+Perbaikan: chat `@lid` tidak dihitung dari ID-nya. Nomornya diambil dari `sender_phone`
+pesan masuk terakhir di chat yang sama (Node sudah menyimpannya saat menerima pesan).
+
+### Validasi
+- Gagal dulu: nomor kosong (`NULL`), lalu sempat terisi angka acak dari ID. Setelah
+  perbaikan: nomor pengirim yang benar.
+- `test_bot_history.php` 9/9, `php tests/run.php` semua lulus, `npm test` 510/510.
+- Riwayat balasan dari chat `@lid` yang belum punya pesan masuk tersimpan tetap
+  tampil dengan `-`.

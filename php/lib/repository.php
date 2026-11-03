@@ -965,10 +965,43 @@ final class MessageRepo
             // Penerima (target / chat_jid)
             $isGroup = strpos((string) $r['chat_jid'], '@g.us') !== false;
             $targetRaw = explode('@', (string) $r['chat_jid'])[0] ?? '';
-            $rows[$i]['target_phone'] = !$isGroup ? Validate::prettyPhone($targetRaw) : $targetRaw;
+            // ID @lid bukan nomor telepon: biarkan null, nanti diisi dari sender_phone di bawah.
+            $isLid = strpos((string) $r['chat_jid'], '@lid') !== false;
+            $rows[$i]['target_phone'] = $isGroup ? $targetRaw : ($isLid ? null : Validate::prettyPhone($targetRaw));
             $rows[$i]['target_name'] = !empty($r['chat_name']) ? (string) $r['chat_name'] : 'noname';
             if (empty($rows[$i]['sender_name'])) {
                 $rows[$i]['sender_name'] = 'noname';
+            }
+        }
+
+        // Chat @lid: ID-nya bukan nomor telepon. Pakai nomor pengirim pesan masuk
+        // terakhir di chat yang sama (Node sudah menyimpannya di sender_phone).
+        $lidChats = [];
+        foreach ($rows as $row) {
+            if ($row['target_phone'] === null && strpos((string) $row['chat_jid'], '@lid') !== false) {
+                $lidChats[(string) $row['chat_jid']] = true;
+            }
+        }
+        if ($lidChats !== []) {
+            $tanda = implode(',', array_fill(0, count($lidChats), '?'));
+            $masuk = Db::fetchAll(
+                "SELECT chat_jid, sender_phone FROM messages
+                  WHERE direction = 'in' AND sender_phone IS NOT NULL AND chat_jid IN ({$tanda})
+                  ORDER BY id DESC",
+                array_keys($lidChats)
+            );
+            $nomorPerChat = [];
+            foreach ($masuk as $m) {
+                $k = (string) $m['chat_jid'];
+                if (!isset($nomorPerChat[$k])) {
+                    $nomorPerChat[$k] = (string) $m['sender_phone'];
+                }
+            }
+            foreach ($rows as $i => $row) {
+                $k = (string) $row['chat_jid'];
+                if ($rows[$i]['target_phone'] === null && isset($nomorPerChat[$k])) {
+                    $rows[$i]['target_phone'] = Validate::prettyPhone($nomorPerChat[$k]);
+                }
             }
         }
 
