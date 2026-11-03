@@ -45,15 +45,16 @@ test('grafik dibuat dengan SVG dan tanpa innerHTML', () => {
 });
 
 test('kelas CSS grafik ada di app.css', () => {
-  for (const cls of ['.home-chart', '.home-chart-seg-in', '.home-chart-seg-sender', '.home-chart-seg-lainnya', '.home-chart-totals', '.home-chart-tabs']) {
+  for (const cls of ['.home-chart', '.home-chart-seg-keluar', '.home-chart-seg-masuk_bot', '.home-chart-seg-masuk_blast', '.home-chart-totals', '.home-chart-tabs']) {
     assert.ok(CSS.includes(cls), cls + ' harus ada di app.css');
   }
-  assert.match(CSS, /\.home-chart-seg-in\s*\{[^}]*var\(--chart-in\)/, 'warna seri lewat custom property');
-  for (const k of ['in', 'sender', 'blast', 'schedule', 'bot', 'ai', 'lainnya']) {
+  assert.match(CSS, /\.home-chart-seg-keluar\s*\{[^}]*var\(--chart-keluar\)/, 'warna lewat custom property');
+  for (const k of ['keluar', 'bot', 'blast']) {
     const n = (CSS.match(new RegExp('--chart-' + k + ':', 'g')) || []).length;
     assert.equal(n, 2, 'token --chart-' + k + ' harus ada di mode terang dan gelap');
   }
 });
+
 
 // ---------------------------------------------------------------------------
 // Skala grafik: fungsi murni, dipanggil lewat konteks terisolasi
@@ -72,7 +73,8 @@ test('skala tidak pernah 0 atau NaN, walau semua bucket kosong', () => {
   assert.equal(chartMax([{}]), 1, 'bucket tanpa angka tidak boleh NaN');
 });
 
-test('skala mengikuti jumlah masuk + keluar terbesar', () => {
+test('skala: keluar dan masuk tumpuk (Bot + Blast) dibandingkan, ambil yang terbesar', () => {
   const { chartMax } = loadHome();
-  assert.equal(chartMax([{ in: 3, out: 4 }, { in: 1, out: 9 }]), 10);
+  assert.equal(chartMax([{ keluar: 4, masuk_bot: 3 }, { keluar: 1, masuk_bot: 7, masuk_blast: 2 }]), 9);
+  assert.equal(chartMax([{ keluar: 12 }, { masuk_blast: 5 }]), 12);
 });

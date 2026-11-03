@@ -4388,3 +4388,30 @@ device yang sudah dihapus.
 - Tampilan di browser dan HP. Chrome tidak tersedia di mesin ini.
 - Pesan keluar dari halaman Kirim ke grup tetap tidak dihitung, sama seperti
   sebelumnya.
+
+## 2026-11-03 - Grafik Home: pesan keluar total, pesan masuk per menu
+
+Dua jenis total, bukan dipisah per menu:
+- **Pesan keluar**: satu total dari semua menu (WA Sender, Blast, Schedule, Bot, AI).
+- **Pesan masuk**: dihitung ke menu yang menerimanya.
+  - **Bot Auto Reply**: chat masuk yang dibalas bot atau AI dalam 10 menit.
+  - **Blast & Schedule**: balasan dari nomor yang sebelumnya menerima pesan blast atau schedule (dalam 7 hari).
+  - WA Sender tidak punya pesan masuk.
+
+Setiap pesan masuk hanya dihitung sekali. Kalau nomor itu penerima blast, dihitung ke Blast, bukan ke Bot.
+Pesan masuk yang tidak cocok dengan dua aturan itu tidak dihitung di grafik.
+
+### Yang berubah
+- `HomeRepo::chatVolume()` menggantikan `chatVolumeBySource()`. Seri: `keluar`, `masuk_bot`, `masuk_blast`.
+- `php/js/pages/home.js` - dua batang per tanggal: keluar di kiri, masuk ditumpuk di kanan (Bot di bawah, Blast di atas).
+- `php/css/app.css` - token `--chart-keluar`, `--chart-bot`, `--chart-blast` untuk mode terang dan gelap.
+
+### Validasi
+- Test PHP: kasus blast, bot, balasan yang sudah masuk blast (tidak dobel ke bot), grup, dan device terhapus.
+- Mutation test: aturan anti-duplikasi dihapus -> masuk Bot menjadi 2 dan test gagal.
+- Render dicek dengan DOM palsu: batang sesuai jumlah bucket, total chip benar, tidak ada NaN.
+- `npm test` 505/505, `php tests/run.php` semua lulus.
+
+### Catatan
+- Aturan atribusi (7 hari, 10 menit) adalah pilihan. Kalau perlu jangka waktu lain, tinggal ubah konstanta di query.
+- Tampilan di browser belum diuji.

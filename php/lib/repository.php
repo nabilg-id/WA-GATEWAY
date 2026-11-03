@@ -2791,67 +2791,69 @@ final class HomeRepo
     }
 
     /**
-     * Seri grafik chat Home. Urutannya juga urutan tumpukan batang (bawah dulu).
-     * 'in' = chat masuk; sisanya = pesan keluar menurut menu asalnya.
+     * Seri grafik Home. 'keluar' = semua pesan keluar (satu total, tanpa dipisah
+     * menu). Pesan masuk dipisah menurut menu yang menerimanya; tiap pesan masuk
+     * hanya dihitung sekali.
      */
     public const CHAT_SERIES = [
-        'in' => 'Masuk',
-        'sender' => 'WA Sender',
-        'blast' => 'Blast',
-        'schedule' => 'Schedule',
-        'bot' => 'Bot Auto Reply',
-        'ai' => 'AI',
-        'lainnya' => 'Lainnya',
+        'keluar' => 'Pesan keluar',
+        'masuk_bot' => 'Masuk dari Bot Auto Reply',
+        'masuk_blast' => 'Masuk dari Blast & Schedule',
     ];
 
-    /** Memetakan kolom messages.source ke seri grafik untuk pesan keluar. */
-    private static function seriKeluar(string $source): string
-    {
-        if ($source === 'manual') { return 'sender'; }
-        if ($source === 'broadcast') { return 'blast'; }
-        if ($source === 'schedule') { return 'schedule'; }
-        if ($source === 'bot') { return 'bot'; }
-        if ($source === 'ai') { return 'ai'; }
-        return 'lainnya';
-    }
-
     /**
-     * Total chat per bucket waktu, dipisah per seri (masuk, dan keluar per menu
-     * asal). Hanya chat pribadi ke device yang masih ada di menu Devices: grup,
-     * newsletter, dan broadcast dibuang. Bucket tanpa pesan tetap ada dengan 0.
+     * Total chat per bucket waktu. Hanya chat pribadi ke device yang masih ada di
+     * menu Devices: grup, newsletter, dan broadcast dibuang. Bucket tanpa pesan
+     * tetap ada dengan 0.
+     *
+     * Aturan pesan masuk (prioritas: Blast dulu, lalu Bot):
+     *   - Blast & Schedule: ada pesan blast/schedule keluar ke chat itu sebelumnya
+     *     (dalam 7 hari).
+     *   - Bot Auto Reply : bukan balasan blast, dan ada balasan bot/AI keluar ke chat
+     *     itu dalam 10 menit sesudahnya.
+     *   - Selain itu (mis. balasan untuk WA Sender) tidak dihitung sebagai masuk.
      *
      * @return array{range:string,series:array<int,array{key:string,label:string}>,buckets:array<int,array<string,mixed>>}
      */
-    public static function chatVolumeBySource(string $range): array
+    public static function chatVolume(string $range): array
     {
         $range = in_array($range, ['day', 'month', 'year'], true) ? $range : 'day';
         $ruang = self::bucketRange($range);
 
         $kosong = array_fill_keys(array_keys(self::CHAT_SERIES), 0);
         $buckets = [];
-        foreach ($ruang['buckets'] as $k => $b) {
-            $buckets[$k] = ['key' => $b['key'], 'label' => $b['label']] + $kosong;
+        foreach ($ruang['buckets'] as $k => $bk) {
+            $buckets[$k] = ['key' => $bk['key'], 'label' => $bk['label']] + $kosong;
         }
 
-        $rows = Db::fetchAll(
-            "SELECT DATE_FORMAT(m.created_at, '{$ruang['fmt']}') AS k, m.direction, m.source, COUNT(*) AS c
-               FROM messages m
-               INNER JOIN devices d ON d.id = m.device_id AND d.deleted_at IS NULL
-              WHERE m.created_at >= ?
-                AND m.chat_jid NOT LIKE '%@g.us'
-                AND m.chat_jid NOT LIKE '%@newsletter'
-                AND m.chat_jid NOT LIKE '%@broadcast'
-              GROUP BY k, m.direction, m.source",
-            [$ruang['start']]
-        );
-        foreach ($rows as $r) {
-            $k = (string) $r['k'];
-            if (!isset($buckets[$k])) {
-                continue;
+        $dasarSql = "FROM messages m INNER JOIN devices d ON d.id = m.device_id AND d.deleted_at IS NULL"
+            . " WHERE m.created_at >= ? AND m.chat_jid NOT LIKE '%@g.us'"
+            . " AND m.chat_jid NOT LIKE '%@newsletter' AND m.chat_jid NOT LIKE '%@broadcast'";
+        $fmt = $ruang['fmt'];
+        $blastSebelum = "EXISTS (SELECT 1 FROM messages o WHERE o.device_id = m.device_id AND o.chat_jid = m.chat_jid"
+            . " AND o.direction = 'out' AND o.source IN ('broadcast', 'schedule')"
+            . " AND o.created_at < m.created_at AND o.created_at >= m.created_at - INTERVAL 7 DAY)";
+        $botSesudah = "EXISTS (SELECT 1 FROM messages o WHERE o.device_id = m.device_id AND o.chat_jid = m.chat_jid"
+            . " AND o.direction = 'out' AND o.source IN ('bot', 'ai')"
+            . " AND o.created_at >= m.created_at AND o.created_at <= m.created_at + INTERVAL 10 MINUTE)";
+
+        $hitung = static function (string $kueri, array $param) use (&$buckets): void {
+            foreach (Db::fetchAll($kueri, $param) as $r) {
+                $k = (string) $r['k'];
+                if (isset($buckets[$k])) {
+                    $buckets[$k][$r['seri']] += (int) $r['c'];
+                }
             }
-            $seri = $r['direction'] === 'in' ? 'in' : self::seriKeluar((string) $r['source']);
-            $buckets[$k][$seri] += (int) $r['c'];
-        }
+        };
+
+        $hitung("SELECT DATE_FORMAT(m.created_at, '{$fmt}') AS k, 'keluar' AS seri, COUNT(*) AS c"
+            . " {$dasarSql} AND m.direction = 'out' GROUP BY k", [$ruang['start']]);
+
+        $hitung("SELECT DATE_FORMAT(m.created_at, '{$fmt}') AS k, 'masuk_blast' AS seri, COUNT(*) AS c"
+            . " {$dasarSql} AND m.direction = 'in' AND {$blastSebelum} GROUP BY k", [$ruang['start']]);
+
+        $hitung("SELECT DATE_FORMAT(m.created_at, '{$fmt}') AS k, 'masuk_bot' AS seri, COUNT(*) AS c"
+            . " {$dasarSql} AND m.direction = 'in' AND NOT {$blastSebelum} AND {$botSesudah} GROUP BY k", [$ruang['start']]);
 
         $series = [];
         foreach (self::CHAT_SERIES as $key => $label) {

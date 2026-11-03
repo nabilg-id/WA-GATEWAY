@@ -69,7 +69,7 @@ $R->get('/api/v1/home/overview', function (array $p): void {
 $R->get('/api/v1/home/chat-volume', function (array $p): void {
     Auth::require();
     $q = Validate::query();
-    ApiResponse::ok(HomeRepo::chatVolumeBySource(Validate::str($q, 'range', 'day')));
+    ApiResponse::ok(HomeRepo::chatVolume(Validate::str($q, 'range', 'day')));
 });
 
 $R->get('/api/v1/dashboard/summary', function (array $p): void {

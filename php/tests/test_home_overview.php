@@ -74,16 +74,18 @@ T::ok('bagian devices punya penanda perhatian', array_key_exists('attention', $a
 // ===========================================================================
 // Grafik volume chat: harian, bulanan, tahunan
 // ===========================================================================
-T::group('Home: grafik chat per menu asal');
+T::group('Home: grafik pesan keluar dan masuk per menu');
 
-// Pesan keluar dikelompokkan menurut menu yang membuatnya (kolom source):
-// manual = WA Sender, broadcast = Blast, schedule = Schedule, bot = Bot rule,
-// ai = AI, api/system = Lainnya. Pesan masuk dihitung terpisah sebagai "in".
+// Pesan keluar: total semua menu (satu seri). Pesan masuk: dihitung ke menu yang
+// menerimanya, masing-masing pesan hanya sekali.
+//   - Blast & Schedule: masuk setelah ada pesan blast/schedule ke nomor itu.
+//   - Bot Auto Reply : masuk yang dibalas bot/AI dalam 10 menit, dan BUKAN balasan blast.
+//   - WA Sender      : tidak punya pesan masuk.
 $tanggal = date('Y-m-d');
 $bulanIni = date('Y-m');
 $tahunIni = date('Y');
-$chatJid = 'hmchat' . $tok . '@s.whatsapp.net';
 $grupJid = 'hmgrp' . $tok . '@g.us';
+$jid = function (string $n) use ($tok): string { return 'hm' . $n . $tok . '@s.whatsapp.net'; };
 
 $dev = Repo::devices()->create(['device_code' => 'hmdevM' . $tok, 'name' => 'Uji Menu', 'phone_number' => null, 'created_by' => null]);
 $devId = (int) $dev['id'];
@@ -91,54 +93,54 @@ $devHapus = Repo::devices()->create(['device_code' => 'hmdevH' . $tok, 'name' =>
 $hapusId = (int) $devHapus['id'];
 Db::query('UPDATE devices SET deleted_at = NOW() WHERE id = ?', [$hapusId]);
 
-$seri = ['in', 'sender', 'blast', 'schedule', 'bot', 'ai', 'lainnya'];
+$seri = ['keluar', 'masuk_bot', 'masuk_blast'];
 $nilai = static function (array $buckets, string $kunci, string $tgl): int {
     foreach ($buckets as $b) { if ($b['key'] === $tgl) { return (int) $b[$kunci]; } }
     return -1;
 };
-
-$awal = HomeRepo::chatVolumeBySource('day');
+$awal = HomeRepo::chatVolume('day');
 $sebelum = [];
 foreach ($seri as $k) { $sebelum[$k] = $nilai($awal['buckets'], $k, $tanggal); }
 
-$c = $chatJid; $g = $grupJid;
-Db::query("INSERT INTO messages (device_id, direction, sender_jid, chat_jid, text, message_type, status, source, created_at)
-           VALUES ({$devId}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
-                  ({$devId}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'broadcast', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'schedule', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'bot', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'ai', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'api', NOW()),
-                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW()),
-                  ({$devId}, 'in', ?, ?, 'grup', 'text', 'received', 'manual', NOW()),
-                  ({$hapusId}, 'in', ?, ?, 'device hapus', 'text', 'received', 'manual', NOW())",
-    [$c, $c, $c, $c, $c, $c, $c, $c, $c, $c, $g, $g, $g, $c, $c]);
+// Setiap baris: [device, arah, sumber, chat, menit yang lalu]
+$baris = [
+    [$devId, 'out', 'manual', $jid('a'), 10],   // WA Sender ke A: keluar saja
+    [$devId, 'in', 'manual', $jid('a'), 5],     // balasan A: TIDAK dihitung (WA Sender tanpa masuk)
+    [$devId, 'out', 'broadcast', $jid('b'), 10],// blast ke B: keluar
+    [$devId, 'in', 'manual', $jid('b'), 5],     // balasan B: masuk Blast & Schedule
+    [$devId, 'in', 'manual', $jid('c'), 5],     // chat masuk C
+    [$devId, 'out', 'bot', $jid('c'), 3],       // bot balas C: keluar + masuk Bot
+    [$devId, 'out', 'broadcast', $jid('d'), 12],// blast ke D: keluar
+    [$devId, 'in', 'manual', $jid('d'), 6],     // balasan D: masuk Blast (bukan Bot)
+    [$devId, 'out', 'bot', $jid('d'), 4],       // bot balas D: keluar saja, masuk tidak dobel
+    [$devId, 'out', 'broadcast', $grupJid, 10], // grup: diabaikan
+    [$devId, 'in', 'manual', $grupJid, 5],      // grup: diabaikan
+    [$hapusId, 'in', 'manual', $jid('e'), 5],   // device dihapus: diabaikan
+];
+foreach ($baris as $r) {
+    Db::query("INSERT INTO messages (device_id, direction, sender_jid, chat_jid, text, message_type, status, source, created_at)
+               VALUES (?, ?, ?, ?, 'uji', 'text', 'received', ?, NOW() - INTERVAL ? MINUTE)",
+        [$r[0], $r[1], $r[1] === 'out' ? 'me' : $r[3], $r[3], $r[2], $r[4]]);
+}
 
-$hari = HomeRepo::chatVolumeBySource('day');
-$bulan = HomeRepo::chatVolumeBySource('month');
-$tahun = HomeRepo::chatVolumeBySource('year');
+$hari = HomeRepo::chatVolume('day');
+$bulan = HomeRepo::chatVolume('month');
+$tahun = HomeRepo::chatVolume('year');
 
-T::eq('ada 7 seri (masuk + 6 menu)', 7, count($hari['series']));
+T::eq('tiga seri: keluar, masuk dari Bot, masuk dari Blast & Schedule', 3, count($hari['series']));
 T::eq('harian: 30 bucket', 30, count($hari['buckets']));
 T::eq('bulanan: 12 bucket', 12, count($bulan['buckets']));
 T::eq('tahunan: 5 bucket', 5, count($tahun['buckets']));
 
-T::eq('masuk hari ini bertambah 2 (grup & device hapus tidak ikut)', 2, $nilai($hari['buckets'], 'in', $tanggal) - $sebelum['in']);
-T::eq('WA Sender (manual) bertambah 1 (pesan ke grup tidak ikut)', 1, $nilai($hari['buckets'], 'sender', $tanggal) - $sebelum['sender']);
-T::eq('Blast (broadcast) bertambah 1', 1, $nilai($hari['buckets'], 'blast', $tanggal) - $sebelum['blast']);
-T::eq('Schedule bertambah 1', 1, $nilai($hari['buckets'], 'schedule', $tanggal) - $sebelum['schedule']);
-T::eq('Bot Auto Reply bertambah 1', 1, $nilai($hari['buckets'], 'bot', $tanggal) - $sebelum['bot']);
-T::eq('AI bertambah 1', 1, $nilai($hari['buckets'], 'ai', $tanggal) - $sebelum['ai']);
-T::eq('Lainnya (api) bertambah 1', 1, $nilai($hari['buckets'], 'lainnya', $tanggal) - $sebelum['lainnya']);
+T::eq('pesan keluar hari ini bertambah 5 (semua menu digabung)', 5, $nilai($hari['buckets'], 'keluar', $tanggal) - $sebelum['keluar']);
+T::eq('masuk dari Blast & Schedule bertambah 2 (B dan D)', 2, $nilai($hari['buckets'], 'masuk_blast', $tanggal) - $sebelum['masuk_blast']);
+T::eq('masuk dari Bot bertambah 1 (C saja, D tidak dobel)', 1, $nilai($hari['buckets'], 'masuk_bot', $tanggal) - $sebelum['masuk_bot']);
 
-T::eq('bulan ini masuk >= 2', true, $nilai($bulan['buckets'], 'in', $bulanIni) >= 2);
+T::eq('bulan ini: keluar >= 5', true, $nilai($bulan['buckets'], 'keluar', $bulanIni) >= 5);
 T::eq('tahun ini = bucket terakhir tahunan', $tahunIni, end($tahun['buckets'])['key']);
-T::eq('rentang tidak dikenal jatuh ke harian', 30, count(HomeRepo::chatVolumeBySource('minggu')['buckets']));
+T::eq('rentang tidak dikenal jatuh ke harian', 30, count(HomeRepo::chatVolume('minggu')['buckets']));
 
-Db::query('DELETE FROM messages WHERE chat_jid IN (?, ?)', [$c, $g]);
-Db::query("DELETE FROM messages WHERE text = 'device hapus'");
+Db::query('DELETE FROM messages WHERE chat_jid IN (?, ?, ?, ?, ?, ?)', [$jid('a'), $jid('b'), $jid('c'), $jid('d'), $jid('e'), $grupJid]);
 Db::query('DELETE FROM devices WHERE id IN (?, ?)', [$devId, $hapusId]);
 
 exit(T::summary());
