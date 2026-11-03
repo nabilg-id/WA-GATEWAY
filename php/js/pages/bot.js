@@ -278,6 +278,15 @@ function botHistoryTable(rows) {
           el('td', { 'data-label': 'Jawaban', text: truncate(m.text || '', 80) }),
           el('td', { 'data-label': 'Kategori' }, kategoriBadge(m.source === 'ai')),
           el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+            el('button', { class: 'btn btn-sm', type: 'button', disabled: !m.target_phone,
+              title: m.target_phone ? 'Simpan nomor pembalas ke Contact Management' : 'Nomor pembalas belum diketahui',
+              onclick: function () {
+                Api.createContact({ phone_number: m.target_phone, display_name: '' }).then(function () {
+                  Toast.ok('Kontak disimpan ke Contact Management.');
+                }).catch(function (err) {
+                  if (err && err.status === 409) { Toast.warn('Kontak ini sudah ada.'); } else { Toast.apiError(err); }
+                });
+              } }, 'Simpan kontak'),
             el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openBotDetail(m); } }, 'Detail'),
             el('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: function () { deleteBotReply(m); } }, 'Hapus')
           ])

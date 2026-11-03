@@ -211,3 +211,22 @@ test('modal LIST RULE punya kotak cari', () => {
   assert.ok(m && /id="ruleSearch"/.test(m[1]), '#ruleSearch harus di dalam #modalRuleList');
   assert.ok(/id="ruleListContent"/.test(m[1]), 'daftar tetap di #ruleListContent');
 });
+
+// ---------------------------------------------------------------------------
+const BOT_SRC = read('js', 'pages', 'bot.js');
+// Simpan kontak manual dari Riwayat balasan (kontak tidak disimpan otomatis).
+// ---------------------------------------------------------------------------
+test('Riwayat balasan punya tombol Simpan kontak yang memakai nomor pembalas', () => {
+  const start = BOT_SRC.indexOf('function botHistoryTable');
+  const fn = start >= 0 ? BOT_SRC.slice(start, BOT_SRC.indexOf('\n}\n', start)) : '';
+  assert.match(fn, /'Simpan kontak'/, 'tombol Simpan kontak harus ada di baris Riwayat');
+  assert.match(fn, /Api\.createContact\(/, 'tombol memanggil POST /contacts lewat Api');
+  assert.match(fn, /m\.target_phone/, 'nomor yang disimpan adalah nomor pembalas');
+});
+
+test('Simpan kontak menangani kontak yang sudah ada (409) dan nomor kosong', () => {
+  const start = BOT_SRC.indexOf('function botHistoryTable');
+  const fn = start >= 0 ? BOT_SRC.slice(start, BOT_SRC.indexOf('\n}\n', start)) : '';
+  assert.match(fn, /err.status === 409/, 'kontak yang sudah ada (409) tidak boleh dianggap error biasa');
+  assert.match(fn, /disabled/, 'tombol nonaktif kalau nomor belum diketahui');
+});

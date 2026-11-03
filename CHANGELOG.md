@@ -4498,3 +4498,23 @@ pesan masuk terakhir di chat yang sama (Node sudah menyimpannya saat menerima pe
 - `test_bot_history.php` 9/9, `php tests/run.php` semua lulus, `npm test` 510/510.
 - Riwayat balasan dari chat `@lid` yang belum punya pesan masuk tersimpan tetap
   tampil dengan `-`.
+
+## 2026-11-03 - Tombol Simpan kontak di Riwayat balasan bot
+
+Balasan bot tidak menyimpan kontak secara otomatis, karena penanya belum tentu
+ingin dihubungi lagi. Sebagai gantinya, tiap baris Riwayat punya tombol
+**Simpan kontak** yang menyimpan nomor pembalas ke Contact Management.
+
+### Yang berubah
+- `php/js/pages/bot.js` - tombol Simpan kontak di kolom Aksi. Memakai `POST /contacts`
+  yang sudah ada. Kalau kontak sudah ada (409) muncul "Kontak ini sudah ada". Tombol
+  nonaktif kalau nomor pembalas belum diketahui.
+- `tests/unit/botPage.test.js` - tombol ada di baris Riwayat, memanggil Api.createContact,
+  menangani 409, dan nonaktif tanpa nomor.
+
+### Validasi
+- Mutation test: cabang 409 dinonaktifkan -> test gagal (dijalankan, lalu file dipulihkan).
+- `npm test` lulus.
+
+### Belum diuji
+- Tampilan dan klik tombol di browser.
