@@ -130,7 +130,7 @@ function chartShell() {
     el('div', { class: 'card-head' }, [
       el('div', {}, [
         el('h3', { text: 'Volume chat' }),
-        el('div', { class: 'cell-sub', text: 'Chat pribadi per device (grup diabaikan), diperbarui otomatis' })
+        el('div', { class: 'cell-sub', text: 'Chat masuk dan keluar per menu asal (grup diabaikan), diperbarui otomatis' })
       ]),
       el('div', { class: 'card-tools' }, [
         el('div', { class: 'chips home-chart-tabs', role: 'group', 'aria-label': 'Rentang grafik' },
@@ -150,54 +150,46 @@ function chartShell() {
   ]);
 }
 
-/** Satu grafik per device. Tiap device hanya memuat chat masuk dan keluar miliknya. */
+/** Grafik total chat per bucket, ditumpuk per seri: masuk, lalu keluar per menu asal. */
 function chartBody(d) {
-  const daftar = Array.isArray(d.devices) ? d.devices : [];
-  if (!daftar.length) {
-    return emptyState('Belum ada device', 'Tambahkan device di menu Devices untuk melihat grafik.', 'bot');
+  const seri = Array.isArray(d.series) ? d.series : [];
+  const list = Array.isArray(d.buckets) ? d.buckets : [];
+  const total = {};
+  let semua = 0;
+  seri.forEach(function (s) {
+    total[s.key] = 0;
+    list.forEach(function (b) { total[s.key] += Number(b && b[s.key]) || 0; });
+    semua += total[s.key];
+  });
+  if (!seri.length || !semua) {
+    return emptyState('Belum ada chat', 'Grafik terisi begitu ada pesan dari WA Sender, Blast, Schedule, Bot, atau AI.', 'bot');
   }
   return el('div', {}, [
-    el('div', { class: 'grid home-chart-devices' }, daftar.map(deviceChartCard)),
-    el('div', { class: 'home-chart-legend' }, [
-      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot home-chart-dot-in' }), 'Masuk']),
-      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot home-chart-dot-out' }), 'Keluar'])
-    ])
+    el('div', { class: 'chips home-chart-totals' }, seri.map(function (s) {
+      return el('span', { class: 'home-chart-total' }, [
+        el('i', { class: 'home-chart-dot home-chart-dot-' + s.key }),
+        el('span', { text: s.label + ' ' + fmtNum(total[s.key]) })
+      ]);
+    })),
+    el('div', { class: 'home-chart-scroll' }, chartSvg(list, seri)),
+    el('div', { class: 'home-chart-legend' }, seri.map(function (s) {
+      return el('span', { class: 'home-chart-key' }, [
+        el('i', { class: 'home-chart-dot home-chart-dot-' + s.key }),
+        s.label
+      ]);
+    }))
   ]);
 }
 
-/** Kartu grafik untuk satu device: nama, kode, total, lalu batang masuk/keluar. */
-function deviceChartCard(dev) {
-  const list = Array.isArray(dev && dev.buckets) ? dev.buckets : [];
-  let masuk = 0;
-  let keluar = 0;
-  list.forEach(function (b) {
-    masuk += Number(b && b.in) || 0;
-    keluar += Number(b && b.out) || 0;
-  });
-  const nama = (dev && (dev.name || dev.code)) || ('Device ' + ((dev && dev.id) || '-'));
-  return el('div', { class: 'home-chart-device' }, [
-    el('div', { class: 'home-chart-device-head' }, [
-      el('div', {}, [
-        el('div', { class: 'home-chart-device-name', text: String(nama) }),
-        el('div', { class: 'cell-sub mono', text: String((dev && dev.code) || '') })
-      ]),
-      el('div', { class: 'chips' }, [
-        el('span', { class: 'badge badge-ok', text: 'Masuk ' + fmtNum(masuk) }),
-        el('span', { class: 'badge badge-info', text: 'Keluar ' + fmtNum(keluar) })
-      ])
-    ]),
-    (masuk || keluar)
-      ? el('div', { class: 'home-chart-scroll' }, chartSvg(list))
-      : el('div', { class: 'cell-sub', text: 'Belum ada chat pada rentang ini.' })
-  ]);
-}
-
-/** Skala sumbu: jumlah masuk + keluar terbesar, minimal 1 supaya tidak 0 atau NaN. */
+/** Skala sumbu: jumlah semua seri per bucket, minimal 1 supaya tidak 0 atau NaN. */
 function chartMax(buckets) {
   const list = Array.isArray(buckets) ? buckets : [];
   let m = 1;
   list.forEach(function (b) {
-    const s = (Number(b && b.in) || 0) + (Number(b && b.out) || 0);
+    let s = 0;
+    Object.keys(b || {}).forEach(function (k) {
+      if (k !== 'key' && k !== 'label') s += Number(b[k]) || 0;
+    });
     if (s > m) m = s;
   });
   return m;
@@ -210,11 +202,11 @@ function svgNode(name, attrs) {
 }
 
 /**
- * Batang bertumpuk (masuk di bawah, keluar di atas). viewBox membuat grafik
- * mengecil proporsional; min-width di CSS menjaga teks sumbu tetap terbaca,
- * dan pada layar sempit area ini digulir ke samping.
+ * Batang tumpuk: tiap seri berwarna sendiri, urutan dari bawah sesuai daftar seri.
+ * viewBox membuat grafik mengecil proporsional; min-width di CSS menjaga teks
+ * sumbu tetap terbaca, dan pada layar sempit area ini digulir ke samping.
  */
-function chartSvg(list) {
+function chartSvg(list, seri) {
   const W = 720; const H = 240; const PL = 40; const PR = 8; const PT = 10; const PB = 26;
   const plotH = H - PT - PB;
   const plotW = W - PL - PR;
@@ -225,7 +217,7 @@ function chartSvg(list) {
   const langkah = Math.max(1, Math.ceil(n / 8));
 
   const svg = svgNode('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'home-chart-svg',
-    role: 'img', 'aria-label': 'Grafik volume chat', preserveAspectRatio: 'xMidYMid meet' });
+    role: 'img', 'aria-label': 'Grafik chat per menu asal', preserveAspectRatio: 'xMidYMid meet' });
 
   for (let g = 0; g <= 4; g++) {
     const y = PT + plotH - (plotH * g / 4);
@@ -236,17 +228,21 @@ function chartSvg(list) {
   }
 
   list.forEach(function (b, i) {
-    const inV = Number(b && b.in) || 0;
-    const outV = Number(b && b.out) || 0;
     const x = PL + i * slot + (slot - barW) / 2;
-    const hIn = plotH * inV / maks;
-    const hOut = plotH * outV / maks;
     const grup = svgNode('g', {});
     const judul = svgNode('title', {});
-    judul.textContent = String((b && b.label) || '') + ': masuk ' + fmtNum(inV) + ', keluar ' + fmtNum(outV);
+    judul.textContent = String((b && b.label) || '') + ' - ' + seri.map(function (s) {
+      return s.label + ' ' + fmtNum(Number(b && b[s.key]) || 0);
+    }).join(', ');
     grup.appendChild(judul);
-    if (hIn > 0) grup.appendChild(svgNode('rect', { x: x, y: PT + plotH - hIn, width: barW, height: hIn, rx: 2, class: 'home-chart-bar-in' }));
-    if (hOut > 0) grup.appendChild(svgNode('rect', { x: x, y: PT + plotH - hIn - hOut, width: barW, height: hOut, rx: 2, class: 'home-chart-bar-out' }));
+    let base = PT + plotH;
+    seri.forEach(function (s) {
+      const v = Number(b && b[s.key]) || 0;
+      if (v <= 0) return;
+      const h = plotH * v / maks;
+      base -= h;
+      grup.appendChild(svgNode('rect', { x: x, y: base, width: barW, height: h, rx: 2, class: 'home-chart-seg home-chart-seg-' + s.key }));
+    });
     svg.appendChild(grup);
     if (i % langkah === 0) {
       const label = svgNode('text', { x: x + barW / 2, y: H - 8, 'text-anchor': 'middle', class: 'home-chart-axis' });

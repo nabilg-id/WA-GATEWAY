@@ -45,10 +45,14 @@ test('grafik dibuat dengan SVG dan tanpa innerHTML', () => {
 });
 
 test('kelas CSS grafik ada di app.css', () => {
-  for (const cls of ['.home-chart', '.home-chart-bar-in', '.home-chart-bar-out', '.home-chart-tabs']) {
+  for (const cls of ['.home-chart', '.home-chart-seg-in', '.home-chart-seg-sender', '.home-chart-seg-lainnya', '.home-chart-totals', '.home-chart-tabs']) {
     assert.ok(CSS.includes(cls), cls + ' harus ada di app.css');
   }
-  assert.match(CSS, /\.home-chart-bar-in\s*\{[^}]*var\(--/, 'warna lewat custom property');
+  assert.match(CSS, /\.home-chart-seg-in\s*\{[^}]*var\(--chart-in\)/, 'warna seri lewat custom property');
+  for (const k of ['in', 'sender', 'blast', 'schedule', 'bot', 'ai', 'lainnya']) {
+    const n = (CSS.match(new RegExp('--chart-' + k + ':', 'g')) || []).length;
+    assert.equal(n, 2, 'token --chart-' + k + ' harus ada di mode terang dan gelap');
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -4350,3 +4350,41 @@ dan keluar hanya dihitung dari device itu sendiri.
 
 ### Belum diuji
 - Tampilan di browser dan HP. Chrome tidak tersedia di mesin ini.
+
+## 2026-11-03 - Grafik Home: chat per menu asal (WA Sender, Blast, Schedule, Bot, AI)
+
+Grafik sekarang menampilkan total chat dari menu-menu, bukan chat pribadi global
+dan bukan per device. Satu grafik tumpuk per bucket waktu, dengan warna per seri.
+
+### Seri
+- **Masuk**: pesan masuk dari chat pribadi.
+- **WA Sender**: pesan keluar dengan `source = manual` (halaman Kirim).
+- **Blast**: `source = broadcast`.
+- **Schedule**: `source = schedule`.
+- **Bot Auto Reply**: `source = bot`.
+- **AI**: `source = ai`.
+- **Lainnya**: `source = api` dan `system`.
+
+Yang dibuang tetap sama: grup, newsletter, broadcast (status), dan pesan dari
+device yang sudah dihapus.
+
+### Yang berubah
+- `HomeRepo::chatVolumeBySource()` menggantikan `chatVolumeByDevice()`. Konstanta
+  `CHAT_SERIES` dipakai frontend untuk urutan tumpukan dan legenda.
+- `php/js/pages/home.js` - `chartBody`, `chartMax`, dan `chartSvg` untuk tumpukan
+  per seri. Total per seri ditampilkan sebagai chip di atas grafik.
+- `php/css/app.css` - token `--chart-*` untuk mode terang dan gelap. Kelas kartu
+  per device dihapus.
+
+### Validasi
+- Test PHP: setiap sumber terhitung di kelompoknya sendiri. Pesan ke grup, pesan
+  dari device yang dihapus, dan pesan tanpa device tidak ikut.
+- Mutation test: `broadcast` dipetakan ke WA Sender -> 2 assertion gagal.
+- Render dicek dengan DOM palsu (skrip sementara): segmen per seri sesuai angka,
+  tumpukan tidak keluar dari area plot, dan tidak ada NaN.
+- `npm test`: 505/505 PASS. `php tests/run.php`: SEMUA SUITE LULUS.
+
+### Belum diuji
+- Tampilan di browser dan HP. Chrome tidak tersedia di mesin ini.
+- Pesan keluar dari halaman Kirim ke grup tetap tidak dihitung, sama seperti
+  sebelumnya.

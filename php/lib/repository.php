@@ -2791,52 +2791,73 @@ final class HomeRepo
     }
 
     /**
-     * Volume chat per device yang ada di menu Devices. Hanya chat pribadi: grup,
-     * newsletter, dan broadcast dibuang, begitu juga pesan dari device yang sudah
-     * dihapus. Device tanpa pesan tetap muncul, dengan bucket berisi 0.
-     *
-     * @return array{range:string,devices:array<int,array{id:int,name:string,code:string,buckets:array<int,array{key:string,label:string,in:int,out:int}>}>}
+     * Seri grafik chat Home. Urutannya juga urutan tumpukan batang (bawah dulu).
+     * 'in' = chat masuk; sisanya = pesan keluar menurut menu asalnya.
      */
-    public static function chatVolumeByDevice(string $range): array
+    public const CHAT_SERIES = [
+        'in' => 'Masuk',
+        'sender' => 'WA Sender',
+        'blast' => 'Blast',
+        'schedule' => 'Schedule',
+        'bot' => 'Bot Auto Reply',
+        'ai' => 'AI',
+        'lainnya' => 'Lainnya',
+    ];
+
+    /** Memetakan kolom messages.source ke seri grafik untuk pesan keluar. */
+    private static function seriKeluar(string $source): string
+    {
+        if ($source === 'manual') { return 'sender'; }
+        if ($source === 'broadcast') { return 'blast'; }
+        if ($source === 'schedule') { return 'schedule'; }
+        if ($source === 'bot') { return 'bot'; }
+        if ($source === 'ai') { return 'ai'; }
+        return 'lainnya';
+    }
+
+    /**
+     * Total chat per bucket waktu, dipisah per seri (masuk, dan keluar per menu
+     * asal). Hanya chat pribadi ke device yang masih ada di menu Devices: grup,
+     * newsletter, dan broadcast dibuang. Bucket tanpa pesan tetap ada dengan 0.
+     *
+     * @return array{range:string,series:array<int,array{key:string,label:string}>,buckets:array<int,array<string,mixed>>}
+     */
+    public static function chatVolumeBySource(string $range): array
     {
         $range = in_array($range, ['day', 'month', 'year'], true) ? $range : 'day';
         $ruang = self::bucketRange($range);
 
-        $devices = [];
-        foreach (Db::fetchAll('SELECT id, name, device_code FROM devices WHERE deleted_at IS NULL ORDER BY id') as $d) {
-            $devices[(int) $d['id']] = [
-                'id' => (int) $d['id'],
-                'name' => (string) ($d['name'] ?? ''),
-                'code' => (string) ($d['device_code'] ?? ''),
-                'buckets' => $ruang['buckets'],
-            ];
+        $kosong = array_fill_keys(array_keys(self::CHAT_SERIES), 0);
+        $buckets = [];
+        foreach ($ruang['buckets'] as $k => $b) {
+            $buckets[$k] = ['key' => $b['key'], 'label' => $b['label']] + $kosong;
         }
 
         $rows = Db::fetchAll(
-            "SELECT m.device_id AS dev, DATE_FORMAT(m.created_at, '{$ruang['fmt']}') AS k, m.direction, COUNT(*) AS c
+            "SELECT DATE_FORMAT(m.created_at, '{$ruang['fmt']}') AS k, m.direction, m.source, COUNT(*) AS c
                FROM messages m
                INNER JOIN devices d ON d.id = m.device_id AND d.deleted_at IS NULL
               WHERE m.created_at >= ?
                 AND m.chat_jid NOT LIKE '%@g.us'
                 AND m.chat_jid NOT LIKE '%@newsletter'
                 AND m.chat_jid NOT LIKE '%@broadcast'
-              GROUP BY m.device_id, k, m.direction",
+              GROUP BY k, m.direction, m.source",
             [$ruang['start']]
         );
         foreach ($rows as $r) {
-            $id = (int) $r['dev'];
             $k = (string) $r['k'];
-            if (!isset($devices[$id]) || !isset($devices[$id]['buckets'][$k])) {
+            if (!isset($buckets[$k])) {
                 continue;
             }
-            $sisi = $r['direction'] === 'in' ? 'in' : 'out';
-            $devices[$id]['buckets'][$k][$sisi] += (int) $r['c'];
+            $seri = $r['direction'] === 'in' ? 'in' : self::seriKeluar((string) $r['source']);
+            $buckets[$k][$seri] += (int) $r['c'];
         }
 
-        foreach ($devices as $id => $dev) {
-            $devices[$id]['buckets'] = array_values($dev['buckets']);
+        $series = [];
+        foreach (self::CHAT_SERIES as $key => $label) {
+            $series[] = ['key' => $key, 'label' => $label];
         }
-        return ['range' => $range, 'devices' => array_values($devices)];
+        return ['range' => $range, 'series' => $series, 'buckets' => array_values($buckets)];
     }
 
     /** @return array<string,array<string,mixed>> */

@@ -43,6 +43,15 @@
   --border-2:    rgba(15, 23, 42, 0.18);
   --ring:        #0F172A;
 
+  /* Seri grafik chat di Home. */
+  --chart-in:       #0369A1;
+  --chart-sender:   #15803D;
+  --chart-blast:    #B45309;
+  --chart-schedule: #7C3AED;
+  --chart-bot:      #0E7490;
+  --chart-ai:       #BE185D;
+  --chart-lainnya:  #64748B;
+
   /* Overlay hover/aktif: putih di dark, slate di light. */
   --tint-rgb:    15, 23, 42;
   --shade-rgb:   15, 23, 42;
@@ -100,6 +109,15 @@
   --border:      rgba(71, 85, 105, 0.45);
   --border-2:    rgba(71, 85, 105, 0.80);
   --ring:        #FFFFFF;
+
+  /* Seri grafik chat di Home. */
+  --chart-in:       #38BDF8;
+  --chart-sender:   #22C55E;
+  --chart-blast:    #FFA502;
+  --chart-schedule: #A78BFA;
+  --chart-bot:      #22D3EE;
+  --chart-ai:       #F472B6;
+  --chart-lainnya:  #94A3B8;
 
   --tint-rgb:    255, 255, 255;
   --shade-rgb:   0, 0, 0;
@@ -1421,17 +1439,25 @@ td.actions .btn { margin-left: 5px; }
 .home-chart-svg { display: block; width: 100%; min-width: 560px; height: auto; }
 .home-chart-grid { stroke: var(--border); stroke-width: 1; }
 .home-chart-axis { fill: var(--text-3); font-size: 12px; font-family: var(--mono); }
-.home-chart-bar-in { fill: var(--accent); }
-.home-chart-bar-out { fill: var(--info); }
 .home-chart-legend { display: flex; gap: 14px; margin-top: 8px; font-size: 0.82rem; color: var(--text-2); flex-wrap: wrap; }
 .home-chart-key { display: inline-flex; align-items: center; gap: 6px; }
 .home-chart-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-.home-chart-dot-in { background: var(--accent); }
-.home-chart-dot-out { background: var(--info); }
-.home-chart-tabs { flex-wrap: wrap; justify-content: flex-end; }
 
-/* Grafik per device di Home. Lebar kartu minimal 520 px, sisanya mengikuti layar. */
-.home-chart-devices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
-.home-chart-device { border: 1px solid var(--border); border-radius: var(--r); padding: 12px; min-width: 0; }
-.home-chart-device-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-.home-chart-device-name { font-weight: 600; color: var(--text); }
+/* Grafik chat per menu asal di Home. Warna lewat custom property --chart-*. */
+.home-chart-tabs { flex-wrap: wrap; justify-content: flex-end; }
+.home-chart-totals { margin-bottom: 8px; }
+.home-chart-total { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text-2); }
+.home-chart-seg-in { fill: var(--chart-in); }
+.home-chart-seg-sender { fill: var(--chart-sender); }
+.home-chart-seg-blast { fill: var(--chart-blast); }
+.home-chart-seg-schedule { fill: var(--chart-schedule); }
+.home-chart-seg-bot { fill: var(--chart-bot); }
+.home-chart-seg-ai { fill: var(--chart-ai); }
+.home-chart-seg-lainnya { fill: var(--chart-lainnya); }
+.home-chart-dot-in { background: var(--chart-in); }
+.home-chart-dot-sender { background: var(--chart-sender); }
+.home-chart-dot-blast { background: var(--chart-blast); }
+.home-chart-dot-schedule { background: var(--chart-schedule); }
+.home-chart-dot-bot { background: var(--chart-bot); }
+.home-chart-dot-ai { background: var(--chart-ai); }
+.home-chart-dot-lainnya { background: var(--chart-lainnya); }

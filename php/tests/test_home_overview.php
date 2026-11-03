@@ -74,74 +74,71 @@ T::ok('bagian devices punya penanda perhatian', array_key_exists('attention', $a
 // ===========================================================================
 // Grafik volume chat: harian, bulanan, tahunan
 // ===========================================================================
-T::group('Home: grafik volume chat per device');
+T::group('Home: grafik chat per menu asal');
 
-// Grafik dihitung per device yang ada di menu Devices. Chat masuk dan keluar
-// hanya dari device itu sendiri, bukan gabungan semua device.
+// Pesan keluar dikelompokkan menurut menu yang membuatnya (kolom source):
+// manual = WA Sender, broadcast = Blast, schedule = Schedule, bot = Bot rule,
+// ai = AI, api/system = Lainnya. Pesan masuk dihitung terpisah sebagai "in".
 $tanggal = date('Y-m-d');
 $bulanIni = date('Y-m');
 $tahunIni = date('Y');
 $chatJid = 'hmchat' . $tok . '@s.whatsapp.net';
 $grupJid = 'hmgrp' . $tok . '@g.us';
 
-$devA = Repo::devices()->create(['device_code' => 'hmdevA' . $tok, 'name' => 'Uji Chart A', 'phone_number' => null, 'created_by' => null]);
-$devB = Repo::devices()->create(['device_code' => 'hmdevB' . $tok, 'name' => 'Uji Chart B', 'phone_number' => null, 'created_by' => null]);
-$devC = Repo::devices()->create(['device_code' => 'hmdevC' . $tok, 'name' => 'Uji Chart C', 'phone_number' => null, 'created_by' => null]);
-$idA = (int) $devA['id']; $idB = (int) $devB['id']; $idC = (int) $devC['id'];
-Db::query('UPDATE devices SET deleted_at = NOW() WHERE id = ?', [$idC]);
+$dev = Repo::devices()->create(['device_code' => 'hmdevM' . $tok, 'name' => 'Uji Menu', 'phone_number' => null, 'created_by' => null]);
+$devId = (int) $dev['id'];
+$devHapus = Repo::devices()->create(['device_code' => 'hmdevH' . $tok, 'name' => 'Uji Hapus', 'phone_number' => null, 'created_by' => null]);
+$hapusId = (int) $devHapus['id'];
+Db::query('UPDATE devices SET deleted_at = NOW() WHERE id = ?', [$hapusId]);
 
-$cari = static function (array $daftar, int $id): ?array {
-    foreach ($daftar as $d) { if ((int) $d['id'] === $id) { return $d; } }
-    return null;
-};
-// "masuk:keluar" untuk satu kunci bucket, atau '-' kalau bucket tidak ada.
-$angka = static function (?array $seri, string $kunci): string {
-    if ($seri === null) { return '-'; }
-    foreach ($seri['buckets'] as $b) { if ($b['key'] === $kunci) { return $b['in'] . ':' . $b['out']; } }
-    return '-';
+$seri = ['in', 'sender', 'blast', 'schedule', 'bot', 'ai', 'lainnya'];
+$nilai = static function (array $buckets, string $kunci, string $tgl): int {
+    foreach ($buckets as $b) { if ($b['key'] === $tgl) { return (int) $b[$kunci]; } }
+    return -1;
 };
 
-$sebelum = HomeRepo::chatVolumeByDevice('day');
-$masukA0 = (int) explode(':', $angka($cari($sebelum['devices'], $idA), $tanggal))[0];
-$keluarA0 = (int) explode(':', $angka($cari($sebelum['devices'], $idA), $tanggal))[1];
+$awal = HomeRepo::chatVolumeBySource('day');
+$sebelum = [];
+foreach ($seri as $k) { $sebelum[$k] = $nilai($awal['buckets'], $k, $tanggal); }
 
+$c = $chatJid; $g = $grupJid;
 Db::query("INSERT INTO messages (device_id, direction, sender_jid, chat_jid, text, message_type, status, source, created_at)
-           VALUES ({$idA}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
-                  ({$idA}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
-                  ({$idA}, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW()),
-                  ({$idA}, 'in', ?, ?, 'grup', 'text', 'received', 'manual', NOW()),
-                  ({$idC}, 'in', ?, ?, 'device hapus', 'text', 'received', 'manual', NOW()),
-                  (NULL, 'in', ?, ?, 'tanpa device', 'text', 'received', 'manual', NOW())",
-    [$chatJid, $chatJid, $chatJid, $chatJid, $chatJid, $grupJid, $grupJid, $chatJid, $chatJid, $chatJid, $chatJid]);
+           VALUES ({$devId}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
+                  ({$devId}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'broadcast', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'schedule', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'bot', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'ai', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'api', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW()),
+                  ({$devId}, 'in', ?, ?, 'grup', 'text', 'received', 'manual', NOW()),
+                  ({$hapusId}, 'in', ?, ?, 'device hapus', 'text', 'received', 'manual', NOW())",
+    [$c, $c, $c, $c, $c, $c, $c, $c, $c, $c, $g, $g, $g, $c, $c]);
 
-$hari = HomeRepo::chatVolumeByDevice('day');
-$bulan = HomeRepo::chatVolumeByDevice('month');
-$tahun = HomeRepo::chatVolumeByDevice('year');
-$seriA = $cari($hari['devices'], $idA);
-$seriB = $cari($hari['devices'], $idB);
+$hari = HomeRepo::chatVolumeBySource('day');
+$bulan = HomeRepo::chatVolumeBySource('month');
+$tahun = HomeRepo::chatVolumeBySource('year');
 
-T::ok('device yang dihapus tidak muncul di grafik', $cari($hari['devices'], $idC) === null);
-T::ok('device aktif baru muncul di grafik', $seriB !== null);
-T::eq('device A: 30 bucket harian', 30, count($seriA['buckets'] ?? []));
-T::eq('device A: 12 bucket bulanan', 12, count($cari($bulan['devices'], $idA)['buckets'] ?? []));
-T::eq('device A: 5 bucket tahunan', 5, count($cari($tahun['devices'], $idA)['buckets'] ?? []));
+T::eq('ada 7 seri (masuk + 6 menu)', 7, count($hari['series']));
+T::eq('harian: 30 bucket', 30, count($hari['buckets']));
+T::eq('bulanan: 12 bucket', 12, count($bulan['buckets']));
+T::eq('tahunan: 5 bucket', 5, count($tahun['buckets']));
 
-$masukA1 = (int) explode(':', $angka($seriA, $tanggal))[0];
-$keluarA1 = (int) explode(':', $angka($seriA, $tanggal))[1];
-T::eq('device A: masuk hari ini bertambah 2 (grup & device hapus tidak ikut)', 2, $masukA1 - $masukA0);
-T::eq('device A: keluar hari ini bertambah 1', 1, $keluarA1 - $keluarA0);
-T::eq('device B: tidak ikut menerima pesan A', '0:0', $angka($seriB, $tanggal));
+T::eq('masuk hari ini bertambah 2 (grup & device hapus tidak ikut)', 2, $nilai($hari['buckets'], 'in', $tanggal) - $sebelum['in']);
+T::eq('WA Sender (manual) bertambah 1 (pesan ke grup tidak ikut)', 1, $nilai($hari['buckets'], 'sender', $tanggal) - $sebelum['sender']);
+T::eq('Blast (broadcast) bertambah 1', 1, $nilai($hari['buckets'], 'blast', $tanggal) - $sebelum['blast']);
+T::eq('Schedule bertambah 1', 1, $nilai($hari['buckets'], 'schedule', $tanggal) - $sebelum['schedule']);
+T::eq('Bot Auto Reply bertambah 1', 1, $nilai($hari['buckets'], 'bot', $tanggal) - $sebelum['bot']);
+T::eq('AI bertambah 1', 1, $nilai($hari['buckets'], 'ai', $tanggal) - $sebelum['ai']);
+T::eq('Lainnya (api) bertambah 1', 1, $nilai($hari['buckets'], 'lainnya', $tanggal) - $sebelum['lainnya']);
 
-$masukBulanA = (int) explode(':', $angka($cari($bulan['devices'], $idA), $bulanIni))[0];
-T::ok('device A: bulan ini memuat pesan uji (masuk >= 2)', $masukBulanA >= 2);
-$tahunTerakhir = end($cari($tahun['devices'], $idA)['buckets']);
-T::eq('device A: tahun ini = bucket terakhir tahunan', $tahunIni, $tahunTerakhir['key']);
+T::eq('bulan ini masuk >= 2', true, $nilai($bulan['buckets'], 'in', $bulanIni) >= 2);
+T::eq('tahun ini = bucket terakhir tahunan', $tahunIni, end($tahun['buckets'])['key']);
+T::eq('rentang tidak dikenal jatuh ke harian', 30, count(HomeRepo::chatVolumeBySource('minggu')['buckets']));
 
-T::eq('rentang tidak dikenal jatuh ke harian', 30,
-    count($cari(HomeRepo::chatVolumeByDevice('minggu')['devices'], $idA)['buckets'] ?? []));
-
-Db::query('DELETE FROM messages WHERE chat_jid IN (?, ?)', [$chatJid, $grupJid]);
-Db::query("DELETE FROM messages WHERE text = 'tanpa device' AND device_id IS NULL");
-Db::query('DELETE FROM devices WHERE id IN (?, ?, ?)', [$idA, $idB, $idC]);
+Db::query('DELETE FROM messages WHERE chat_jid IN (?, ?)', [$c, $g]);
+Db::query("DELETE FROM messages WHERE text = 'device hapus'");
+Db::query('DELETE FROM devices WHERE id IN (?, ?)', [$devId, $hapusId]);
 
 exit(T::summary());
