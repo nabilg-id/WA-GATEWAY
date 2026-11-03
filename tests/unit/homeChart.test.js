@@ -1,0 +1,74 @@
+'use strict';
+
+/**
+ * Grafik volume chat di halaman Home: harian, bulanan, tahunan.
+ *
+ * Yang dijaga:
+ *   - data datang dari /home/chat-volume dengan parameter range
+ *   - grafik ikut auto refresh lewat polling Home yang sama
+ *   - skala tidak pernah 0 atau NaN, walau semua bucket kosong atau data belum termuat
+ *   - grafik dibuat dengan createElementNS dan teks lewat el(), bukan innerHTML
+ *   - kelas CSS grafik ada di app.css (warna lewat custom property)
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PHP = path.join(__dirname, '..', '..', 'php');
+const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
+const API = read('js', 'core', 'api.js');
+const HOME = read('js', 'pages', 'home.js');
+const CSS = read('css', 'app.css');
+
+test('api: chatVolume memanggil /home/chat-volume dengan range', () => {
+  assert.match(API, /chatVolume\(range\)\s*\{[^}]*\/home\/chat-volume/);
+});
+
+test('grafik punya tiga rentang: Harian, Bulanan, Tahunan', () => {
+  for (const label of ['Harian', 'Bulanan', 'Tahunan']) {
+    assert.ok(HOME.includes("'" + label + "'"), 'tombol ' + label + ' harus ada');
+  }
+});
+
+test('grafik ikut auto refresh: PageHome.load juga memuat grafik', () => {
+  const m = HOME.match(/load: function \(\) \{[\s\S]*?\n  \}\n\};/);
+  assert.ok(m, 'PageHome.load tidak ditemukan');
+  assert.match(m[0], /loadChart\(/, 'load harus memanggil loadChart');
+  assert.match(HOME, /startPolling\(PageHome\.load, 10000\)/, 'polling tetap 10 detik');
+});
+
+test('grafik dibuat dengan SVG dan tanpa innerHTML', () => {
+  assert.match(HOME, /createElementNS\(/, 'bar dibuat sebagai elemen SVG');
+  assert.ok(!/innerHTML/.test(HOME), 'home.js tidak boleh memakai innerHTML');
+});
+
+test('kelas CSS grafik ada di app.css', () => {
+  for (const cls of ['.home-chart', '.home-chart-bar-in', '.home-chart-bar-out', '.home-chart-tabs']) {
+    assert.ok(CSS.includes(cls), cls + ' harus ada di app.css');
+  }
+  assert.match(CSS, /\.home-chart-bar-in\s*\{[^}]*var\(--/, 'warna lewat custom property');
+});
+
+// ---------------------------------------------------------------------------
+// Skala grafik: fungsi murni, dipanggil lewat konteks terisolasi
+// ---------------------------------------------------------------------------
+function loadHome() {
+  const stub = function () { return {}; };
+  return new Function('__el', 'var el = __el; var fmtNum = function (v) { return String(v); };\n'
+    + HOME + '\nreturn { chartMax: chartMax };')(stub);
+}
+
+test('skala tidak pernah 0 atau NaN, walau semua bucket kosong', () => {
+  const { chartMax } = loadHome();
+  assert.equal(chartMax([{ in: 0, out: 0 }, { in: 0, out: 0 }]), 1);
+  assert.equal(chartMax(undefined), 1);
+  assert.equal(chartMax(null), 1);
+  assert.equal(chartMax([{}]), 1, 'bucket tanpa angka tidak boleh NaN');
+});
+
+test('skala mengikuti jumlah masuk + keluar terbesar', () => {
+  const { chartMax } = loadHome();
+  assert.equal(chartMax([{ in: 3, out: 4 }, { in: 1, out: 9 }]), 10);
+});

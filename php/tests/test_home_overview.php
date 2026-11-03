@@ -71,4 +71,69 @@ T::eq('kontak: bertambah 1', 1, $selisih('contacts', 'total'));
 T::ok('setiap menu punya bagian (7: Jadwal sudah digabung ke Blast & Schedule)', count($after) === 7);
 T::ok('bagian devices punya penanda perhatian', array_key_exists('attention', $after['devices']));
 
+// ===========================================================================
+// Grafik volume chat: harian, bulanan, tahunan
+// ===========================================================================
+T::group('Home: grafik volume chat');
+
+$chatJid = 'hmchat' . $tok . '@s.whatsapp.net';
+$hariIni = date('Y-m-d');
+$bulanIni = date('Y-m');
+$tahunIni = date('Y');
+
+$sebelum = HomeRepo::chatVolume('day');
+$inSebelum = 0; $outSebelum = 0;
+foreach ($sebelum['buckets'] as $b) {
+    if ($b['key'] === $hariIni) { $inSebelum = $b['in']; $outSebelum = $b['out']; }
+}
+
+Db::query("INSERT INTO messages (device_id, direction, sender_jid, chat_jid, text, message_type, status, source, created_at)
+           VALUES (NULL, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
+                  (NULL, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
+                  (NULL, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW())",
+    [$chatJid, $chatJid, $chatJid, $chatJid, $chatJid]);
+
+$hari = HomeRepo::chatVolume('day');
+$bulan = HomeRepo::chatVolume('month');
+$tahun = HomeRepo::chatVolume('year');
+
+T::eq('harian: 30 bucket (30 hari terakhir)', 30, count($hari['buckets']));
+T::eq('bulanan: 12 bucket (12 bulan terakhir)', 12, count($bulan['buckets']));
+T::eq('tahunan: 5 bucket (5 tahun terakhir)', 5, count($tahun['buckets']));
+
+$inSesudah = 0; $outSesudah = 0;
+foreach ($hari['buckets'] as $b) {
+    if ($b['key'] === $hariIni) { $inSesudah = $b['in']; $outSesudah = $b['out']; }
+}
+T::eq('hari ini: masuk bertambah 2', 2, $inSesudah - $inSebelum);
+T::eq('hari ini: keluar bertambah 1', 1, $outSesudah - $outSebelum);
+
+$bulanKini = null;
+foreach ($bulan['buckets'] as $b) { if ($b['key'] === $bulanIni) { $bulanKini = $b; } }
+T::ok('bulan ini ada sebagai bucket terakhir', $bulanKini !== null
+    && $bulan['buckets'][count($bulan['buckets']) - 1]['key'] === $bulanIni);
+T::ok('bulan ini memuat pesan uji', $bulanKini !== null && $bulanKini['in'] >= 2 && $bulanKini['out'] >= 1);
+
+$tahunKini = end($tahun['buckets']);
+T::eq('tahun ini = bucket terakhir tahunan', $tahunIni, $tahunKini['key']);
+
+$urut = true;
+foreach ([$hari['buckets'], $bulan['buckets'], $tahun['buckets']] as $seri) {
+    $keys = array_column($seri, 'key');
+    if ($keys !== array_values(array_unique($keys)) || $keys !== array_values($keys)) { $urut = false; }
+    $sorted = $keys; sort($sorted, SORT_STRING);
+    if ($sorted !== $keys) { $urut = false; }
+}
+T::ok('bucket berurutan naik dan tidak ganda', $urut);
+
+$kosong = true;
+foreach ($hari['buckets'] as $b) {
+    if (!is_int($b['in']) || !is_int($b['out']) || $b['label'] === '') { $kosong = false; }
+}
+T::ok('setiap bucket punya label dan angka int (tidak null)', $kosong);
+
+T::eq('rentang tidak dikenal jatuh ke harian', 30, count(HomeRepo::chatVolume('minggu')['buckets']));
+
+Db::query('DELETE FROM messages WHERE chat_jid = ?', [$chatJid]);
+
 exit(T::summary());

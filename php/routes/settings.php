@@ -65,6 +65,13 @@ $R->get('/api/v1/home/overview', function (array $p): void {
     ApiResponse::ok(HomeRepo::overview());
 });
 
+// Volume chat untuk grafik Home. range: day | month | year (default day).
+$R->get('/api/v1/home/chat-volume', function (array $p): void {
+    Auth::require();
+    $q = Validate::query();
+    ApiResponse::ok(HomeRepo::chatVolume(Validate::str($q, 'range', 'day')));
+});
+
 $R->get('/api/v1/dashboard/summary', function (array $p): void {
     ApiResponse::ok(Repo::dashboardSummary());
 });

@@ -4260,3 +4260,45 @@ Penyebab, ada tiga:
 - `npm test`: 498/498 PASS (termasuk 2 test baru: tanpa rule, rule nonaktif)
 - `php tests/run.php`: SEMUA SUITE LULUS
 - Test lama untuk `ai-bot` PUT dihapus, digantikan skenario rule di `ai_rules`.
+
+## 2026-11-03 - Grafik volume chat di Home (harian, bulanan, tahunan)
+
+Grafik batang di bagian bawah Home, dengan pesan masuk dan keluar per bucket.
+Tiga rentang: harian (30 hari), bulanan (12 bulan), tahunan (5 tahun).
+Diperbarui bersamaan dengan kartu ringkasan tiap 10 detik, memakai polling Home
+yang sudah ada.
+
+### Yang berubah
+- `php/lib/repository.php` - `HomeRepo::chatVolume(range)`. Bucket tanpa pesan
+  tetap ada dengan angka 0, supaya grafik tidak melompat. Rentang tidak dikenal
+  jatuh ke harian.
+- `php/routes/settings.php` - `GET /api/v1/home/chat-volume?range=day|month|year`
+- `php/js/core/api.js` - `Api.chatVolume(range)`
+- `php/js/pages/home.js` - kerangka kartu grafik, tab rentang, dan SVG batang
+  bertumpuk (masuk di bawah, keluar di atas). Dibuat dengan `createElementNS`.
+  Skala minimal 1, jadi tidak pernah 0 atau NaN.
+- `php/css/app.css` - gaya grafik. Warna lewat custom property (`--accent`,
+  `--info`, `--border`, `--text-3`). Responsif: tab turun baris di layar sempit,
+  dan grafik digulir ke samping dengan `min-width: 560px` supaya teks sumbu tetap
+  terbaca.
+
+### Validasi
+- Test PHP (`test_home_overview.php`): 30 / 12 / 5 bucket, pesan uji masuk ke
+  bucket hari ini dan bulan ini dengan angka yang tepat, bucket berurutan,
+  rentang tidak dikenal jatuh ke harian.
+- Test JS (`tests/unit/homeChart.test.js`): endpoint, tiga tab, polling, SVG tanpa
+  innerHTML, kelas CSS, dan skala tidak pernah 0/NaN.
+- Render dicek dengan DOM palsu (skrip sementara, tidak di-commit): data kosong
+  tampil keadaan kosong, jumlah batang sama dengan jumlah bucket yang punya angka,
+  koordinat batang tidak keluar dari area plot, dan bucket tanpa angka tidak
+  menghasilkan NaN.
+- Mutation test: skala minimum 1 dihapus -> 1 test gagal (dijalankan, lalu file
+  dipulihkan dan diverifikasi identik).
+- `npm test`: 505/505 PASS. `php tests/run.php`: SEMUA SUITE LULUS.
+
+### Belum diuji
+- Tampilan nyata di browser dan di layar HP. Chrome tidak tersedia di mesin ini.
+  Ukuran dan keterbacaan grafik di layar sempit perlu dicek manual.
+- Zona waktu: bucket harian memakai tanggal PHP, sedangkan pengelompokan di
+  database memakai tanggal server MySQL. Kalau keduanya beda zona, pesan dekat
+  tengah malam bisa masuk ke hari yang berbeda.

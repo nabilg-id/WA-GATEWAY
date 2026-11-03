@@ -2753,6 +2753,67 @@ final class BotRuleList
  */
 final class HomeRepo
 {
+    /**
+     * Volume chat (pesan masuk dan keluar) per bucket waktu: harian (30 hari),
+     * bulanan (12 bulan), tahunan (5 tahun). Bucket tanpa pesan tetap ada dengan
+     * angka 0, supaya grafik tidak melompat-lompat saat data kosong.
+     *
+     * @return array{range:string,buckets:array<int,array{key:string,label:string,in:int,out:int}>}
+     */
+    public static function chatVolume(string $range): array
+    {
+        $range = in_array($range, ['day', 'month', 'year'], true) ? $range : 'day';
+        $bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        $now = new DateTimeImmutable('today');
+        $buckets = [];
+
+        if ($range === 'day') {
+            $sqlFmt = '%Y-%m-%d';
+            for ($i = 29; $i >= 0; $i--) {
+                $d = $now->modify("-{$i} days");
+                $buckets[$d->format('Y-m-d')] = ['key' => $d->format('Y-m-d'), 'label' => $d->format('d/m'), 'in' => 0, 'out' => 0];
+            }
+            $start = $now->modify('-29 days')->format('Y-m-d 00:00:00');
+        } elseif ($range === 'month') {
+            $sqlFmt = '%Y-%m';
+            $awal = $now->modify('first day of this month');
+            for ($i = 11; $i >= 0; $i--) {
+                $d = $awal->modify("-{$i} months");
+                $buckets[$d->format('Y-m')] = [
+                    'key' => $d->format('Y-m'),
+                    'label' => $bulan[(int) $d->format('n') - 1] . ' ' . $d->format('Y'),
+                    'in' => 0, 'out' => 0,
+                ];
+            }
+            $start = $awal->modify('-11 months')->format('Y-m-d 00:00:00');
+        } else {
+            $sqlFmt = '%Y';
+            for ($i = 4; $i >= 0; $i--) {
+                $d = $now->modify("-{$i} years");
+                $buckets[$d->format('Y')] = ['key' => $d->format('Y'), 'label' => $d->format('Y'), 'in' => 0, 'out' => 0];
+            }
+            $start = $now->modify('-4 years')->format('Y-01-01 00:00:00');
+        }
+
+        $rows = Db::fetchAll(
+            "SELECT DATE_FORMAT(created_at, '{$sqlFmt}') AS k, direction, COUNT(*) AS c
+               FROM messages
+              WHERE created_at >= ?
+              GROUP BY k, direction",
+            [$start]
+        );
+        foreach ($rows as $r) {
+            $k = (string) $r['k'];
+            if (!isset($buckets[$k])) {
+                continue;
+            }
+            $sisi = $r['direction'] === 'in' ? 'in' : 'out';
+            $buckets[$k][$sisi] += (int) $r['c'];
+        }
+
+        return ['range' => $range, 'buckets' => array_values($buckets)];
+    }
+
     /** @return array<string,array<string,mixed>> */
     public static function overview(): array
     {

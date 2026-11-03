@@ -1415,3 +1415,17 @@ td.actions .btn { margin-left: 5px; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Grafik volume chat di Home. Warna lewat custom property, tidak per kelas. */
+.home-chart-scroll { overflow-x: auto; }
+.home-chart-svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.home-chart-grid { stroke: var(--border); stroke-width: 1; }
+.home-chart-axis { fill: var(--text-3); font-size: 12px; font-family: var(--mono); }
+.home-chart-bar-in { fill: var(--accent); }
+.home-chart-bar-out { fill: var(--info); }
+.home-chart-legend { display: flex; gap: 14px; margin-top: 8px; font-size: 0.82rem; color: var(--text-2); flex-wrap: wrap; }
+.home-chart-key { display: inline-flex; align-items: center; gap: 6px; }
+.home-chart-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.home-chart-dot-in { background: var(--accent); }
+.home-chart-dot-out { background: var(--info); }
+.home-chart-tabs { flex-wrap: wrap; justify-content: flex-end; }

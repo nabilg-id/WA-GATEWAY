@@ -352,6 +352,7 @@ const Api = {
   summary() { return Api.get('/dashboard/summary'); },
   // Ringkasan halaman Home: satu bagian per menu.
   homeOverview() { return Api.get('/home/overview'); },
+  chatVolume(range) { return Api.get('/home/chat-volume' + qs({ range: range || 'day' })); },
 
   // ------------------------------------------------------------- blast ---
 
