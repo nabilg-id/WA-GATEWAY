@@ -130,7 +130,7 @@ function chartShell() {
     el('div', { class: 'card-head' }, [
       el('div', {}, [
         el('h3', { text: 'Volume chat' }),
-        el('div', { class: 'cell-sub', text: 'Pesan masuk dan keluar, diperbarui otomatis' })
+        el('div', { class: 'cell-sub', text: 'Chat pribadi ke device (grup diabaikan), diperbarui otomatis' })
       ]),
       el('div', { class: 'card-tools' }, [
         el('div', { class: 'chips home-chart-tabs', role: 'group', 'aria-label': 'Rentang grafik' },

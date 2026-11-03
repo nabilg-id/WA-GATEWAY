@@ -4302,3 +4302,24 @@ yang sudah ada.
 - Zona waktu: bucket harian memakai tanggal PHP, sedangkan pengelompokan di
   database memakai tanggal server MySQL. Kalau keduanya beda zona, pesan dekat
   tengah malam bisa masuk ke hari yang berbeda.
+
+## 2026-11-03 - Grafik chat hanya menghitung chat pribadi ke device
+
+Grafik volume chat sebelumnya menghitung semua pesan, termasuk grup, newsletter,
+broadcast, dan pesan dari device yang sudah dihapus. Sekarang hanya dihitung:
+
+- chat pribadi (bukan `@g.us`, `@newsletter`, `@broadcast`)
+- ke device yang masih ada di menu Devices (`devices.deleted_at IS NULL`)
+
+Berlaku untuk pesan masuk dan keluar. Subjudul grafik ikut diperbarui.
+
+### Validasi
+- Test PHP (`test_home_overview.php`) sekarang menyisipkan pesan grup dan pesan
+  tanpa device. Masuk tetap bertambah 2 (bukan 4). Gagal dulu sebelum perbaikan.
+- Mutation test: filter grup dinonaktifkan -> masuk menjadi 3 dan test gagal
+  (dijalankan, lalu file dipulihkan dan diverifikasi identik).
+- `npm test`: 505/505 PASS. `php tests/run.php`: SEMUA SUITE LULUS.
+
+### Catatan
+- Pesan keluar ke grup juga tidak dihitung, karena yang diminta adalah grafik
+  chat pribadi. Kalau ingin keluar ke grup ikut, beri tahu.

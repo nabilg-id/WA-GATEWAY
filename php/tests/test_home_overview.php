@@ -87,11 +87,21 @@ foreach ($sebelum['buckets'] as $b) {
     if ($b['key'] === $hariIni) { $inSebelum = $b['in']; $outSebelum = $b['out']; }
 }
 
+// Hanya chat personal ke device yang ada di menu Devices yang dihitung.
+// Grup dan pesan tanpa device (device sudah hilang / NULL) diabaikan.
+$devUji = Repo::devices()->create([
+    'device_code' => 'hmdev' . $tok, 'name' => 'Uji Chart', 'phone_number' => null, 'created_by' => null,
+]);
+$devId = (int) $devUji['id'];
+$grupJid = 'hmgrp' . $tok . '@g.us';
+
 Db::query("INSERT INTO messages (device_id, direction, sender_jid, chat_jid, text, message_type, status, source, created_at)
-           VALUES (NULL, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
-                  (NULL, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
-                  (NULL, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW())",
-    [$chatJid, $chatJid, $chatJid, $chatJid, $chatJid]);
+           VALUES ({$devId}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
+                  ({$devId}, 'in', ?, ?, 'uji', 'text', 'received', 'manual', NOW()),
+                  ({$devId}, 'out', 'me', ?, 'uji', 'text', 'sent', 'manual', NOW()),
+                  ({$devId}, 'in', ?, ?, 'grup', 'text', 'received', 'manual', NOW()),
+                  (NULL, 'in', ?, ?, 'tanpa device', 'text', 'received', 'manual', NOW())",
+    [$chatJid, $chatJid, $chatJid, $chatJid, $chatJid, $grupJid, $grupJid, $chatJid, $chatJid]);
 
 $hari = HomeRepo::chatVolume('day');
 $bulan = HomeRepo::chatVolume('month');
@@ -135,5 +145,7 @@ T::ok('setiap bucket punya label dan angka int (tidak null)', $kosong);
 T::eq('rentang tidak dikenal jatuh ke harian', 30, count(HomeRepo::chatVolume('minggu')['buckets']));
 
 Db::query('DELETE FROM messages WHERE chat_jid = ?', [$chatJid]);
+Db::query('DELETE FROM messages WHERE chat_jid = ?', [$grupJid]);
+Db::query('DELETE FROM devices WHERE id = ?', [$devId]);
 
 exit(T::summary());

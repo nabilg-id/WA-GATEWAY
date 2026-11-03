@@ -2795,11 +2795,17 @@ final class HomeRepo
             $start = $now->modify('-4 years')->format('Y-01-01 00:00:00');
         }
 
+        // Hanya chat personal ke device yang masih ada di menu Devices. Grup,
+        // newsletter, broadcast, dan pesan yang device-nya sudah dihapus tidak dihitung.
         $rows = Db::fetchAll(
-            "SELECT DATE_FORMAT(created_at, '{$sqlFmt}') AS k, direction, COUNT(*) AS c
-               FROM messages
-              WHERE created_at >= ?
-              GROUP BY k, direction",
+            "SELECT DATE_FORMAT(m.created_at, '{$sqlFmt}') AS k, m.direction, COUNT(*) AS c
+               FROM messages m
+               INNER JOIN devices d ON d.id = m.device_id AND d.deleted_at IS NULL
+              WHERE m.created_at >= ?
+                AND m.chat_jid NOT LIKE '%@g.us'
+                AND m.chat_jid NOT LIKE '%@newsletter'
+                AND m.chat_jid NOT LIKE '%@broadcast'
+              GROUP BY k, m.direction",
             [$start]
         );
         foreach ($rows as $r) {
