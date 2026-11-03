@@ -4616,3 +4616,18 @@ pesan bantuan, error inline, dan tombol Batal serta SIMPAN. Enter juga menyimpan
 - Modal kategori memakai gaya yang sama: header bergradien halus, sudut membulat, dan bayangan.
 
 Belum dilihat di browser.
+
+## 2026-11-03 - Verifikasi lanjutan: flaky test dan mutation test UI
+
+- **`handlerAiFlow` (flaky):** dijalankan 12 kali berurutan dan 18 kali paralel. Semuanya
+  lulus. Kegagalan sebelumnya tidak bisa direproduksi. Assertion waktu yang rapuh sudah
+  diganti sebelumnya, tapi perbaikannya tetap berdasarkan analisis, belum dibuktikan.
+- **Mutation urutan rule-first (`handler.js`):** cabang rule manual dinonaktifkan ->
+  7 test gagal. File dipulihkan dan diverifikasi identik.
+- **Test statis UI kategori (`tests/unit/kategoriUi.test.js`, 9 test):** elemen modal,
+  mode pilih, penanganan 409, `Api.del` dengan nilai terenkode, dan tidak adanya
+  `window.prompt`.
+  - Mutation penanganan 409 dihapus -> 1 test gagal.
+  - Mutation `window.prompt` dikembalikan -> 1 test gagal.
+  - Kedua file dipulihkan dan diverifikasi identik.
+- `npm test` lulus.
