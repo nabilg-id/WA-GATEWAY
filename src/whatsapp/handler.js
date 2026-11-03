@@ -99,55 +99,49 @@ async function handleMessage(deviceCode, sock, msg, gw) {
   if (!text) return;
 
 
-  // 4. WA BOT - AI dicoba berikutnya, HANYA untuk chat pribadi.
-  //
-  // Urutan ini disengaja. Flow menu menang dulu jika user memilih nomor menu,
-  // lalu AI menjawab pesan bebas, dan jika AI nonaktif akan turun ke auto-reply manual.
-  //
-  // Di grup AI dilewati sepenuhnya: bot yang menembak balasan ke semua
-  // orang di grup adalah cara tercepat untuk kena ban. Endpoint config AI
-  // juga tidak dipanggil untuk grup, jadi tidak ada request sia-sia.
-  if (await replyWithAi(deviceCode, sock, jid, text, api)) return;
-
-  // 4. Ambil rule aktif dari api.php (cache di sisi PHP, tidak hit DB tiap kali)
+  // Rule manual dulu. Kata kunci yang cocok menang atas AI; AI hanya menjawab
+  // pesan yang tidak cocok dengan rule manual apa pun.
   let rules = [];
   try {
     rules = await api.getReplies(deviceCode);
   } catch (e) {
     console.warn(`[${deviceCode}] gagal ambil rule:`, e.message);
+  }
+  const matched = rules && rules.length ? matchRule(rules, text) : null;
+  if (matched) {
+    // 6. Balas
+    try {
+      await balasViaHuman(deviceCode, sock, jid, matched.reply_text, api);
+
+      // Lapor sebagai pesan keluar + is_reply (relasi ke matched rule)
+      await api.reportMessage(deviceCode, {
+        direction: 'out',
+        sender_jid: sock.user ? sock.user.id : deviceCode,
+        chat_jid: jid,
+        sender_phone: null,
+        sender_name: null,
+        text: matched.reply_text,
+        message_type: 'text',
+        is_reply: 1,
+        matched_reply_id: matched.id,
+        source: 'bot',
+        status: 'sent',
+        wa_message_id: null,
+      });
+
+      console.log(`[${deviceCode}] balas ke ${jid}: "${truncate(matched.reply_text, 40)}"`);
+    } catch (e) {
+      console.error(`[${deviceCode}] gagal kirim balasan:`, e.message);
+    }
     return;
   }
 
-  if (!rules || !rules.length) return;
-
-  // 5. Cocokkan rule
-  const matched = matchRule(rules, text);
-  if (!matched) return;
-
-  // 6. Balas
-  try {
-    await balasViaHuman(deviceCode, sock, jid, matched.reply_text, api);
-
-    // Lapor sebagai pesan keluar + is_reply (relasi ke matched rule)
-    await api.reportMessage(deviceCode, {
-      direction: 'out',
-      sender_jid: sock.user ? sock.user.id : deviceCode,
-      chat_jid: jid,
-      sender_phone: null,
-      sender_name: null,
-      text: matched.reply_text,
-      message_type: 'text',
-      is_reply: 1,
-      matched_reply_id: matched.id,
-      source: 'bot',
-      status: 'sent',
-      wa_message_id: null,
-    });
-
-    console.log(`[${deviceCode}] balas ke ${jid}: "${truncate(matched.reply_text, 40)}"`);
-  } catch (e) {
-    console.error(`[${deviceCode}] gagal kirim balasan:`, e.message);
-  }
+  // WA BOT - AI untuk pesan yang tidak cocok rule manual. HANYA chat pribadi.
+  //
+  // Di grup AI dilewati sepenuhnya: bot yang menembak balasan ke semua orang di
+  // grup adalah cara tercepat untuk kena ban. Endpoint config AI juga tidak
+  // dipanggil untuk grup, jadi tidak ada request sia-sia.
+  if (await replyWithAi(deviceCode, sock, jid, text, api)) return;
 }
 
 /**

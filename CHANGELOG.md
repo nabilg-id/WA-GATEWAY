@@ -4460,3 +4460,24 @@ sebagai WA Sender. Penyebabnya: daftar sumber yang diizinkan di
 
 ### Catatan
 - Balasan AI yang sudah terlanjur tersimpan sebagai `manual` tidak diubah otomatis.
+
+## 2026-11-03 - Rule manual didahulukan dari AI
+
+Sebelumnya AI dicek lebih dulu. Selama AI aktif, rule manual tidak pernah terpakai,
+karena AI menjawab setiap pesan chat pribadi.
+
+Sekarang: rule manual dicek dulu. Kalau kata kunci cocok, balasannya dari rule itu dan
+AI tidak dipanggil. AI hanya menjawab pesan yang tidak cocok dengan rule manual apa pun.
+
+### Yang berubah
+- `src/whatsapp/handler.js` - urutan dibalik. Kegagalan membaca rule tidak lagi
+  menghentikan pemrosesan; AI tetap dicoba.
+- `tests/unit/handlerAiFlow.test.js` - test "AI berhasil" memakai teks yang tidak cocok
+  rule. Test baru: kata kunci cocok -> AI tidak dipanggil.
+
+### Validasi
+- `npm test` 510/510 PASS.
+- Mutation test untuk urutan belum dijalankan.
+
+### Catatan
+- Perubahan ini berlaku setelah proses Node direstart.

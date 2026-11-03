@@ -161,12 +161,12 @@ test('AI berhasil: rule manual TIDAK dipanggil, pesan dikirim sekali', async () 
   const sock = fakeSock();
 
   try {
-    await handleMessage('dev1', sock, personalMsg('ping'), gw);
+    await handleMessage('dev1', sock, personalMsg('apa kabar'), gw);
   } finally {
     globalThis.fetch = asli;
   }
 
-  assert.equal(gw.calls.getReplies, 0, 'kalau AI berhasil, rule manual tidak perlu dibaca');
+  assert.equal(gw.calls.getReplies, 1, 'rule dibaca dulu; karena tidak cocok, AI yang menjawab');
   assert.equal(sock.sent.length, 1, 'tepat satu pesan terkirim');
   assert.equal(sock.sent[0].text, 'Buka jam 9.');
 
@@ -358,4 +358,24 @@ test('rule manual nonaktif tidak dipakai untuk membalas', async () => {
   const sock = fakeSock();
   await handleMessage('dev1', sock, personalMsg('ping'), gw);
   assert.equal(sock.sent.length, 0, 'rule yang dinonaktifkan tidak boleh membalas');
+});
+
+// Rule manual menang atas AI: kalau kata kunci cocok, AI tidak dipanggil sama sekali.
+test('kata kunci rule manual cocok: dibalas dari rule, AI tidak dipanggil', async () => {
+  const asli = globalThis.fetch;
+  let panggilanGemini = 0;
+  globalThis.fetch = async () => { panggilanGemini += 1; return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'AI' }] } }] }) }; };
+  const gw = fakeGateway({ ai: AI_OK, replies: RULE_MANUAL });
+  const sock = fakeSock();
+  try {
+    await handleMessage('dev1', sock, personalMsg('ping'), gw);
+  } finally {
+    globalThis.fetch = asli;
+  }
+  assert.equal(panggilanGemini, 0, 'AI tidak boleh dipanggil untuk pesan yang cocok rule manual');
+  assert.equal(sock.sent.length, 1);
+  assert.equal(sock.sent[0].text, 'pong');
+  const keluar = gw.calls.reportMessage.filter((m) => m.direction === 'out');
+  assert.equal(keluar[0].source, 'bot');
+  assert.equal(keluar[0].matched_reply_id, 7);
 });
