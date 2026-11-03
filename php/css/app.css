@@ -1448,7 +1448,7 @@ td.actions .btn { margin-left: 5px; }
 .home-chart-dot-masuk_blast { background: var(--chart-blast); }
 
 /* Dropdown + tombol sebaris (mis. kategori kontak). Di layar sempit tersusun vertikal. */
-.inline-field { display: flex; gap: 8px; align-items: center; }
+.inline-field { display: flex; gap: 8px; align-items: stretch; }
 .inline-field > select { flex: 1; min-width: 0; }
 .inline-field > .btn { white-space: nowrap; }
 @media (max-width: 420px) { .inline-field { flex-direction: column; align-items: stretch; } }

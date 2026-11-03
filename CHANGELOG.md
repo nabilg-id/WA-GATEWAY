@@ -4577,3 +4577,13 @@ kategori, jumlah kontak per kategori, dan tombol Detail serta Hapus.
 
 ### Belum diuji
 - Tampilan modal dan konfirmasi hapus di browser.
+
+## 2026-11-03 - Tinggi dropdown kategori dan tombol sejajar di modal kontak
+
+Dropdown kategori di modal Ubah/Buat Kontak lebih tinggi dari tombol **+ Kategori baru**,
+karena padding select lebih besar. Dengan `align-items: center`, keduanya tidak sejajar.
+
+- `php/css/app.css` - `.inline-field` memakai `align-items: stretch`, sehingga tombol
+  mengikuti tinggi dropdown.
+
+Belum dilihat di browser.
