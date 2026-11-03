@@ -2754,28 +2754,24 @@ final class BotRuleList
 final class HomeRepo
 {
     /**
-     * Volume chat (pesan masuk dan keluar) per bucket waktu: harian (30 hari),
-     * bulanan (12 bulan), tahunan (5 tahun). Bucket tanpa pesan tetap ada dengan
-     * angka 0, supaya grafik tidak melompat-lompat saat data kosong.
+     * Bucket waktu kosong untuk satu rentang, dengan kunci = format tanggal.
      *
-     * @return array{range:string,buckets:array<int,array{key:string,label:string,in:int,out:int}>}
+     * @return array{fmt:string,start:string,buckets:array<string,array{key:string,label:string,in:int,out:int}>}
      */
-    public static function chatVolume(string $range): array
+    private static function bucketRange(string $range): array
     {
-        $range = in_array($range, ['day', 'month', 'year'], true) ? $range : 'day';
         $bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
         $now = new DateTimeImmutable('today');
         $buckets = [];
 
         if ($range === 'day') {
-            $sqlFmt = '%Y-%m-%d';
             for ($i = 29; $i >= 0; $i--) {
                 $d = $now->modify("-{$i} days");
                 $buckets[$d->format('Y-m-d')] = ['key' => $d->format('Y-m-d'), 'label' => $d->format('d/m'), 'in' => 0, 'out' => 0];
             }
-            $start = $now->modify('-29 days')->format('Y-m-d 00:00:00');
-        } elseif ($range === 'month') {
-            $sqlFmt = '%Y-%m';
+            return ['fmt' => '%Y-%m-%d', 'start' => $now->modify('-29 days')->format('Y-m-d 00:00:00'), 'buckets' => $buckets];
+        }
+        if ($range === 'month') {
             $awal = $now->modify('first day of this month');
             for ($i = 11; $i >= 0; $i--) {
                 $d = $awal->modify("-{$i} months");
@@ -2785,39 +2781,62 @@ final class HomeRepo
                     'in' => 0, 'out' => 0,
                 ];
             }
-            $start = $awal->modify('-11 months')->format('Y-m-d 00:00:00');
-        } else {
-            $sqlFmt = '%Y';
-            for ($i = 4; $i >= 0; $i--) {
-                $d = $now->modify("-{$i} years");
-                $buckets[$d->format('Y')] = ['key' => $d->format('Y'), 'label' => $d->format('Y'), 'in' => 0, 'out' => 0];
-            }
-            $start = $now->modify('-4 years')->format('Y-01-01 00:00:00');
+            return ['fmt' => '%Y-%m', 'start' => $awal->modify('-11 months')->format('Y-m-d 00:00:00'), 'buckets' => $buckets];
+        }
+        for ($i = 4; $i >= 0; $i--) {
+            $d = $now->modify("-{$i} years");
+            $buckets[$d->format('Y')] = ['key' => $d->format('Y'), 'label' => $d->format('Y'), 'in' => 0, 'out' => 0];
+        }
+        return ['fmt' => '%Y', 'start' => $now->modify('-4 years')->format('Y-01-01 00:00:00'), 'buckets' => $buckets];
+    }
+
+    /**
+     * Volume chat per device yang ada di menu Devices. Hanya chat pribadi: grup,
+     * newsletter, dan broadcast dibuang, begitu juga pesan dari device yang sudah
+     * dihapus. Device tanpa pesan tetap muncul, dengan bucket berisi 0.
+     *
+     * @return array{range:string,devices:array<int,array{id:int,name:string,code:string,buckets:array<int,array{key:string,label:string,in:int,out:int}>}>}
+     */
+    public static function chatVolumeByDevice(string $range): array
+    {
+        $range = in_array($range, ['day', 'month', 'year'], true) ? $range : 'day';
+        $ruang = self::bucketRange($range);
+
+        $devices = [];
+        foreach (Db::fetchAll('SELECT id, name, device_code FROM devices WHERE deleted_at IS NULL ORDER BY id') as $d) {
+            $devices[(int) $d['id']] = [
+                'id' => (int) $d['id'],
+                'name' => (string) ($d['name'] ?? ''),
+                'code' => (string) ($d['device_code'] ?? ''),
+                'buckets' => $ruang['buckets'],
+            ];
         }
 
-        // Hanya chat personal ke device yang masih ada di menu Devices. Grup,
-        // newsletter, broadcast, dan pesan yang device-nya sudah dihapus tidak dihitung.
         $rows = Db::fetchAll(
-            "SELECT DATE_FORMAT(m.created_at, '{$sqlFmt}') AS k, m.direction, COUNT(*) AS c
+            "SELECT m.device_id AS dev, DATE_FORMAT(m.created_at, '{$ruang['fmt']}') AS k, m.direction, COUNT(*) AS c
                FROM messages m
                INNER JOIN devices d ON d.id = m.device_id AND d.deleted_at IS NULL
               WHERE m.created_at >= ?
                 AND m.chat_jid NOT LIKE '%@g.us'
                 AND m.chat_jid NOT LIKE '%@newsletter'
                 AND m.chat_jid NOT LIKE '%@broadcast'
-              GROUP BY k, m.direction",
-            [$start]
+              GROUP BY m.device_id, k, m.direction",
+            [$ruang['start']]
         );
         foreach ($rows as $r) {
+            $id = (int) $r['dev'];
             $k = (string) $r['k'];
-            if (!isset($buckets[$k])) {
+            if (!isset($devices[$id]) || !isset($devices[$id]['buckets'][$k])) {
                 continue;
             }
             $sisi = $r['direction'] === 'in' ? 'in' : 'out';
-            $buckets[$k][$sisi] += (int) $r['c'];
+            $devices[$id]['buckets'][$k][$sisi] += (int) $r['c'];
         }
 
-        return ['range' => $range, 'buckets' => array_values($buckets)];
+        foreach ($devices as $id => $dev) {
+            $devices[$id]['buckets'] = array_values($dev['buckets']);
+        }
+        return ['range' => $range, 'devices' => array_values($devices)];
     }
 
     /** @return array<string,array<string,mixed>> */

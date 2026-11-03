@@ -4323,3 +4323,30 @@ Berlaku untuk pesan masuk dan keluar. Subjudul grafik ikut diperbarui.
 ### Catatan
 - Pesan keluar ke grup juga tidak dihitung, karena yang diminta adalah grafik
   chat pribadi. Kalau ingin keluar ke grup ikut, beri tahu.
+
+## 2026-11-03 - Grafik chat per device (bukan gabungan global)
+
+Grafik volume chat sekarang satu grafik per device di menu Devices. Chat masuk
+dan keluar hanya dihitung dari device itu sendiri.
+
+### Yang berubah
+- `HomeRepo::chatVolume()` diganti `chatVolumeByDevice()`. Satu query dikelompokkan
+  per device. Device tanpa pesan tetap muncul dengan bucket 0. Device yang sudah
+  dihapus tidak muncul.
+- Route `GET /api/v1/home/chat-volume` mengembalikan `devices[]`, masing-masing
+  dengan `id`, `name`, `code`, dan `buckets`.
+- `php/js/pages/home.js` - satu kartu per device: nama, kode, total masuk dan
+  keluar, lalu grafik batang. Grid menyesuaikan lebar layar (kartu minimal 520 px).
+- `php/css/app.css` - gaya kartu device.
+- Filter grup, newsletter, dan broadcast tetap berlaku.
+
+### Validasi
+- Test PHP: dua device uji dan satu device yang dihapus. Pesan grup, pesan dari device
+  yang dihapus, dan pesan tanpa device tidak dihitung. Device B tetap 0.
+- Mutation test: semua pesan dipaksa ke device pertama -> 3 assertion gagal
+  (dijalankan, lalu file dipulihkan dan diverifikasi identik).
+- Render kartu per device dicek dengan DOM palsu (skrip sementara, tidak di-commit).
+- `npm test`: 505/505 PASS. `php tests/run.php`: SEMUA SUITE LULUS.
+
+### Belum diuji
+- Tampilan di browser dan HP. Chrome tidak tersedia di mesin ini.

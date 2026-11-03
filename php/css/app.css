@@ -1429,3 +1429,9 @@ td.actions .btn { margin-left: 5px; }
 .home-chart-dot-in { background: var(--accent); }
 .home-chart-dot-out { background: var(--info); }
 .home-chart-tabs { flex-wrap: wrap; justify-content: flex-end; }
+
+/* Grafik per device di Home. Lebar kartu minimal 520 px, sisanya mengikuti layar. */
+.home-chart-devices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+.home-chart-device { border: 1px solid var(--border); border-radius: var(--r); padding: 12px; min-width: 0; }
+.home-chart-device-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.home-chart-device-name { font-weight: 600; color: var(--text); }

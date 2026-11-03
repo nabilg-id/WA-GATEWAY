@@ -130,7 +130,7 @@ function chartShell() {
     el('div', { class: 'card-head' }, [
       el('div', {}, [
         el('h3', { text: 'Volume chat' }),
-        el('div', { class: 'cell-sub', text: 'Chat pribadi ke device (grup diabaikan), diperbarui otomatis' })
+        el('div', { class: 'cell-sub', text: 'Chat pribadi per device (grup diabaikan), diperbarui otomatis' })
       ]),
       el('div', { class: 'card-tools' }, [
         el('div', { class: 'chips home-chart-tabs', role: 'group', 'aria-label': 'Rentang grafik' },
@@ -150,28 +150,45 @@ function chartShell() {
   ]);
 }
 
-/** Isi grafik: total, batang, dan legenda. Kalau belum ada pesan, tampilkan kosong. */
+/** Satu grafik per device. Tiap device hanya memuat chat masuk dan keluar miliknya. */
 function chartBody(d) {
-  const list = Array.isArray(d.buckets) ? d.buckets : [];
+  const daftar = Array.isArray(d.devices) ? d.devices : [];
+  if (!daftar.length) {
+    return emptyState('Belum ada device', 'Tambahkan device di menu Devices untuk melihat grafik.', 'bot');
+  }
+  return el('div', {}, [
+    el('div', { class: 'grid home-chart-devices' }, daftar.map(deviceChartCard)),
+    el('div', { class: 'home-chart-legend' }, [
+      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot home-chart-dot-in' }), 'Masuk']),
+      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot home-chart-dot-out' }), 'Keluar'])
+    ])
+  ]);
+}
+
+/** Kartu grafik untuk satu device: nama, kode, total, lalu batang masuk/keluar. */
+function deviceChartCard(dev) {
+  const list = Array.isArray(dev && dev.buckets) ? dev.buckets : [];
   let masuk = 0;
   let keluar = 0;
   list.forEach(function (b) {
     masuk += Number(b && b.in) || 0;
     keluar += Number(b && b.out) || 0;
   });
-  if (!masuk && !keluar) {
-    return emptyState('Belum ada pesan', 'Grafik terisi begitu pesan masuk atau keluar.', 'bot');
-  }
-  return el('div', {}, [
-    el('div', { class: 'chips', style: 'margin-bottom:8px' }, [
-      el('span', { class: 'badge badge-ok', text: 'Masuk ' + fmtNum(masuk) }),
-      el('span', { class: 'badge badge-info', text: 'Keluar ' + fmtNum(keluar) })
+  const nama = (dev && (dev.name || dev.code)) || ('Device ' + ((dev && dev.id) || '-'));
+  return el('div', { class: 'home-chart-device' }, [
+    el('div', { class: 'home-chart-device-head' }, [
+      el('div', {}, [
+        el('div', { class: 'home-chart-device-name', text: String(nama) }),
+        el('div', { class: 'cell-sub mono', text: String((dev && dev.code) || '') })
+      ]),
+      el('div', { class: 'chips' }, [
+        el('span', { class: 'badge badge-ok', text: 'Masuk ' + fmtNum(masuk) }),
+        el('span', { class: 'badge badge-info', text: 'Keluar ' + fmtNum(keluar) })
+      ])
     ]),
-    el('div', { class: 'home-chart-scroll' }, chartSvg(list)),
-    el('div', { class: 'home-chart-legend' }, [
-      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot home-chart-dot-in' }), 'Masuk']),
-      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot home-chart-dot-out' }), 'Keluar'])
-    ])
+    (masuk || keluar)
+      ? el('div', { class: 'home-chart-scroll' }, chartSvg(list))
+      : el('div', { class: 'cell-sub', text: 'Belum ada chat pada rentang ini.' })
   ]);
 }
 
