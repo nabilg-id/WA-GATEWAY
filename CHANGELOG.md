@@ -4541,3 +4541,14 @@ Sekarang disimpan di tabel `contact_categories`, dan operator bisa menambah kate
 
 ### Belum diuji
 - Dialog nama kategori memakai `window.prompt`. Tampilan dan alurnya di browser belum dicek.
+
+## 2026-11-03 - Tata letak dropdown kategori dan tombol Kategori baru
+
+Tombol **+ Kategori baru** turun ke baris sendiri karena dropdown memakai lebar penuh.
+Sekarang dropdown dan tombol dibungkus dalam `.inline-field` (flex). Dropdown mengisi sisa
+ruang, dan di layar sempit (maks 420 px) tersusun vertikal.
+
+- `php/app.html` - pembungkus `.inline-field`.
+- `php/css/app.css` - aturan `.inline-field`.
+
+Belum dilihat di browser.
