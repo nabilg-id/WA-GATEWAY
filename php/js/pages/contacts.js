@@ -71,6 +71,7 @@ const PageContacts = {
                   return { value: k, label: CONTACT_SOURCES[k] };
                 })),
               contactFilterSelect('category', 'Semua kategori', CONTACT_CATEGORIES),
+              el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openKategoriModal(); } }, 'Kelola Kategori'),
               el('button', {
                 class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { openContactModal(); }
               }, [icon('plus', 14), 'Buat Kontak'])
@@ -241,6 +242,8 @@ function wireContactModal() {
   if (save) save.onclick = saveContact;
   const addBtn = $id('cCategoryAdd');
   if (addBtn) addBtn.onclick = addContactCategory;
+  const kAdd = $id('kategoriAdd');
+  if (kAdd) kAdd.onclick = addContactCategory;
   fillCategoryOptions();
 }
 
@@ -280,6 +283,7 @@ function addContactCategory() {
       const sel = $id('cCategory');
       if (sel && nilai) sel.value = nilai;
       Toast.ok('Kategori ditambahkan.');
+      loadKategoriList();
     });
   }).catch(function (err) {
     if (err && err.status === 409) Toast.warn('Kategori ini sudah ada.'); else Toast.apiError(err);
@@ -345,5 +349,86 @@ function deleteContact(c) {
       Toast.ok((r && r.message) || 'Kontak dihapus.');
       PageContacts.load();
     }).catch(Toast.apiError);
+  });
+}
+
+/* ------------------------------------------------------- kelola kategori -- */
+
+/** Modal daftar kategori: nama, jumlah kontak, Detail, dan Hapus. */
+function openKategoriModal() {
+  Modal.open('modalKategori');
+  loadKategoriList();
+}
+
+function loadKategoriList() {
+  const body = $id('kategoriBody');
+  if (!body) return Promise.resolve();
+  return Api.contactCategories().then(function (list) {
+    const daftar = Array.isArray(list) ? list : [];
+    CONTACT_CATEGORIES = daftar.map(function (c) { return { value: c.value, label: c.label }; });
+    refreshCategoryControls();
+    renderInto(body, kategoriTable(daftar));
+  }).catch(function (err) {
+    renderInto(body, errorState(err, loadKategoriList));
+  });
+}
+
+function kategoriTable(list) {
+  if (!list.length) {
+    return emptyState('Belum ada kategori', 'Tambahkan lewat tombol + Kategori baru.', 'contact');
+  }
+  return el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
+    el('thead', {}, el('tr', {}, [
+      el('th', { text: 'Nama' }),
+      el('th', { text: 'Jumlah kontak' }),
+      el('th', { class: 'actions', text: 'Aksi' })
+    ])),
+    el('tbody', {}, list.map(function (k) {
+      return el('tr', {}, [
+        el('td', { 'data-label': 'Nama' }, [
+          el('div', { text: String(k.label || k.value || '') }),
+          el('div', { class: 'cell-sub mono', text: String(k.value || '') })
+        ]),
+        el('td', { 'data-label': 'Jumlah kontak', text: fmtNum(k.usage || 0) }),
+        el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+          el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openKategoriDetail(k); } }, 'Detail'),
+          el('button', {
+            class: 'btn btn-sm btn-danger', type: 'button', disabled: !!k.is_default,
+            title: k.is_default ? 'Kategori bawaan tidak bisa dihapus' : '',
+            onclick: function () { hapusKategori(k); }
+          }, 'Hapus')
+        ])
+      ]);
+    }))
+  ]));
+}
+
+function openKategoriDetail(k) {
+  const body = $id('kategoriDetailBody');
+  if (!body) return;
+  const baris = function (a, b) {
+    return el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: a }),
+      el('span', { class: 'v', text: String(b) })
+    ]);
+  };
+  renderInto(body, el('div', {}, [
+    baris('Nama', k.label || '-'),
+    baris('Nilai', k.value || '-'),
+    baris('Jenis', k.is_default ? 'Bawaan' : 'Buatan operator'),
+    baris('Jumlah kontak', fmtNum(k.usage || 0)),
+    baris('Dibuat', k.created_at ? fmtDateTime(k.created_at) : '-')
+  ]));
+  Modal.open('modalKategoriDetail');
+}
+
+/** Hapus kategori. Server menolak kalau masih dipakai kontak atau kategori bawaan. */
+function hapusKategori(k) {
+  if (!window.confirm('Hapus kategori "' + (k.label || k.value) + '"?')) return;
+  Api.del('/contacts/categories/' + encodeURIComponent(k.value)).then(function () {
+    Toast.ok('Kategori dihapus.');
+    return loadKategoriList();
+  }).catch(function (err) {
+    Toast.apiError(err);
   });
 }

@@ -1381,7 +1381,20 @@ final class ContactRepo
     public function categories(): array
     {
         self::ensureCategories();
-        return Db::fetchAll('SELECT value, label FROM contact_categories ORDER BY created_at, value');
+        $rows = Db::fetchAll(
+            'SELECT c.value, c.label, c.created_at,
+                    (SELECT COUNT(*) FROM contacts k WHERE k.category = c.value) AS usage_count
+               FROM contact_categories c ORDER BY c.created_at, c.value'
+        );
+        return array_map(static function (array $r): array {
+            return [
+                'value' => (string) $r['value'],
+                'label' => (string) $r['label'],
+                'created_at' => (string) $r['created_at'],
+                'usage' => (int) $r['usage_count'],
+                'is_default' => in_array((string) $r['value'], self::CATEGORIES, true),
+            ];
+        }, $rows);
     }
 
     /** @return array<int,string> */
@@ -1423,6 +1436,29 @@ final class ContactRepo
             throw $e;
         }
         return ['ok' => true, 'value' => $value, 'label' => $nama];
+    }
+
+    /**
+     * Hapus kategori buatan operator. Ditolak kalau kategori bawaan, tidak ada, atau
+     * masih dipakai kontak (pemakainya harus dipindah dulu).
+     *
+     * @return array{ok:bool,code?:string,error?:string}
+     */
+    public function deleteCategory(string $value): array
+    {
+        self::ensureCategories();
+        if (in_array($value, self::CATEGORIES, true)) {
+            return ['ok' => false, 'code' => 'default', 'error' => 'Kategori bawaan tidak bisa dihapus.'];
+        }
+        if ((int) Db::fetchValue('SELECT COUNT(*) FROM contact_categories WHERE value = ?', [$value]) === 0) {
+            return ['ok' => false, 'code' => 'not_found', 'error' => 'Kategori tidak ditemukan.'];
+        }
+        $dipakai = (int) Db::fetchValue('SELECT COUNT(*) FROM contacts WHERE category = ?', [$value]);
+        if ($dipakai > 0) {
+            return ['ok' => false, 'code' => 'in_use', 'error' => 'Kategori masih dipakai ' . $dipakai . ' kontak. Pindahkan kontaknya dulu.'];
+        }
+        Db::query('DELETE FROM contact_categories WHERE value = ?', [$value]);
+        return ['ok' => true];
     }
 
     /** manual = Contact Management, blast = Blast & Schedule, whatsapp = pesan masuk. */

@@ -4552,3 +4552,28 @@ ruang, dan di layar sempit (maks 420 px) tersusun vertikal.
 - `php/css/app.css` - aturan `.inline-field`.
 
 Belum dilihat di browser.
+
+## 2026-11-03 - Modal Kelola Kategori: daftar, detail, dan hapus
+
+Tombol **Kelola Kategori** di Contact Management membuka modal yang berisi daftar
+kategori, jumlah kontak per kategori, dan tombol Detail serta Hapus.
+
+### Aturan hapus
+- Kategori yang masih dipakai kontak tidak bisa dihapus. Pesan menyebut jumlah kontaknya.
+- Kategori bawaan (pelanggan, prospek, reseller, supplier, lainnya) tidak bisa dihapus.
+- Tombol Hapus dinonaktifkan untuk kategori bawaan.
+
+### Yang berubah
+- `php/lib/repository.php` (ContactRepo) - `categories()` menyertakan jumlah pemakai dan
+  penanda bawaan. `deleteCategory()` dengan kode: default, not_found, in_use.
+- `php/routes/contacts.php` - `DELETE /contacts/categories/{value}` (409 atau 404).
+- `php/app.html` - modal Kategori Kontak dan modal Detail Kategori.
+- `php/js/pages/contacts.js` - tombol Kelola Kategori, daftar, detail, dan hapus.
+
+### Validasi
+- `test_contacts.php` 45/45. Mutation test: pemeriksaan "masih dipakai" dinonaktifkan ->
+  2 test gagal (dijalankan, lalu file dipulihkan dan diverifikasi identik).
+- `php tests/run.php` semua lulus. `npm test` lulus.
+
+### Belum diuji
+- Tampilan modal dan konfirmasi hapus di browser.

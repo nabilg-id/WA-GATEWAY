@@ -187,4 +187,32 @@ T::eq('nama kosong ditolak', false, Repo::contacts()->createCategory('   ')['ok'
 
 Db::query('DELETE FROM contact_categories WHERE value = ?', [$nilaiUji]);
 
+// ---------------------------------------------------------------------------
+// Hapus kategori: ditolak kalau masih dipakai kontak, dan kategori bawaan tidak bisa dihapus.
+// ---------------------------------------------------------------------------
+T::group('Kategori: detail dan hapus');
+
+$namaHapus = 'Uji Hapus ' . bin2hex(random_bytes(2));
+$katHapus = Repo::contacts()->createCategory($namaHapus);
+$nilaiHapus = (string) ($katHapus['value'] ?? '');
+$telpHapus = '62899' . str_pad((string) random_int(0, 9999999), 7, '0', STR_PAD_LEFT);
+Repo::contacts()->createManual($telpHapus, 'Uji Pemakai', $nilaiHapus);
+
+$barisHapus = null;
+foreach (Repo::contacts()->categories() as $k) { if ($k['value'] === $nilaiHapus) { $barisHapus = $k; } }
+T::eq('detail kategori: jumlah kontak yang memakai = 1', 1, (int) ($barisHapus['usage'] ?? -1));
+T::eq('detail kategori: kategori buatan bukan bawaan', false, (bool) ($barisHapus['is_default'] ?? true));
+
+$tolakDipakai = Repo::contacts()->deleteCategory($nilaiHapus);
+T::eq('kategori yang masih dipakai kontak ditolak', 'in_use', $tolakDipakai['code'] ?? null);
+
+Db::query('DELETE FROM contacts WHERE phone_number = ?', [$telpHapus]);
+$hapusOk = Repo::contacts()->deleteCategory($nilaiHapus);
+T::eq('kategori tanpa pemakai bisa dihapus', true, $hapusOk['ok'] ?? false);
+T::ok('kategori hilang dari daftar setelah dihapus',
+    !in_array($nilaiHapus, array_column(Repo::contacts()->categories(), 'value'), true));
+
+T::eq('kategori bawaan tidak bisa dihapus', 'default', Repo::contacts()->deleteCategory('pelanggan')['code'] ?? null);
+T::eq('kategori yang tidak ada: not_found', 'not_found', Repo::contacts()->deleteCategory('tidak_ada_sama_sekali')['code'] ?? null);
+
 exit(T::summary());

@@ -44,6 +44,14 @@ $R->post('/api/v1/contacts/categories', function (array $p): void {
     ApiResponse::ok(['value' => $res['value'], 'label' => $res['label']]);
 });
 
+$R->delete('/api/v1/contacts/categories/{value}', function (array $p): void {
+    $res = Repo::contacts()->deleteCategory((string) $p['value']);
+    if (!$res['ok']) {
+        ApiResponse::fail($res['error'], ($res['code'] ?? '') === 'not_found' ? 404 : 409);
+    }
+    ApiResponse::ok(['deleted' => true]);
+});
+
 $R->post('/api/v1/contacts', function (array $p): void {
     $body   = Validate::body();
     $errors = Validate::rejectUnknown(
