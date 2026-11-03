@@ -58,12 +58,7 @@ mysql -u USER -p DBNAME < php/install/schema.sql
 `schema.sql` aman dijalankan ulang (`CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE`).
 Tabel `contact_categories` dibuat otomatis oleh aplikasi saat pertama dipakai.
 
-**Upgrade dari versi lama saja:** jalankan migrasi di `php/install/` sesuai urutan:
-
-1. `migration-2026-10-device-id.sql` — hanya kalau database lama belum punya
-   `ON UPDATE CASCADE` pada FK device. Baca isinya dulu.
-2. `migration-2026-11-ai-source.sql` — aman diulang. Mematikan baris `ai_bots`
-   yang tidak punya rule AI aktif (sisa jalur lama). Wajib dijalankan sekali.
+Belum pernah ada deploy, jadi tidak ada migrasi tambahan. `schema.sql` sudah lengkap, termasuk pembersihan baris `ai_bots` di ujung file.
 
 ## 2. Upload dashboard (hosting)
 
@@ -172,7 +167,7 @@ curl -s -X POST -H "X-Cron-Token: <WA_CRON_TOKEN>" \
 - [ ] Token bridge sudah dirotasi, dan token lama tidak dipakai lagi.
 - [ ] `config.php` dan `.env` tidak ada di git.
 - [ ] `GATEWAY_BASE_URL` dan `base_url` menunjuk ke domain HTTPS, bukan localhost.
-- [ ] Migrasi `ai-source` sudah dijalankan di hosting.
+- [ ] `schema.sql` sudah dijalankan di database hosting.
 - [ ] Pendaftaran publik sudah dimatikan.
 - [ ] Dashboard sudah dibuka di browser desktop dan HP, dan tampilannya sudah dicek.
 - [ ] Dari HP, kirim `halo` ke device uji: tidak ada balasan.

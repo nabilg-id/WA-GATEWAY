@@ -549,3 +549,13 @@ INSERT IGNORE INTO `message_templates` (`name`, `body`, `is_active`, `created_at
   ('Salam Pembuka', 'Halo kak, terima kasih sudah menghubungi kami. Ada yang bisa kami bantu?', 1, NOW()),
   ('Promo Harian',   'Halo {nama}, ada promo khusus hari ini di {produk}! Kode promo: {kode}. Berlaku sampai {tanggal} jam {jam}.', 1, NOW()),
   ('Pengingat Bayar','Halo {nama}, pengingat bahwa tagihan Anda jatuh tempo pada {tanggal}. Silakan cek di {link}.', 1, NOW());
+
+-- Rule AI hanya boleh berasal dari ai_rules. Baris ai_bots yang masih aktif tetapi tidak
+-- punya rule AI aktif (sisa jalur lama) dimatikan. Idempotent: aman dijalankan ulang.
+UPDATE ai_bots b
+   SET b.ai_enabled = 0,
+       b.ai_instruction = ''
+ WHERE NOT EXISTS (
+       SELECT 1 FROM ai_rules r
+        WHERE r.device_id = b.device_id AND r.is_active = 1
+ );
