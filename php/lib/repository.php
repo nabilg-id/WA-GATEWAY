@@ -729,13 +729,8 @@ final class AiRuleRepo
                 REFERENCES `devices` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
-        Db::query("
-            INSERT INTO ai_rules (device_id, instruction, is_active)
-            SELECT b.device_id, b.ai_instruction, b.ai_enabled
-            FROM ai_bots b
-            WHERE TRIM(COALESCE(b.ai_instruction, '')) <> ''
-              AND NOT EXISTS (SELECT 1 FROM ai_rules r WHERE r.device_id = b.device_id)
-        ");
+        // Migrasi lama dari ai_bots dihapus: tiap request mengangkat baris ai_bots
+        // yang sudah tidak berlaku menjadi rule aktif. Rule hanya lahir dari ai-rules.
         self::$ensured = true;
     }
 
@@ -804,6 +799,12 @@ final class AiRuleRepo
     public function activeLength(int $deviceId): int
     {
         return mb_strlen($this->joinedActive($deviceId));
+    }
+
+    /** Instruksi gabungan semua rule aktif. Kosong = belum ada rule aktif. */
+    public function activeInstruction(int $deviceId): string
+    {
+        return $this->joinedActive($deviceId);
     }
 
     private function joinedActive(int $deviceId): string

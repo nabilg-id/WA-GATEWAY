@@ -4222,3 +4222,41 @@ Test baru `tests/unit/themeContrast.test.js` membaca token langsung dari
 ### Test
 - `npm test`: 522/522 PASS
 - `php tests/run.php`: SEMUA SUITE LULUS
+
+## 2026-11-03 - Bot Auto Reply hanya membalas lewat rule
+
+Gejala: bot membalas padahal tidak ada rule yang dibuat, dan rule yang
+dinonaktifkan tetap dipakai.
+
+Penyebab, ada tiga:
+- **Menu bawaan** (`menuFlow.js`) membalas `halo`, `menu`, `0`, dan `kembali`
+  dengan teks hardcoded, tanpa rule. Sesudah sesi menu aktif, pesan apa pun
+  dibalas "Pilihan tidak valid", sehingga rule manual tidak sempat dicek.
+- **Migrasi otomatis di `AiRuleRepo::ensureTable()`** menyalin setiap baris
+  `ai_bots` yang punya instruksi menjadi rule aktif di setiap request pertama
+  per proses. Baris lama dari jalur PUT yang sudah tidak berlaku jadi hidup lagi.
+- **Endpoint `PUT /devices/{id}/ai-bot`** menulis `ai_enabled` dan
+  `ai_instruction` langsung ke `ai_bots`, melewati `ai_rules`. Tidak ada UI
+  yang memakainya lagi (kartu Konfigurasi AI sudah dihapus).
+
+### Yang berubah
+- `src/whatsapp/handler.js` - langkah menu flow dan `replyWithMenu` dihapus.
+  `src/whatsapp/menuFlow.js` dan `tests/unit/menuFlow.test.js` dihapus.
+- `php/routes/gateway.php` - `GET /gateway/ai-bot/{code}` membaca instruksi
+  dari `ai_rules` (rule aktif). Tanpa rule aktif, `reason` = `disabled`.
+  `ai_bots.ai_enabled` tidak lagi dibaca.
+- `php/lib/repository.php` - migrasi `ai_bots -> ai_rules` di `ensureTable()`
+  dihapus. `AiRuleRepo::activeInstruction()` ditambahkan.
+- `php/routes/devices.php` - route `GET` dan `PUT /devices/{id}/ai-bot` dihapus.
+- `php/install/migration-2026-11-ai-source.sql` - SQL pembersihan untuk database
+  hosting. Jalankan SEKALI di hosting. Aman diulang.
+
+### Validasi dengan mutation test
+- M1 backfill migrasi dikembalikan ke `ensureTable()` -> 2 assertion gagal di
+  `test_ai_bot.php` (`ai_bots aktif tanpa ai_rules -> enabled false` dan
+  `reason disabled`). Dijalankan, lalu file dipulihkan dan diverifikasi identik.
+
+### Test
+- `npm test`: 498/498 PASS (termasuk 2 test baru: tanpa rule, rule nonaktif)
+- `php tests/run.php`: SEMUA SUITE LULUS
+- Test lama untuk `ai-bot` PUT dihapus, digantikan skenario rule di `ai_rules`.

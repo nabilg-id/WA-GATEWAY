@@ -197,79 +197,12 @@ $R->put('/api/v1/devices/{id}', function (array $p): void {
 // dipakai ada di Node, bukan di sini.
 // ===========================================================================
 
-/**
- * Bentuk balasan saat device belum pernah punya konfigurasi AI.
- *
- * Endpoint ini TIDAK mengembalikan null: halaman WA Bot akan selalu
- * menampilkan form, dan form yang hilang saat datanya kosong jauh lebih
- * membingungkan daripada form dengan nilai default yang belum tersimpan.
- */
-function aiBotShape(array $row): array
-{
-    return [
-        'ai_enabled'     => (int) ($row['ai_enabled'] ?? 0) === 1,
-        'ai_instruction' => (string) ($row['ai_instruction'] ?? ''),
-        'ai_model'       => (string) ($row['ai_model'] ?? AiBotRepo::DEFAULT_MODEL),
-        'hit_count'      => (int) ($row['hit_count'] ?? 0),
-        'last_used_at'   => $row['last_used_at'] ?? null,
-    ];
-}
-
-$R->get('/api/v1/devices/{id}/ai-bot', function (array $p): void {
-    // Auth::require, bukan requireAdmin: operator biasa juga butuh
-    // mengatur bot device miliknya sendiri.
-    Auth::require();
-
-    $device = Repo::devices()->findById($p['id']);
-    if ($device === null) {
-        ApiResponse::notFound('Device tidak ditemukan.');
-    }
-
-    $row = Repo::aiBots()->findByDevice((int) $device['id']);
-    ApiResponse::ok(aiBotShape($row ?? []));
-});
-
-$R->put('/api/v1/devices/{id}/ai-bot', function (array $p): void {
-    Auth::require();
-    Auth::requireCsrf();
-    $body   = Validate::body();
-    $errors = Validate::rejectUnknown($body, ['ai_enabled', 'ai_instruction']);
-    if ($errors) {
-        ApiResponse::validation(['fields' => $errors]);
-    }
-
-    $device = Repo::devices()->findById($p['id']);
-    if ($device === null) {
-        ApiResponse::notFound('Device tidak ditemukan.');
-    }
-
-    $instruction = trim((string) ($body['ai_instruction'] ?? ''));
-
-    // Batas atasnya bukan karena kolom TEXT tidak muat, tapi karena rule
-    // sebesar itu hanya menambah kuota tanpa menambah mutu.
-    if (mb_strlen($instruction) > 4000) {
-        ApiResponse::validation(['fields' => [
-            'ai_instruction' => 'Rule maksimal 4000 karakter.',
-        ]]);
-    }
-
-    $saved = Repo::aiBots()->upsert((int) $device['id'], [
-        'ai_enabled'     => !empty($body['ai_enabled']),
-        'ai_instruction' => $instruction,
-    ]);
-
-    Audit::log('ai_bot.updated', 'ai_bots', (string) $device['id'], [
-        'ai_enabled' => !empty($body['ai_enabled']),
-    ]);
-
-    ApiResponse::ok(aiBotShape($saved));
-});
-
 // ===========================================================================
 // Rule AI per device
 //
 // Banyak rule, satu instruksi: AiRuleRepo menggabungkan rule aktif ke
-// ai_bots, jadi gateway tetap membaca dari sana tanpa perubahan.
+// ai_bots (untuk model dan hit_count). Gateway membaca instruksi dari
+// ai_rules langsung, jadi baris ai_bots tidak pernah bisa mengaktifkan AI.
 // ===========================================================================
 
 /** Batas gabungan, sama dengan batas instruksi AI lama. */

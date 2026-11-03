@@ -298,45 +298,7 @@ T::ok('kunci kosong ditolak', $badKey['code'] >= 400);
 // 4. Endpoint konfigurasi AI per device
 // ===========================================================================
 
-T::group('WA BOT AI - endpoint konfigurasi AI');
-
-$dev = Repo::devices()->create([
-    'device_code'  => 'test_aibot_ep_' . bin2hex(random_bytes(4)),
-    'name'         => 'Uji Endpoint AI',
-    'phone_number' => null,
-    'created_by'   => null,
-]);
-$devId = (int) $dev['id'];
-
-$get = Http::req('GET', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR);
-T::eq('GET ai-bot -> 200', 200, $get['code']);
-T::eq('device tanpa baris: ai_enabled false', false, $get['json']['data']['ai_enabled'] ?? null);
-T::eq('device tanpa baris: rule kosong', '', (string) ($get['json']['data']['ai_instruction'] ?? null));
-T::eq('device tanpa baris: model default', AiBotRepo::DEFAULT_MODEL, (string) ($get['json']['data']['ai_model'] ?? null));
-T::eq('device tanpa baris: hit_count 0', 0, (int) ($get['json']['data']['hit_count'] ?? -1));
-
-$put = Http::req('PUT', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR, [
-    'ai_enabled'     => true,
-    'ai_instruction' => 'Kamu adalah admin toko yang ramah dan menjawab singkat.',
-], $csrf);
-T::eq('PUT ai-bot -> 200', 200, $put['code']);
-
-$get2 = Http::req('GET', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR);
-T::eq('ai_enabled tersimpan', true, $get2['json']['data']['ai_enabled'] ?? null);
-T::eq('rule tersimpan utuh',
-    'Kamu adalah admin toko yang ramah dan menjawab singkat.',
-    (string) ($get2['json']['data']['ai_instruction'] ?? null));
-T::eq('hit_count masih 0', 0, (int) ($get2['json']['data']['hit_count'] ?? -1));
-
-// Rule raksasa muat di kolom TEXT tapi tidak berguna: hanya menghabiskan kuota
-// dan membuat jawaban AI jauh lebih mahal tanpa menambah mutu.
-$huge = Http::req('PUT', '/api.php/api/v1/devices/' . $devId . '/ai-bot', $JAR, [
-    'ai_enabled'     => true,
-    'ai_instruction' => str_repeat('a', 8000),
-], $csrf);
-T::eq('rule 8000 karakter ditolak', 422, $huge['code']);
-
-Repo::devices()->delete($devId);
+// Endpoint GET/PUT /devices/{id}/ai-bot dihapus: rule dibuat lewat ai-rules.
 
 // ===========================================================================
 // 5. Endpoint gateway untuk Node
@@ -403,7 +365,11 @@ function makeDev(?array $ai, $ownerId = null): array
         'created_by'   => $ownerId,
     ]);
     if ($ai !== null) {
-        Repo::aiBots()->upsert((int) $dev['id'], $ai);
+        // Lewat ai_rules seperti operator sungguhan; ai_bots ikut terisi oleh sync.
+        $rule = Repo::aiRules()->create((int) $dev['id'], (string) ($ai['ai_instruction'] ?? ''));
+        if (empty($ai['ai_enabled'])) {
+            Repo::aiRules()->setActive((int) $rule['id'], false);
+        }
     }
     return $dev;
 }
@@ -492,7 +458,7 @@ Repo::devices()->delete((int) $d['id']);
 // (c) rule kosong
 $d = makeDev(['ai_enabled' => true, 'ai_instruction' => '   '], $userA);
 $r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
-T::eq('rule kosong -> no_instruction', 'no_instruction', $r['json']['data']['reason'] ?? null);
+T::eq('rule kosong = belum ada rule -> disabled', 'disabled', $r['json']['data']['reason'] ?? null);
 Repo::devices()->delete((int) $d['id']);
 
 // (d) device tanpa pemilik
@@ -742,5 +708,38 @@ if ($pengaturan !== '') {
         'operator perlu tahu kuncinya diambil dari Google AI Studio'
     );
 }
+
+// ===========================================================================
+// Rule di ai_rules adalah satu-satunya sumber. Baris ai_bots yang aktif tanpa
+// rule (sisa jalur PUT lama) tidak boleh membuat AI menjawab.
+// ===========================================================================
+T::group('WA BOT AI - rule adalah sumber kebenaran');
+
+// Kunci pemilik di-set ulang: section lain bisa mengosongkannya di tengah jalan.
+$pdo->prepare('UPDATE users SET gemini_api_key = ? WHERE id = ?')->execute([$KEY_A, $userA]);
+
+// (g) ai_bots aktif, ai_rules kosong: TIDAK boleh menjawab
+$d = makeDev(null, $userA);
+Repo::aiBots()->upsert((int) $d['id'], ['ai_enabled' => true, 'ai_instruction' => 'Rule lama dari jalur PUT']);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('ai_bots aktif tanpa ai_rules -> enabled false', false, $r['json']['data']['enabled'] ?? null);
+T::eq('ai_bots aktif tanpa ai_rules -> reason disabled', 'disabled', $r['json']['data']['reason'] ?? null);
+Repo::devices()->delete((int) $d['id']);
+
+// (h) satu rule dibuat lalu dinonaktifkan: TIDAK boleh menjawab
+$d = makeDev(null, $userA);
+$rule = Repo::aiRules()->create((int) $d['id'], 'Jawab singkat.');
+Repo::aiRules()->setActive((int) $rule['id'], false);
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('rule AI nonaktif -> enabled false', false, $r['json']['data']['enabled'] ?? null);
+Repo::devices()->delete((int) $d['id']);
+
+// (i) satu rule aktif: boleh menjawab, instruksi dari ai_rules
+$d = makeDev(null, $userA);
+Repo::aiRules()->create((int) $d['id'], 'Jawab singkat.');
+$r = gwReq('GET', '/api.php/api/v1/gateway/ai-bot/' . $d['device_code'], null, $gwToken);
+T::eq('rule AI aktif -> enabled true', true, $r['json']['data']['enabled'] ?? null);
+T::eq('rule AI aktif -> instruksi dari ai_rules', 'Jawab singkat.', (string) ($r['json']['data']['instruction'] ?? ''));
+Repo::devices()->delete((int) $d['id']);
 
 exit(T::summary());

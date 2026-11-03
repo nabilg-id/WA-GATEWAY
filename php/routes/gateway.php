@@ -590,23 +590,23 @@ $R->get('/api/v1/gateway/ai-bot/{code}', function (array $p): void {
         ]);
     }
 
-    $row = Repo::aiBots()->findByDevice((int) $device['id']);
+    // Sumber kebenaran: rule aktif di ai_rules. Baris ai_bots.ai_enabled TIDAK
+    // dibaca, supaya sisa jalur lama tidak bisa menyalakan AI tanpa rule.
+    $instruction = trim(Repo::aiRules()->activeInstruction((int) $device['id']));
+    $modelRow    = Repo::aiBots()->findByDevice((int) $device['id']);
 
     $out = [
         'enabled'     => false,
-        'instruction' => (string) ($row['ai_instruction'] ?? ''),
-        'model'       => (string) ($row['ai_model'] ?? AiBotRepo::DEFAULT_MODEL),
+        'instruction' => $instruction,
+        'model'       => (string) ($modelRow['ai_model'] ?? AiBotRepo::DEFAULT_MODEL),
         'api_key'     => null,
         'reason'      => null,
     ];
 
-    if ($row === null || (int) ($row['ai_enabled'] ?? 0) !== 1) {
+    // Tanpa rule aktif = AI mati. Bot lalu jatuh ke rule manual (yang juga kosong
+    // = tidak membalas sama sekali).
+    if ($instruction === '') {
         $out['reason'] = 'disabled';
-        ApiResponse::ok($out);
-    }
-
-    if (trim($out['instruction']) === '') {
-        $out['reason'] = 'no_instruction';
         ApiResponse::ok($out);
     }
 

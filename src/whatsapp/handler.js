@@ -21,7 +21,6 @@
 
 const { Gateway } = require('../gateway/client');
 const aiBot = require('./aiBot');
-const menuFlow = require('./menuFlow');
 const humanTyping = require('./humanTyping');
 const { resolveSenderPhone } = require('./senderPhone');
 const { incomingMessageId } = require('./messageId');
@@ -99,10 +98,6 @@ async function handleMessage(deviceCode, sock, msg, gw) {
   // 2. Hanya cari rule kalau ada teks. Sticker/audio tanpa caption tidak match.
   if (!text) return;
 
-  // 3. MENU FLOW BOT - Cek interaksi alur menu bertingkat (khusus chat pribadi)
-  if (!jid.endsWith('@g.us') && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast')) {
-    if (await replyWithMenu(deviceCode, sock, jid, text, api)) return;
-  }
 
   // 4. WA BOT - AI dicoba berikutnya, HANYA untuk chat pribadi.
   //
@@ -180,41 +175,6 @@ async function balasViaHuman(deviceCode, sock, jid, text, api) {
 
   if (hasil.waitedMs > 0) {
     console.log(`[${deviceCode}] ketik-manusia: tunggu ${Math.round(hasil.waitedMs / 100) / 10}s sebelum kirim`);
-  }
-}
-
-/**
- * Coba menjawab pesan dengan alur interactive menu flow.
- *
- * @returns {Promise<boolean>} true jika ditangani oleh flow menu, false jika diabaikan.
- */
-async function replyWithMenu(deviceCode, sock, jid, text, api) {
-  const result = menuFlow.handleMenuFlow(jid, text);
-  if (!result.handled || !result.reply) return false;
-
-  try {
-    await balasViaHuman(deviceCode, sock, jid, result.reply, api);
-
-    await api.reportMessage(deviceCode, {
-      direction: 'out',
-      sender_jid: sock.user ? sock.user.id : deviceCode,
-      chat_jid: jid,
-      sender_phone: null,
-      sender_name: null,
-      text: result.reply,
-      message_type: 'text',
-      is_reply: 1,
-      matched_reply_id: null,
-      source: 'bot',
-      status: 'sent',
-      wa_message_id: null,
-    });
-
-    console.log(`[${deviceCode}] menu flow balas ke ${jid}: "${truncate(result.reply, 40)}"`);
-    return true;
-  } catch (e) {
-    console.error(`[${deviceCode}] gagal kirim balasan menu flow:`, e.message);
-    return false;
   }
 }
 
@@ -385,4 +345,4 @@ function truncate(s, n) {
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 }
 
-module.exports = { handleMessage, replyWithMenu, replyWithAi, matchRule, inTimeWindow };
+module.exports = { handleMessage, replyWithAi, matchRule, inTimeWindow };

@@ -20,7 +20,6 @@ const assert = require('node:assert/strict');
 
 const { handleMessage } = require('../../src/whatsapp/handler');
 const aiBot = require('../../src/whatsapp/aiBot');
-const menuFlow = require('../../src/whatsapp/menuFlow');
 
 /** Gateway palsu yang mencatat semua panggilan dan mengembalikan hasil tetap. */
 function fakeGateway(opts) {
@@ -105,9 +104,7 @@ const RULE_MANUAL = [{ id: 7, keyword: 'ping', reply_text: 'pong', match_type: '
 // Cooldown dan breaker aiBot menyimpan state antar pesan. Kalau tidak
 // dibersihkan di antara test, satu test bisa membuat test berikutnya gagal
 // karena pesan kedua ke chat yang sama masih terkunci.
-// menuFlow juga harus direset agar pesan 'halo'/'ping' tidak tertangkap
-// oleh sesi menu yang tersisa dari test sebelumnya.
-test.beforeEach(() => { aiBot.resetForTest(); menuFlow.resetSessionsForTest(); });
+test.beforeEach(() => { aiBot.resetForTest(); });
 
 // ===========================================================================
 // ===========================================================================
@@ -341,4 +338,24 @@ test('pesan masuk tetap tercatat walau AI tidak dipakai', async () => {
   const masuk = gw.calls.reportMessage.filter((m) => m.direction === 'in');
   assert.equal(masuk.length, 1, 'penyimpanan riwayat tidak boleh bergantung pada AI');
   assert.equal(sock.sent.length, 0, 'respons kosong harus dianggap gagal, bukan terkirim');
+});
+// ===========================================================================
+// Bot hanya membalas lewat rule. Tanpa rule AI maupun manual yang aktif,
+// tidak ada balasan otomatis apa pun - termasuk menu bawaan (halo/menu).
+// ===========================================================================
+test('tanpa rule apa pun, "halo" dan "menu" tidak dibalas', async () => {
+  for (const teks of ['halo', 'menu', '0']) {
+    const gw = fakeGateway({ ai: null, replies: [] });
+    const sock = fakeSock();
+    await handleMessage('dev1', sock, personalMsg(teks), gw);
+    assert.equal(sock.sent.length, 0, '"' + teks + '" tidak boleh dibalas tanpa rule');
+  }
+});
+
+test('rule manual nonaktif tidak dipakai untuk membalas', async () => {
+  const nonaktif = [{ id: 9, keyword: 'ping', reply_text: 'pong', match_type: 'exact', is_active: 0 }];
+  const gw = fakeGateway({ ai: null, replies: nonaktif });
+  const sock = fakeSock();
+  await handleMessage('dev1', sock, personalMsg('ping'), gw);
+  assert.equal(sock.sent.length, 0, 'rule yang dinonaktifkan tidak boleh membalas');
 });
