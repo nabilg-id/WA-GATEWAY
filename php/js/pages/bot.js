@@ -410,13 +410,13 @@ function renderRuleList() {
   const rows = Array.isArray(PageBot.rules)
     ? PageBot.rules.map(function (r) {
       return { isAi: r.kind === 'ai', id: r.id, text: r.text, active: !!r.is_active,
-        source: r.device_name, state: r.device_state, code: r.device_code };
+        source: r.device_name, state: r.device_state, code: r.device_code, raw: r };
     })
     : PageBot.ai.map(function (r) {
-      return { isAi: true, id: r.id, text: r.instruction, active: Number(r.is_active) === 1 };
+      return { isAi: true, id: r.id, text: r.instruction, active: Number(r.is_active) === 1, raw: r };
     }).concat(PageBot.manual.map(function (r) {
       return { isAi: false, id: r.id, text: '"' + r.keyword + '" → ' + (r.reply_text || ''),
-        active: Number(r.is_active) === 1 };
+        active: Number(r.is_active) === 1, raw: r };
     }));
 
   // Daftar lintas device sudah disaring server (rulePaging.q). Cara lama
@@ -452,6 +452,34 @@ function renderRuleList() {
  * Sumber rule: nama device, kode, dan status (online / offline / dihapus).
  * Kalau tidak ada info sumber (cara lama), kolom ini kosong.
  */
+/** Detail satu rule: isi lengkap, status, device, dan tanggal dibuat/diperbarui. */
+function openRuleDetail(r) {
+  const body = $id('ruleDetailBody');
+  if (!body) return;
+  const raw = (r && r.raw) || {};
+  const isi = r.isAi
+    ? String(raw.text || raw.instruction || r.text || '')
+    : 'Kata kunci: ' + String(raw.keyword || '') + '\nBalasan: ' + String(raw.reply_text || '');
+  const baris = function (k, v) {
+    return el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: k }),
+      el('span', { class: 'v', text: String(v === undefined || v === null || v === '' ? '-' : v) })
+    ]);
+  };
+  const stateLabel = { online: 'Online', offline: 'Offline', deleted: 'Dihapus' };
+  renderInto(body, el('div', {}, [
+    baris('Kategori', r.isAi ? 'AI' : 'Manual'),
+    baris('Status', r.active ? 'Aktif' : 'Nonaktif'),
+    baris('Dibuat', raw.created_at ? fmtDateTime(raw.created_at) : '-'),
+    baris('Diperbarui', raw.updated_at ? fmtDateTime(raw.updated_at) : '-'),
+    baris('Device', (r.source || 'Device tidak ditemukan') + (r.code ? ' (' + r.code + ')' : '')),
+    baris('Status device', stateLabel[r.state] || '-'),
+    el('div', { class: 'cell-sub', style: 'margin:12px 0 4px', text: 'Isi lengkap' }),
+    el('div', { style: 'white-space:pre-wrap;word-break:break-word', text: isi || '-' })
+  ]));
+  Modal.open('modalRuleDetail');
+}
+
 function sourceCell(r) {
   if (!r.source && !r.state) return el('span', { class: 'cell-sub', text: '-' });
   const map = {
@@ -477,6 +505,7 @@ function ruleListRow(r) {
     el('td', { 'data-label': 'Status' },
       el('span', { class: 'badge ' + (r.active ? 'badge-ok' : 'badge-muted'), text: r.active ? 'Aktif' : 'Nonaktif' })),
     el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+      el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openRuleDetail(r); } }, 'Detail'),
       el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
         toggle(r.id).then(function () { Toast.ok('Status rule diubah.'); PageBot.loadRules(); PageBot.load(); })
           .catch(Toast.apiError);

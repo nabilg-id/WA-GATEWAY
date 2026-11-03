@@ -77,6 +77,15 @@ foreach ($items as $r) {
 }
 
 T::eq('ketiga device punya rule di daftar', 3, count($items));
+
+// Detail rule: tanggal dibuat/diperbarui, dan untuk rule manual keyword + balasan terpisah.
+$aiItem = $byDevice[$on] ?? [];
+$manualItem = $byDevice[$off] ?? [];
+T::ok('rule AI punya created_at', !empty($aiItem['created_at']));
+T::ok('rule AI punya updated_at', array_key_exists('updated_at', $aiItem));
+T::eq('rule manual: keyword terpisah', 'harga' . $tok, $manualItem['keyword'] ?? null);
+T::eq('rule manual: balasan terpisah', 'Hubungi kami ' . $tok, $manualItem['reply_text'] ?? null);
+T::ok('rule manual punya created_at', !empty($manualItem['created_at']));
 T::eq('rule device online: state online', 'online', $byDevice[$on]['device_state'] ?? null);
 T::eq('rule device offline: state offline', 'offline', $byDevice[$off]['device_state'] ?? null);
 T::eq('rule device terhapus: tetap tampil, state deleted', 'deleted', $byDevice[$del]['device_state'] ?? null);

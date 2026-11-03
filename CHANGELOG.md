@@ -4415,3 +4415,28 @@ Pesan masuk yang tidak cocok dengan dua aturan itu tidak dihitung di grafik.
 ### Catatan
 - Aturan atribusi (7 hari, 10 menit) adalah pilihan. Kalau perlu jangka waktu lain, tinggal ubah konstanta di query.
 - Tampilan di browser belum diuji.
+
+## 2026-11-03 - Detail rule di LIST RULE (manual dan AI)
+
+Tiap baris LIST RULE punya tombol **Detail**. Modal yang terbuka menampilkan:
+kategori, status (Aktif/Nonaktif), tanggal dibuat dan diperbarui, device beserta
+status device, dan isi lengkap rule. Untuk rule manual, kata kunci dan balasan
+ditampilkan terpisah.
+
+### Yang berubah
+- `BotRuleList::all()` mengambil `created_at` dan `updated_at`. Rule manual juga
+  mengembalikan `keyword` dan `reply_text` terpisah.
+- `php/js/pages/bot.js` - tombol Detail, `openRuleDetail()`, dan `raw` di tiap baris.
+- `php/app.html` - modal `modalRuleDetail`.
+
+### Validasi
+- Test PHP (`test_bot_rule_list.php`): created_at ada, updated_at ada, keyword dan
+  balasan terpisah untuk rule manual. Gagal dulu sebelum perbaikan.
+- Mutation test: `created_at` dihapus dari query AI -> 1 assertion gagal
+  (dijalankan, lalu file dipulihkan dan diverifikasi identik).
+- Test JS (`botRuleSource.test.js`): tombol Detail ada di baris, modal ada di
+  app.html, dan isi detail memuat status, dibuat, diperbarui, dan kosong-aman "-".
+- `npm test` 509/509, `php tests/run.php` semua lulus.
+
+### Belum diuji
+- Tampilan modal di browser dan HP.

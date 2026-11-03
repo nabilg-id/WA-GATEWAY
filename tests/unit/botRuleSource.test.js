@@ -118,3 +118,33 @@ test('renderRuleList memakai hasil server apa adanya saat daftar dari server ada
   assert.match(BOT, /const shown = Array\.isArray\(PageBot\.rules\) \? rows : filterRuleRows\(rows, q\);/,
     'kalau daftar dari server ikut disaring lagi di browser, rule di halaman lain tetap hilang');
 });
+
+// ---------------------------------------------------------------------------
+// Tombol Detail di LIST RULE (manual dan AI)
+// ---------------------------------------------------------------------------
+test('tiap baris LIST RULE punya tombol Detail yang membuka detail rule', () => {
+  const row = BOT.slice(BOT.indexOf('function ruleListRow(r)'), BOT.indexOf('\n}\n', BOT.indexOf('function ruleListRow(r)')));
+  assert.match(row, /'Detail'/, 'tombol Detail harus ada di baris');
+  assert.match(row, /openRuleDetail\(r\)/, 'Detail memanggil openRuleDetail');
+});
+
+test('modal detail rule ada di app.html', () => {
+  const html = read('app.html');
+  assert.match(html, /id="modalRuleDetail"/);
+  assert.match(html, /id="ruleDetailBody"/);
+});
+
+test('detail menampilkan isi, status, tanggal dibuat, dan tanggal diperbarui', () => {
+  const fn = BOT.slice(BOT.indexOf('function openRuleDetail(r)'), BOT.indexOf('\n}\n', BOT.indexOf('function openRuleDetail(r)')));
+  assert.match(fn, /Status/);
+  assert.match(fn, /Dibuat/);
+  assert.match(fn, /Diperbarui/);
+  assert.match(fn, /Isi/);
+  assert.match(fn, /Device/);
+});
+
+test('detail membaca created_at dan kosong-aman kalau data belum termuat', () => {
+  const fn = BOT.slice(BOT.indexOf('function openRuleDetail(r)'), BOT.indexOf('\n}\n', BOT.indexOf('function openRuleDetail(r)')));
+  assert.match(fn, /created_at/);
+  assert.match(fn, /'-'/, 'tanggal yang kosong tampil "-", bukan undefined');
+});

@@ -2653,14 +2653,14 @@ final class BotRuleList
     public static function all(): array
     {
         $ai = Db::fetchAll(
-            'SELECT r.id, r.device_id, r.instruction AS text, r.is_active,
+            'SELECT r.id, r.device_id, r.instruction AS text, r.is_active, r.created_at, r.updated_at,
                     d.name AS device_name, d.device_code, d.status AS device_status, d.deleted_at
              FROM ai_rules r
              LEFT JOIN devices d ON d.id = r.device_id
              ORDER BY r.id DESC'
         );
         $manual = Db::fetchAll(
-            'SELECT r.id, r.device_id, r.keyword, r.reply_text, r.is_active,
+            'SELECT r.id, r.device_id, r.keyword, r.reply_text, r.is_active, r.created_at, r.updated_at,
                     d.name AS device_name, d.device_code, d.status AS device_status, d.deleted_at
              FROM auto_replies r
              LEFT JOIN devices d ON d.id = r.device_id
@@ -2740,6 +2740,11 @@ final class BotRuleList
             'device_state' => $missing ? 'deleted' : self::state($r['deleted_at'], $r['device_status']),
             'is_active'    => (int) $r['is_active'] === 1,
             'text'         => $text,
+            // Detail rule: kapan dibuat/diubah, dan untuk rule manual keyword + balasan terpisah.
+            'created_at'   => (string) ($r['created_at'] ?? ''),
+            'updated_at'   => (string) ($r['updated_at'] ?? ''),
+            'keyword'      => array_key_exists('keyword', $r) ? (string) $r['keyword'] : null,
+            'reply_text'   => array_key_exists('reply_text', $r) ? (string) $r['reply_text'] : null,
         ];
     }
 }
