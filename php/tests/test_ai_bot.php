@@ -742,4 +742,31 @@ T::eq('rule AI aktif -> enabled true', true, $r['json']['data']['enabled'] ?? nu
 T::eq('rule AI aktif -> instruksi dari ai_rules', 'Jawab singkat.', (string) ($r['json']['data']['instruction'] ?? ''));
 Repo::devices()->delete((int) $d['id']);
 
+
+// ===========================================================================
+// Balasan AI harus tersimpan dengan source = ai, bukan jatuh ke manual
+// ===========================================================================
+T::group('WA BOT AI - sumber balasan AI tersimpan sebagai ai');
+
+$dAiSrc = makeDev(null, $userA);
+$jidAiSrc = '628123000777@s.whatsapp.net';
+$rAiSrc = gwReq('POST', '/api.php/api/v1/gateway/events/message', [
+    'device_code' => $dAiSrc['device_code'],
+    'direction'   => 'out',
+    'sender_jid'  => 'me',
+    'chat_jid'    => $jidAiSrc,
+    'text'        => 'UJI-AI sumber',
+    'message_type' => 'text',
+    'is_reply'    => 1,
+    'source'      => 'ai',
+    'status'      => 'sent',
+], $gwToken);
+T::eq('lapor pesan AI -> 201 (dibuat)', 201, $rAiSrc['code']);
+$sumberAiSrc = Db::fetchValue(
+    "SELECT source FROM messages WHERE device_id = ? AND chat_jid = ? AND text = 'UJI-AI sumber' ORDER BY id DESC LIMIT 1",
+    [(int) $dAiSrc['id'], $jidAiSrc]
+);
+T::eq('pesan AI tersimpan dengan source ai (bukan manual)', 'ai', $sumberAiSrc);
+Db::query('DELETE FROM messages WHERE chat_jid = ?', [$jidAiSrc]);
+Repo::devices()->delete((int) $dAiSrc['id']);
 exit(T::summary());

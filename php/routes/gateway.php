@@ -441,7 +441,7 @@ $R->post('/api/v1/gateway/events/message', function (array $p): void {
     }
 
     $source = Validate::str($body, 'source', 'manual');
-    if (!in_array($source, ['manual', 'api', 'broadcast', 'schedule', 'bot', 'system'], true)) {
+    if (!in_array($source, ['manual', 'api', 'broadcast', 'schedule', 'bot', 'ai', 'system'], true)) {
         $source = 'manual';
     }
 

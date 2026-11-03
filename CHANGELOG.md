@@ -4440,3 +4440,23 @@ ditampilkan terpisah.
 
 ### Belum diuji
 - Tampilan modal di browser dan HP.
+
+## 2026-11-03 - Balasan AI tersimpan sebagai source = ai
+
+Gejala: balasan AI yang sudah terkirim tercatat sebagai `manual`, sehingga terhitung
+sebagai WA Sender. Penyebabnya: daftar sumber yang diizinkan di
+`POST /gateway/events/message` tidak memuat `ai`, jadi nilainya diganti `manual`.
+
+### Yang berubah
+- `php/routes/gateway.php` - `ai` ditambahkan ke daftar sumber.
+- `php/tests/test_ai_bot.php` - test: pesan keluar dengan source ai harus tersimpan
+  sebagai ai. Status balasan create adalah 201.
+
+### Validasi
+- Gagal dulu: pesan tersimpan sebagai `manual`. Setelah perbaikan: lulus.
+- Dibuktikan dengan uji nyata: balasan AI dari device uji sudah terkirim dan
+  `hit_count` ai_bots bertambah.
+- `npm test` lulus, `php tests/run.php` semua lulus.
+
+### Catatan
+- Balasan AI yang sudah terlanjur tersimpan sebagai `manual` tidak diubah otomatis.
