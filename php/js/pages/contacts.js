@@ -243,7 +243,11 @@ function wireContactModal() {
   const pick = $id('cCategoryPick');
   if (pick) pick.onclick = function () { openKategoriModal({ pick: true }); };
   const kAdd = $id('kategoriAdd');
-  if (kAdd) kAdd.onclick = addContactCategory;
+  if (kAdd) kAdd.onclick = openKategoriBaru;
+  const kSimpan = $id('kbSimpan');
+  if (kSimpan) kSimpan.onclick = simpanKategoriBaru;
+  const kNama = $id('kbNama');
+  if (kNama) kNama.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); simpanKategoriBaru(); } };
   refreshCategoryField();
 }
 
@@ -266,22 +270,40 @@ function refreshCategoryControls() {
   refreshCategoryField();
 }
 
-/** Tambah kategori baru dari modal kontak, lalu langsung pilih kategori itu. */
-function addContactCategory() {
-  const nama = window.prompt('Nama kategori baru (maks 32 karakter):', '');
-  if (!nama || !nama.trim()) return;
-  Api.createContactCategory(nama.trim()).then(function (r) {
-    const nilai = (r && r.value) || '';
-    return Api.contactCategories().then(function (list) {
-      CONTACT_CATEGORIES = (Array.isArray(list) ? list : []).map(function (c) { return { value: c.value, label: c.label }; });
-      refreshCategoryControls();
-      const sel = $id('cCategory');
-      if (sel && nilai) sel.value = nilai;
-      Toast.ok('Kategori ditambahkan.');
-      loadKategoriList();
+/** Modal kecil untuk nama kategori baru. Dibuka dari Kelola Kategori dan modal kontak. */
+function openKategoriBaru() {
+  const nama = $id('kbNama');
+  if (nama) nama.value = '';
+  kategoriBaruError('');
+  Modal.open('modalKategoriBaru');
+}
+
+function kategoriBaruError(pesan) {
+  const box = $id('kbError');
+  if (!box) return;
+  box.textContent = pesan || '';
+  box.hidden = !pesan;
+}
+
+function simpanKategoriBaru() {
+  const nama = $id('kbNama');
+  const nilai = nama ? nama.value.trim() : '';
+  if (!nilai) { kategoriBaruError('Nama kategori wajib diisi.'); return; }
+  Api.createContactCategory(nilai).then(function (r) {
+    const baru = (r && r.value) || '';
+    Modal.close('modalKategoriBaru');
+    Toast.ok('Kategori ditambahkan.');
+    return loadKategoriList().then(function () {
+      const modalKontak = $id('modalContact');
+      if (baru && modalKontak && modalKontak.classList.contains('open')) {
+        const field = $id('cCategory');
+        if (field) field.value = baru;
+        refreshCategoryField();
+      }
     });
   }).catch(function (err) {
-    if (err && err.status === 409) Toast.warn('Kategori ini sudah ada.'); else Toast.apiError(err);
+    if (err && err.status === 409) { kategoriBaruError('Kategori ini sudah ada.'); return; }
+    kategoriBaruError((err && err.message) || 'Gagal menyimpan kategori.');
   });
 }
 

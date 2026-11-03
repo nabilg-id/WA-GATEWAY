@@ -4604,3 +4604,15 @@ ditambah atau dihapus.
 
 ### Belum diuji
 - Tampilan dan urutan tumpukan modal di browser.
+
+## 2026-11-03 - Modal Kategori Baru menggantikan dialog prompt
+
+Tombol **+ Kategori baru** di Kelola Kategori (dan di modal daftar kategori kontak) sekarang
+membuka modal sendiri, bukan `window.prompt`. Modal berisi kolom nama (maks 32 karakter),
+pesan bantuan, error inline, dan tombol Batal serta SIMPAN. Enter juga menyimpan.
+
+- Nama kosong menampilkan error di modal. Nama yang sudah ada (409) juga tampil di modal.
+- Kalau dibuka dari modal kontak yang sedang terbuka, kategori baru langsung dipilih.
+- Modal kategori memakai gaya yang sama: header bergradien halus, sudut membulat, dan bayangan.
+
+Belum dilihat di browser.

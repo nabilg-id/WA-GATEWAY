@@ -526,5 +526,22 @@
     </div>
   </div>
 </div>
+<div class="modal-overlay" id="modalKategoriBaru">
+  <div class="modal">
+    <div class="modal-head"><h3>Kategori Baru</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="kbNama">Nama kategori</label>
+        <input type="text" id="kbNama" maxlength="32" placeholder="contoh: Mitra Utama" autocomplete="off">
+        <div class="help">Maksimal 32 karakter. Nama yang sudah ada tidak bisa ditambahkan lagi.</div>
+        <div class="kb-error" id="kbError" role="alert" hidden></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalKategoriBaru">Batal</button>
+      <button class="btn btn-primary" type="button" id="kbSimpan">SIMPAN</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
