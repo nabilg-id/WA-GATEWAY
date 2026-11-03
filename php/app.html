@@ -357,25 +357,6 @@
 </div>
 
 <!-- Detail satu balasan bot (Riwayat Balasan). Isi diisi bot.js setiap kali dibuka. -->
-<div class="modal-overlay" id="modalKategori">
-  <div class="modal">
-    <div class="modal-head"><h3>Kategori Kontak</h3></div>
-    <div class="modal-body" id="kategoriBody"></div>
-    <div class="modal-foot">
-      <button class="btn btn-primary btn-sm" type="button" id="kategoriAdd">+ Kategori baru</button>
-      <button class="btn btn-sm" type="button" data-close="modalKategori">Tutup</button>
-    </div>
-  </div>
-</div>
-<div class="modal-overlay" id="modalKategoriDetail">
-  <div class="modal">
-    <div class="modal-head"><h3>Detail Kategori</h3></div>
-    <div class="modal-body" id="kategoriDetailBody"></div>
-    <div class="modal-foot">
-      <button class="btn btn-primary" type="button" data-close="modalKategoriDetail">Tutup</button>
-    </div>
-  </div>
-</div>
 <div class="modal-overlay" id="modalRuleDetail">
   <div class="modal">
     <div class="modal-head"><h3>Detail Rule</h3></div>
@@ -438,10 +419,10 @@
         <input type="text" id="cName" placeholder="Kosongkan = No Name" maxlength="191">
       </div>
       <div class="form-row">
-        <label for="cCategory">Kategori</label>
+        <label for="cCategoryPick">Kategori</label>
         <div class="inline-field">
-          <select id="cCategory"></select>
-          <button class="btn btn-sm" type="button" id="cCategoryAdd">+ Kategori baru</button>
+          <input type="hidden" id="cCategory">
+          <button class="btn" type="button" id="cCategoryPick" style="flex:1;justify-content:flex-start">Tanpa kategori</button>
         </div>
       </div>
       <div class="form-row">
@@ -526,5 +507,24 @@
 </script>
 <script src="js/app.js"></script>
 
+<div class="modal-overlay" id="modalKategori">
+  <div class="modal">
+    <div class="modal-head"><h3>Kategori Kontak</h3></div>
+    <div class="modal-body" id="kategoriBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary btn-sm" type="button" id="kategoriAdd">+ Kategori baru</button>
+      <button class="btn btn-sm" type="button" data-close="modalKategori">Tutup</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modalKategoriDetail">
+  <div class="modal">
+    <div class="modal-head"><h3>Detail Kategori</h3></div>
+    <div class="modal-body" id="kategoriDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalKategoriDetail">Tutup</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

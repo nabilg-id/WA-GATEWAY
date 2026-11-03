@@ -4587,3 +4587,20 @@ karena padding select lebih besar. Dengan `align-items: center`, keduanya tidak 
   mengikuti tinggi dropdown.
 
 Belum dilihat di browser.
+
+## 2026-11-03 - Kategori di modal kontak memakai modal daftar, bukan dropdown
+
+Di modal Ubah/Buat Kontak, dropdown kategori diganti tombol **Pilih kategori**. Tombol itu
+membuka modal Kategori Kontak yang sama dengan menu Kelola Kategori, dalam mode pilih:
+setiap baris punya tombol **Pilih**, dan ada pilihan **Tanpa kategori**. Detail dan Hapus
+tetap tersedia. Daftar dan label di modal kontak ikut diperbarui setelah kategori
+ditambah atau dihapus.
+
+### Yang berubah
+- `php/app.html` - dropdown `cCategory` diganti input tersembunyi + tombol `cCategoryPick`.
+  Modal kategori dipindah ke akhir `<body>` supaya tampil di atas modal kontak.
+- `php/js/pages/contacts.js` - `openKategoriModal({pick})`, `pilihKategori()`,
+  `refreshCategoryField()`. Mode pilih menampilkan tombol Pilih di tiap baris.
+
+### Belum diuji
+- Tampilan dan urutan tumpukan modal di browser.

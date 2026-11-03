@@ -240,24 +240,19 @@ function contactRow(c) {
 function wireContactModal() {
   const save = $id('cSave');
   if (save) save.onclick = saveContact;
-  const addBtn = $id('cCategoryAdd');
-  if (addBtn) addBtn.onclick = addContactCategory;
+  const pick = $id('cCategoryPick');
+  if (pick) pick.onclick = function () { openKategoriModal({ pick: true }); };
   const kAdd = $id('kategoriAdd');
   if (kAdd) kAdd.onclick = addContactCategory;
-  fillCategoryOptions();
+  refreshCategoryField();
 }
 
-/** Isi dropdown kategori di modal dari daftar terbaru, pertahankan pilihan yang ada. */
-function fillCategoryOptions() {
-  const sel = $id('cCategory');
-  if (!sel) return;
-  const pilihan = sel.value;
-  while (sel.firstChild) sel.removeChild(sel.firstChild);
-  sel.appendChild(el('option', { value: '', text: '- tanpa kategori -' }));
-  CONTACT_CATEGORIES.forEach(function (c) {
-    sel.appendChild(el('option', { value: c.value, text: c.label }));
-  });
-  sel.value = pilihan;
+/** Label tombol pemilih kategori di modal kontak, dari nilai yang tersimpan di input tersembunyi. */
+function refreshCategoryField() {
+  const btn = $id('cCategoryPick');
+  if (!btn) return;
+  const v = val('cCategory');
+  btn.textContent = v ? (contactCategoryLabel(v) || v) : 'Tanpa kategori';
 }
 
 /** Ganti dropdown filter kategori dan dropdown modal setelah daftar berubah. */
@@ -268,7 +263,7 @@ function refreshCategoryControls() {
     baru.value = PageContacts.filter.category || '';
     lama.parentNode.replaceChild(baru, lama);
   }
-  fillCategoryOptions();
+  refreshCategoryField();
 }
 
 /** Tambah kategori baru dari modal kontak, lalu langsung pilih kategori itu. */
@@ -299,6 +294,7 @@ function openContactModal(c) {
   phone.disabled = !!c;
   $id('cName').value = c && contactName(c) !== 'No Name' ? c.display_name : '';
   $id('cCategory').value = (c && c.category) || '';
+  refreshCategoryField();
   $id('cBlacklist').checked = !!(c && Number(c.is_blacklisted) === 1);
   $id('cModalTitle').textContent = c ? 'Ubah Kontak' : 'Buat Kontak';
   Modal.open('modalContact');
@@ -355,9 +351,21 @@ function deleteContact(c) {
 /* ------------------------------------------------------- kelola kategori -- */
 
 /** Modal daftar kategori: nama, jumlah kontak, Detail, dan Hapus. */
-function openKategoriModal() {
+let KATEGORI_MODE = 'kelola';
+
+/** Buka daftar kategori. opts.pick = true dari modal kontak: baris bisa dipilih. */
+function openKategoriModal(opts) {
+  KATEGORI_MODE = opts && opts.pick ? 'pick' : 'kelola';
   Modal.open('modalKategori');
   loadKategoriList();
+}
+
+/** Isi kategori kontak yang sedang diubah, lalu tutup daftar. */
+function pilihKategori(value) {
+  const field = $id('cCategory');
+  if (field) field.value = value || '';
+  refreshCategoryField();
+  Modal.close('modalKategori');
 }
 
 function loadKategoriList() {
@@ -367,7 +375,12 @@ function loadKategoriList() {
     const daftar = Array.isArray(list) ? list : [];
     CONTACT_CATEGORIES = daftar.map(function (c) { return { value: c.value, label: c.label }; });
     refreshCategoryControls();
-    renderInto(body, kategoriTable(daftar));
+    renderInto(body, el('div', {}, [
+      KATEGORI_MODE === 'pick'
+        ? el('div', { style: 'margin-bottom:10px' }, el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { pilihKategori(''); } }, 'Tanpa kategori'))
+        : null,
+      kategoriTable(daftar)
+    ]));
   }).catch(function (err) {
     renderInto(body, errorState(err, loadKategoriList));
   });
@@ -391,6 +404,9 @@ function kategoriTable(list) {
         ]),
         el('td', { 'data-label': 'Jumlah kontak', text: fmtNum(k.usage || 0) }),
         el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+          KATEGORI_MODE === 'pick'
+            ? el('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: function () { pilihKategori(k.value); } }, 'Pilih')
+            : null,
           el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openKategoriDetail(k); } }, 'Detail'),
           el('button', {
             class: 'btn btn-sm btn-danger', type: 'button', disabled: !!k.is_default,
