@@ -1357,6 +1357,74 @@ final class ContactRepo
     /** Kategori tetap: bebas diketik membuat satu kategori terpecah karena salah ketik. */
     public const CATEGORIES = ['pelanggan', 'prospek', 'reseller', 'supplier', 'lainnya'];
 
+    private static bool $categoriesEnsured = false;
+
+    /** Tabel kategori: bawaan dari CATEGORIES, bisa ditambah dari dashboard. */
+    private static function ensureCategories(): void
+    {
+        if (self::$categoriesEnsured) {
+            return;
+        }
+        Db::query("CREATE TABLE IF NOT EXISTS contact_categories (
+            value VARCHAR(32) NOT NULL,
+            label VARCHAR(64) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (value)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        Db::query("INSERT IGNORE INTO contact_categories (value, label) VALUES
+            ('pelanggan', 'Pelanggan'), ('prospek', 'Prospek'), ('reseller', 'Reseller'),
+            ('supplier', 'Supplier'), ('lainnya', 'Lainnya')");
+        self::$categoriesEnsured = true;
+    }
+
+    /** @return array<int,array{value:string,label:string}> */
+    public function categories(): array
+    {
+        self::ensureCategories();
+        return Db::fetchAll('SELECT value, label FROM contact_categories ORDER BY created_at, value');
+    }
+
+    /** @return array<int,string> */
+    public function categoryValues(): array
+    {
+        return array_column($this->categories(), 'value');
+    }
+
+    /**
+     * Tambah kategori baru. Nilai dibuat dari nama (huruf kecil; selain huruf dan
+     * angka jadi '_'). Nama yang sama setelah dinormalisasi ditolak.
+     *
+     * @return array{ok:bool,value?:string,label?:string,error?:string,code?:string}
+     */
+    public function createCategory(string $label): array
+    {
+        self::ensureCategories();
+        $nama = trim((string) preg_replace('/\s+/', ' ', $label));
+        if ($nama === '') {
+            return ['ok' => false, 'code' => 'invalid', 'error' => 'Nama kategori wajib diisi.'];
+        }
+        if (mb_strlen($nama) > 32) {
+            return ['ok' => false, 'code' => 'invalid', 'error' => 'Nama kategori maksimal 32 karakter.'];
+        }
+        $value = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($nama)), '_');
+        if ($value === '') {
+            return ['ok' => false, 'code' => 'invalid', 'error' => 'Nama kategori harus memuat huruf atau angka.'];
+        }
+        if (in_array($value, $this->categoryValues(), true)) {
+            return ['ok' => false, 'code' => 'duplicate', 'error' => 'Kategori ini sudah ada.'];
+        }
+        try {
+            Db::insert('contact_categories', ['value' => $value, 'label' => $nama, 'created_at' => date('Y-m-d H:i:s')]);
+        } catch (PDOException $e) {
+            // Dua permintaan dengan nama sama bisa lolos cek di atas bersamaan; primary key yang menolak.
+            if ($e->getCode() === '23000') {
+                return ['ok' => false, 'code' => 'duplicate', 'error' => 'Kategori ini sudah ada.'];
+            }
+            throw $e;
+        }
+        return ['ok' => true, 'value' => $value, 'label' => $nama];
+    }
+
     /** manual = Contact Management, blast = Blast & Schedule, whatsapp = pesan masuk. */
     public const SOURCES = ['manual', 'blast', 'whatsapp'];
 

@@ -22,11 +22,27 @@ function contact_category(array $body): ?string
     if ($c === '') {
         return null;
     }
-    if (!in_array($c, ContactRepo::CATEGORIES, true)) {
+    if (!in_array($c, Repo::contacts()->categoryValues(), true)) {
         ApiResponse::validation(['fields' => ['category' => 'Kategori tidak dikenal.']]);
     }
     return $c;
 }
+
+$R->get('/api/v1/contacts/categories', function (array $p): void {
+    ApiResponse::ok(Repo::contacts()->categories());
+});
+
+$R->post('/api/v1/contacts/categories', function (array $p): void {
+    $body = Validate::body();
+    $res  = Repo::contacts()->createCategory((string) ($body['label'] ?? ''));
+    if (!$res['ok']) {
+        if (($res['code'] ?? '') === 'duplicate') {
+            ApiResponse::fail($res['error'], 409);
+        }
+        ApiResponse::validation(['fields' => ['label' => $res['error']]]);
+    }
+    ApiResponse::ok(['value' => $res['value'], 'label' => $res['label']]);
+});
 
 $R->post('/api/v1/contacts', function (array $p): void {
     $body   = Validate::body();

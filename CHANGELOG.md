@@ -4518,3 +4518,26 @@ ingin dihubungi lagi. Sebagai gantinya, tiap baris Riwayat punya tombol
 
 ### Belum diuji
 - Tampilan dan klik tombol di browser.
+
+## 2026-11-03 - Kategori kontak bisa ditambah dari Contact Management
+
+Sebelumnya kategori kontak tetap (pelanggan, prospek, reseller, supplier, lainnya).
+Sekarang disimpan di tabel `contact_categories`, dan operator bisa menambah kategori baru.
+
+### Yang berubah
+- `php/lib/repository.php` (ContactRepo) - tabel dibuat otomatis dengan lima kategori
+  bawaan. `categories()`, `categoryValues()`, dan `createCategory()`. Nama dinormalisasi
+  menjadi nilai huruf kecil, dan nama yang sama ditolak (cek di kode dan primary key).
+- `php/routes/contacts.php` - `GET /contacts/categories` dan `POST /contacts/categories`.
+  Validasi kategori kontak sekarang memakai daftar dari database.
+- `php/app.html` dan `php/js/pages/contacts.js` - tombol **+ Kategori baru** di modal kontak.
+  Kategori baru langsung terpilih dan muncul di filter.
+- `php/js/core/api.js` - `contactCategories()` dan `createContactCategory()`.
+
+### Validasi
+- `test_contacts.php` 38/38 (kategori baru tersimpan, muncul di daftar, bawaan tetap ada,
+  nama sama ditolak, nama kosong ditolak).
+- `php tests/run.php` semua lulus. `npm test` lulus.
+
+### Belum diuji
+- Dialog nama kategori memakai `window.prompt`. Tampilan dan alurnya di browser belum dicek.

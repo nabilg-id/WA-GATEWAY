@@ -169,4 +169,22 @@ T::eq('satu orang satu kontak', 1,
 $repo->delete((int) $rowA['id']);
 T::eq('hapus kontak', null, $repo->findById((int) $rowA['id']));
 
+// ---------------------------------------------------------------------------
+// Kategori kontak bisa ditambah dari dashboard (disimpan di database).
+// ---------------------------------------------------------------------------
+T::group('Kategori kontak bisa ditambah');
+
+$labelUji = 'Uji Kat ' . bin2hex(random_bytes(2));
+$hasilBuat = Repo::contacts()->createCategory($labelUji);
+T::eq('kategori baru berhasil dibuat', true, $hasilBuat['ok'] ?? false);
+$nilaiUji = (string) ($hasilBuat['value'] ?? '');
+
+$daftarKat = array_column(Repo::contacts()->categories(), 'value');
+T::ok('kategori baru muncul di daftar', in_array($nilaiUji, $daftarKat, true));
+T::ok('kategori bawaan tetap ada', in_array('pelanggan', $daftarKat, true) && in_array('lainnya', $daftarKat, true));
+T::eq('nama yang sama ditolak (tidak dobel)', false, Repo::contacts()->createCategory($labelUji)['ok'] ?? true);
+T::eq('nama kosong ditolak', false, Repo::contacts()->createCategory('   ')['ok'] ?? true);
+
+Db::query('DELETE FROM contact_categories WHERE value = ?', [$nilaiUji]);
+
 exit(T::summary());

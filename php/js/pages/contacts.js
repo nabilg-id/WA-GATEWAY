@@ -15,7 +15,7 @@
    ========================================================================== */
 
 /** Harus sama dengan ContactRepo::CATEGORIES di PHP. */
-const CONTACT_CATEGORIES = [
+let CONTACT_CATEGORIES = [
   { value: 'pelanggan', label: 'Pelanggan' },
   { value: 'prospek', label: 'Prospek' },
   { value: 'reseller', label: 'Reseller' },
@@ -86,8 +86,13 @@ const PageContacts = {
   load: function () {
     return Promise.all([
       Api.contactStats(),
-      Api.contacts(contactQuery())
+      Api.contacts(contactQuery()),
+      Api.contactCategories().catch(function () { return null; })
     ]).then(function (r) {
+      if (Array.isArray(r[2])) {
+        CONTACT_CATEGORIES = r[2].map(function (c) { return { value: c.value, label: c.label }; });
+        refreshCategoryControls();
+      }
       const stats = $id('contactStats');
       const list = $id('contactList');
       if (stats) renderInto(stats, contactStatsGrid(r[0]));
@@ -234,13 +239,51 @@ function contactRow(c) {
 function wireContactModal() {
   const save = $id('cSave');
   if (save) save.onclick = saveContact;
+  const addBtn = $id('cCategoryAdd');
+  if (addBtn) addBtn.onclick = addContactCategory;
+  fillCategoryOptions();
+}
+
+/** Isi dropdown kategori di modal dari daftar terbaru, pertahankan pilihan yang ada. */
+function fillCategoryOptions() {
   const sel = $id('cCategory');
-  if (sel && !sel.options.length) {
-    sel.appendChild(el('option', { value: '', text: '- tanpa kategori -' }));
-    CONTACT_CATEGORIES.forEach(function (c) {
-      sel.appendChild(el('option', { value: c.value, text: c.label }));
-    });
+  if (!sel) return;
+  const pilihan = sel.value;
+  while (sel.firstChild) sel.removeChild(sel.firstChild);
+  sel.appendChild(el('option', { value: '', text: '- tanpa kategori -' }));
+  CONTACT_CATEGORIES.forEach(function (c) {
+    sel.appendChild(el('option', { value: c.value, text: c.label }));
+  });
+  sel.value = pilihan;
+}
+
+/** Ganti dropdown filter kategori dan dropdown modal setelah daftar berubah. */
+function refreshCategoryControls() {
+  const lama = document.querySelector('select[aria-label="Semua kategori"]');
+  if (lama) {
+    const baru = contactFilterSelect('category', 'Semua kategori', CONTACT_CATEGORIES);
+    baru.value = PageContacts.filter.category || '';
+    lama.parentNode.replaceChild(baru, lama);
   }
+  fillCategoryOptions();
+}
+
+/** Tambah kategori baru dari modal kontak, lalu langsung pilih kategori itu. */
+function addContactCategory() {
+  const nama = window.prompt('Nama kategori baru (maks 32 karakter):', '');
+  if (!nama || !nama.trim()) return;
+  Api.createContactCategory(nama.trim()).then(function (r) {
+    const nilai = (r && r.value) || '';
+    return Api.contactCategories().then(function (list) {
+      CONTACT_CATEGORIES = (Array.isArray(list) ? list : []).map(function (c) { return { value: c.value, label: c.label }; });
+      refreshCategoryControls();
+      const sel = $id('cCategory');
+      if (sel && nilai) sel.value = nilai;
+      Toast.ok('Kategori ditambahkan.');
+    });
+  }).catch(function (err) {
+    if (err && err.status === 409) Toast.warn('Kategori ini sudah ada.'); else Toast.apiError(err);
+  });
 }
 
 function openContactModal(c) {
