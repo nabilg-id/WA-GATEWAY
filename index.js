@@ -12,9 +12,13 @@
  *   4. Mulai worker (kirim pesan dari message_queue)
  *   5. Express minimal untuk /health (dipakai PM2/uptime monitor)
  *
- * Express versi lama (auth, send-message, api/sessions, dashboard, dan
- * folder public/) sudah TIDAK dipakai - semua logika bisnis pindah ke
- * api.php + dashboard di hosting. Express sekarang hanya untuk /health.
+ * Express versi lama (auth, api/sessions, dashboard, dan folder public/)
+ * sudah TIDAK dipakai - semua logika bisnis pindah ke api.php + dashboard
+ * di hosting. Express sekarang hanya untuk /health dan /send-message.
+ *
+ * /send-message TETAP ADA (lihat src/webApi/sendMessageQuery.js) karena
+ * sudah dipakai banyak aplikasi eksternal. Sengaja tanpa token - keputusan
+ * operator, bukan default aman.
  *
  * Folder public/ beserta isinya sudah dihapus: tidak ada express.static,
  * jadi tidak pernah tersaji, dan HTML-nya masih memanggil /api/sessions
@@ -40,6 +44,7 @@ const Worker = require('./src/gateway/worker');
 const ScheduleDispatcher = require('./src/gateway/scheduleDispatcher');
 const bridgeHealth = require('./src/gateway/bridgeHealth');
 const { SessionManager } = require('./src/whatsapp/sessionManager');
+const { sendMessageQuery } = require('./src/webApi/sendMessageQuery');
 
 const app = express();
 app.use(express.json());
@@ -72,6 +77,17 @@ app.get('/health', function (req, res) {
     gateway: cfg.gateway.baseUrl,
     time: new Date().toISOString(),
   });
+});
+
+// ---------------------------------------------------------- send-message ---
+// Kompatibilitas dengan aplikasi eksternal yang sudah berjalan (lihat
+// src/webApi/sendMessageQuery.js). Sengaja tanpa token.
+app.get('/send-message', async function (req, res) {
+  const result = await sendMessageQuery(req.query, {
+    sessionManager: SessionManager,
+    gateway: Gateway,
+  });
+  res.status(result.httpStatus).json(result.body);
 });
 
 // ---------------------------------------------------------------- boot -----

@@ -3,6 +3,50 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## 2026-11-04 - Endpoint GET /send-message dikembalikan (kompatibilitas)
+
+Endpoint ini ada di versi lama proyek (`index.js.bak`) dan dihapus saat
+arsitektur dipindah ke api.php + dashboard di hosting. Ternyata masih dipakai
+banyak aplikasi eksternal yang sudah berjalan, jadi dikembalikan - bentuk
+request dan respons dibuat **persis sama** dengan versi lama supaya aplikasi
+itu tidak perlu diubah.
+
+```
+GET /send-message?device_id=<device_code>&tujuan=<nomor>&pesan=<teks>
+```
+
+(`session=` juga diterima, dan menang atas `device_id=` kalau dua-duanya
+dikirim - sama seperti versi lama.)
+
+**Sengaja tanpa token.** Ini keputusan operator setelah saya sampaikan
+risikonya: nomor dan isi pesan ada di query string (tercatat di log), dan
+siapa pun yang tahu alamat VPS + device_id bisa kirim pesan dari device itu.
+Operator memilih tetap tanpa token karena banyak aplikasi yang sudah
+memanggil endpoint ini tidak bisa diubah sekaligus.
+
+### Yang berubah
+- `src/webApi/sendMessageQuery.js` (baru) - logika murni, dipisah dari
+  `index.js` supaya bisa diuji tanpa Express/Baileys sungguhan. Memakai
+  `SessionManager.get()` untuk cek koneksi dan `sock.sendMessage()` langsung
+  (tidak lewat `message_queue`, jadi tidak kena jeda anti-ban worker - sama
+  seperti versi lama, yang memang mengirim seketika).
+- Pesan yang terkirim lewat jalur ini dilaporkan ke Riwayat/Home dengan
+  `source: 'api'` (tambahan dari versi lama, supaya tidak jadi titik buta
+  operator). Kegagalan lapor tidak menggagalkan respons ke pemanggil.
+- `index.js` - route `GET /send-message` didaftarkan, memanggil modul di atas.
+
+### Test
+- `tests/unit/sendMessageQuery.test.js` (9 test): parameter hilang, device
+  tidak terkoneksi, prioritas `session=` vs `device_id=`, format nomor
+  dengan/tanpa `@`, bentuk respons sukses dan gagal identik dengan versi
+  lama, pelaporan ke Riwayat, dan kegagalan lapor tidak menggagalkan respons.
+- Mutation test: prioritas `session=`/`device_id=` ditukar, format nomor
+  diseragamkan paksa, dan `catch` pada pelaporan dihapus - ketiganya masing-
+  masing membuat 1 assertion gagal. File dipulihkan dan diverifikasi identik
+  setelah setiap mutasi.
+- `npm test`: 530/530 PASS. Tidak ada perubahan di `php/`, jadi
+  `php tests/run.php` tidak dijalankan ulang.
+
 ## Pagination di semua menu daftar
 
 Daftar yang tadinya memuat ratusan data sekaligus sekarang dipaging. Setiap halaman
