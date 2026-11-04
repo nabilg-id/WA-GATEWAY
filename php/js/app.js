@@ -101,6 +101,10 @@
     if (name) name.textContent = u.full_name || u.username;
     if (role) role.textContent = u.role || '';
     if (av) av.textContent = initials(u.full_name || u.username);
+    // Kelola User cuma relevan untuk admin - operator tidak bisa memanggil
+    // endpointnya sama sekali (Auth::requireAdmin di server), jadi
+    // menyembunyikan menunya mencegah kebingungan, bukan sekadar kosmetik.
+    $all('.admin-only').forEach(function (el) { el.hidden = u.role !== 'admin'; });
   }
 
   /* --------------------------------------------------------------- init -- */
@@ -156,6 +160,7 @@ Router.register('/blast', PageBlast);
       Router.register('/contacts', PageContacts);
       Router.register('/antrean', PageAntrean);
       Router.register('/pengaturan', PagePengaturan);
+      Router.register('/users', PageUsers);
 
       Router.init('outlet');
 

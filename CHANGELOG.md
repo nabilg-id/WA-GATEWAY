@@ -3,6 +3,60 @@
 Riwayat perubahan dari konsep awal sampai sekarang. Bagian paling atas
 menyimpan entri terbaru.
 
+## 2026-11-04 - Kelola User (admin): tambah/ubah user dari dashboard
+
+Sebelumnya satu-satunya cara menambah akun adalah lewat form daftar publik,
+dan di sana hanya akun pertama yang jadi admin - sisanya selalu operator.
+**Aturan itu TIDAK diubah**: itu satu-satunya pertahanan yang membuat
+pendaftaran publik yang selalu terbuka tetap aman (lihat komentar di
+`Auth::register()`). Membuat semua pendaftar jadi admin akan memberi akses
+admin penuh ke siapa pun yang menemukan URL daftar.
+
+Sebagai gantinya: admin sekarang bisa tambah dan ubah user **dari dalam
+dashboard** (menu profil → Kelola User), dengan role dipilih langsung saat
+itu - jalur ini terkunci di belakang `Auth::requireAdmin()`, bukan terbuka
+ke publik.
+
+### Penjagaan paling penting
+**Admin aktif terakhir tidak bisa diturunkan jadi operator atau
+dinonaktifkan** - baik oleh dirinya sendiri maupun admin lain. Tanpa
+penjagaan ini, sistem bisa berakhir tanpa admin sama sekali, dan tidak ada
+yang bisa memulihkannya karena endpoint inilah satu-satunya jalan membuat
+admin baru.
+
+Di frontend, role dan status dikunci di modal kalau yang diedit adalah akun
+yang sedang login sendiri - mencegah operator mencoba menguncinya sebelum
+sempat mendapat pesan error dari server.
+
+### Yang berubah
+- `php/lib/auth.php` - `validateCredentials()` (dipakai bersama `register()`
+  dan `createByAdmin()`), `createByAdmin()`, `updateByAdmin()`, `listAll()`.
+- `php/routes/auth.php` - `GET/POST /accounts`, `PUT /accounts/{id}`.
+  Endpoint `GET /users` (dipakai dropdown pemilik device) tidak diubah.
+- `php/js/pages/users.js` (baru) - halaman daftar, modal tambah/edit.
+- `php/app.html` - menu "Kelola User" di menu profil (hidden default, admin
+  saja), modal `#modalUserAccount`.
+- `php/js/app.js` - route `/users`, toggle `.admin-only` dari role user.
+
+### Validasi
+- `php/tests/test_user_accounts.php` (24 assertion): buat admin/operator,
+  role tidak dikenal ditolak, username ganda ditolak, `listAll()`
+  menyertakan user disabled, reset password, dan penjagaan admin aktif
+  terakhir (termasuk kasus admin lain ada tapi statusnya disabled).
+- `tests/unit/userAccountsUi.test.js` (9 test): elemen modal, kunci
+  username saat edit, kunci role/status untuk akun sendiri, tidak
+  mengirim field yang dikunci.
+- Mutation test: pemeriksaan "admin aktif lain" dihapus di backend -> 2
+  assertion gagal. Pemeriksaan "diri sendiri" dihapus di frontend -> 1 test
+  gagal. Kedua file dipulihkan dan diverifikasi identik.
+- Diperbaiki saat mengerjakan ini: `tests/unit/sidebarNav.test.js` mengunci
+  isi menu profil persis `[/template, /antrean, /pengaturan]` - diperbarui
+  menyertakan `/users`.
+- `npm test`: 539/539 PASS. `php tests/run.php`: SEMUA SUITE LULUS.
+
+### Belum diuji
+- Tampilan modal dan menu profil di browser sungguhan.
+
 ## 2026-11-04 - Endpoint GET /send-message dikembalikan (kompatibilitas)
 
 Endpoint ini ada di versi lama proyek (`index.js.bak`) dan dihapus saat

@@ -214,6 +214,79 @@ $R->get('/api/v1/users', function (array $p): void {
     ApiResponse::ok($out);
 });
 
+// ===========================================================================
+// Kelola User (admin) - tambah/ubah user dari dashboard, BUKAN pendaftaran
+// publik. Role boleh dipilih langsung di sini karena pemanggilnya sudah
+// lolos Auth::requireAdmin(); endpoint pendaftaran publik (/auth/register)
+// tidak pernah menerima role dari request.
+// ===========================================================================
+
+/** Semua user, apa pun statusnya - beda dari /users di atas (hanya active). */
+$R->get('/api/v1/accounts', function (array $p): void {
+    Auth::requireAdmin();
+    ApiResponse::ok(Auth::listAll());
+});
+
+$R->post('/api/v1/accounts', function (array $p): void {
+    Auth::requireAdmin();
+    Auth::requireCsrf();
+
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown(
+        $body,
+        ['username', 'password', 'full_name', 'role'],
+        ['username', 'password', 'role']
+    );
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $res = Auth::createByAdmin(
+        trim(Validate::str($body, 'username')),
+        (string) ($body['password'] ?? ''),
+        mb_substr(trim(Validate::str($body, 'full_name', '')), 0, 128),
+        (string) ($body['role'] ?? '')
+    );
+    if (!$res['ok']) {
+        if (!empty($res['fields'])) {
+            ApiResponse::validation(['fields' => $res['fields']]);
+        }
+        ApiResponse::fail($res['error'], 422);
+    }
+
+    Audit::log('user.created', 'users', (string) $res['id'], ['role' => $res['role']]);
+    ApiResponse::ok(['id' => $res['id'], 'role' => $res['role']]);
+});
+
+$R->put('/api/v1/accounts/{id}', function (array $p): void {
+    Auth::requireAdmin();
+    Auth::requireCsrf();
+
+    $body   = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['full_name', 'role', 'status', 'new_password']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $fields = [];
+    foreach (['full_name', 'role', 'status', 'new_password'] as $k) {
+        if (array_key_exists($k, $body)) {
+            $fields[$k] = $body[$k];
+        }
+    }
+
+    $res = Auth::updateByAdmin((int) $p['id'], $fields);
+    if (!$res['ok']) {
+        if (!empty($res['fields'])) {
+            ApiResponse::validation(['fields' => $res['fields']]);
+        }
+        ApiResponse::fail($res['error'], 422);
+    }
+
+    Audit::log('user.updated', 'users', (string) $p['id'], ['fields' => array_keys($fields)]);
+    ApiResponse::ok(['message' => 'User diperbarui.']);
+});
+
 /**
  * Simpan atau hapus API key Gemini milik user yang sedang login.
  *

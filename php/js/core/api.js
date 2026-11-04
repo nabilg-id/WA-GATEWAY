@@ -280,6 +280,11 @@ const Api = {
   // tidak pernah memuat api_token maupun kunci Gemini milik siapa pun.
   users() { return Api.get('/users'); },
 
+  // ------------------------------------------------------- kelola user -----
+  accounts() { return Api.get('/accounts'); },
+  createAccount(data) { return Api.post('/accounts', data); },
+  updateAccount(id, data) { return Api.put('/accounts/' + encodeURIComponent(id), data); },
+
   // ------------------------------------------------------------ messages ---
 
   messages(params) { return Api.get('/messages' + qs(params)); },

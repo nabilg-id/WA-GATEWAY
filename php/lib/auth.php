@@ -160,6 +160,37 @@ final class Auth
     }
 
     /**
+     * Validasi username + password. Dipakai register() (pendaftaran publik)
+     * dan createByAdmin() (dibuat admin dari dashboard) supaya aturannya
+     * tidak pernah berbeda di dua jalur. Berhenti di kegagalan pertama,
+     * sama seperti urutan pengecekan lama di register().
+     *
+     * @return array{username?:string,password?:string}
+     */
+    private static function validateCredentials(string $username, string $password): array
+    {
+        // Titik dan underscore ikut karena device_code boleh keduanya, dan
+        // memakai aturan yang sama membuat tidak ada dua IEC berbeda.
+        if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $username)) {
+            return ['username' => 'Username 3-64 karakter: huruf, angka, titik, underscore, atau strip.'];
+        }
+        if (preg_match('/^\.+$/', $username)) {
+            return ['username' => 'Username tidak boleh hanya berisi titik.'];
+        }
+        if (strlen($password) < 8) {
+            return ['password' => 'Password minimal 8 karakter.'];
+        }
+        if (strlen($password) > 200) {
+            // bcrypt hanya memakai 72 byte; lebih dari itu dipotong diam-diam.
+            return ['password' => 'Password maksimal 200 karakter.'];
+        }
+        if (strcasecmp($password, $username) === 0) {
+            return ['password' => 'Password tidak boleh sama dengan username.'];
+        }
+        return [];
+    }
+
+    /**
      * Buat akun baru.
      *
      * PENTING soal role:
@@ -180,29 +211,9 @@ final class Auth
     ): array {
         $fail = ['ok' => false, 'error' => '', 'fields' => [], 'id' => 0];
 
-        // Validasi username: 3-64 karakter, huruf/angka/underscore/titik.
-        // Titik dan underscore ikut karena device_code boleh keduanya, dan
-        // memakai aturan yang sama membuat tidak ada dua IEC berbeda.
-        if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $username)) {
-            $fail['fields']['username'] = 'Username 3-64 karakter: huruf, angka, titik, underscore, atau strip.';
-            return $fail;
-        }
-        if (preg_match('/^\.+$/', $username)) {
-            $fail['fields']['username'] = 'Username tidak boleh hanya berisi titik.';
-            return $fail;
-        }
-
-        if (strlen($password) < 8) {
-            $fail['fields']['password'] = 'Password minimal 8 karakter.';
-            return $fail;
-        }
-        if (strlen($password) > 200) {
-            // bcrypt hanya memakai 72 byte; lebih dari itu dipotong diam-diam.
-            $fail['fields']['password'] = 'Password maksimal 200 karakter.';
-            return $fail;
-        }
-        if (strcasecmp($password, $username) === 0) {
-            $fail['fields']['password'] = 'Password tidak boleh sama dengan username.';
+        $credFields = self::validateCredentials($username, $password);
+        if ($credFields !== []) {
+            $fail['fields'] = $credFields;
             return $fail;
         }
 
@@ -257,6 +268,171 @@ final class Auth
         $fail['ok']  = true;
         $fail['id']  = $id;
         $fail['role'] = $role;
+        return $fail;
+    }
+
+    /**
+     * Semua user, apa pun statusnya (termasuk disabled) - untuk halaman
+     * Kelola User. Beda dari endpoint /users lama yang hanya active, dipakai
+     * untuk dropdown pemilik device.
+     *
+     * @return array<int,array{id:int,username:string,full_name:?string,role:string,status:string,created_at:string}>
+     */
+    public static function listAll(): array
+    {
+        $rows = Db::fetchAll(
+            'SELECT id, username, full_name, role, status, created_at FROM users ORDER BY username ASC'
+        );
+        return array_map(static function (array $r): array {
+            return [
+                'id'         => (int) $r['id'],
+                'username'   => (string) $r['username'],
+                'full_name'  => $r['full_name'],
+                'role'       => (string) $r['role'],
+                'status'     => (string) $r['status'],
+                'created_at' => (string) $r['created_at'],
+            ];
+        }, $rows);
+    }
+
+    /**
+     * Buat user dari dashboard admin. Beda dari register(): role boleh
+     * dipilih langsung lewat parameter, karena pemanggil sudah lolos
+     * Auth::requireAdmin() di level route - bukan dari pendaftaran publik.
+     *
+     * @return array{ok:bool,error?:string,fields?:array<string,string>,id?:int,role?:string}
+     */
+    public static function createByAdmin(string $username, string $password, string $fullName, string $role): array
+    {
+        $fail = ['ok' => false, 'error' => '', 'fields' => [], 'id' => 0];
+
+        if (!in_array($role, ['admin', 'operator'], true)) {
+            $fail['fields']['role'] = 'Role harus admin atau operator.';
+            return $fail;
+        }
+
+        $credFields = self::validateCredentials($username, $password);
+        if ($credFields !== []) {
+            $fail['fields'] = $credFields;
+            return $fail;
+        }
+
+        $exists = Db::fetchOne('SELECT id FROM users WHERE username = ? LIMIT 1', [$username]);
+        if ($exists !== null) {
+            $fail['fields']['username'] = 'Username sudah dipakai.';
+            return $fail;
+        }
+
+        $hash = password_hash($password, PASSWORD_BCRYPT);
+        if ($hash === false) {
+            $fail['error'] = 'Gagal membuat hash password.';
+            return $fail;
+        }
+
+        try {
+            $id = Db::insert('users', [
+                'username'      => $username,
+                'password_hash' => $hash,
+                'full_name'     => $fullName !== '' ? $fullName : null,
+                'role'          => $role,
+                'status'        => 'active',
+                'created_at'    => date('Y-m-d H:i:s'),
+            ]);
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                $fail['fields']['username'] = 'Username sudah dipakai.';
+                return $fail;
+            }
+            throw $e;
+        }
+
+        $fail['ok']   = true;
+        $fail['id']   = $id;
+        $fail['role'] = $role;
+        return $fail;
+    }
+
+    /**
+     * Ubah data user lain dari dashboard admin. Username TIDAK bisa diubah
+     * di sini - itu identitas login, dan mengubahnya tanpa alasan kuat cuma
+     * menambah risiko salah ketik yang mengunci orang dari akunnya sendiri.
+     *
+     * Admin aktif terakhir TIDAK BOLEH diturunkan jadi operator atau
+     * dinonaktifkan lewat perubahan ini. Tanpa penjagaan ini, sistem bisa
+     * berakhir tanpa admin sama sekali - dan endpoint inilah satu-satunya
+     * jalan membuat admin baru, jadi tidak akan ada yang bisa memulihkannya.
+     *
+     * @param array{full_name?:string,role?:string,status?:string,new_password?:string} $fields
+     * @return array{ok:bool,error?:string,fields?:array<string,string>}
+     */
+    public static function updateByAdmin(int $userId, array $fields): array
+    {
+        $fail = ['ok' => false, 'error' => '', 'fields' => []];
+
+        $user = Db::fetchOne('SELECT id, role, status FROM users WHERE id = ? LIMIT 1', [$userId]);
+        if ($user === null) {
+            $fail['error'] = 'User tidak ditemukan.';
+            return $fail;
+        }
+
+        $roleBaru   = array_key_exists('role', $fields) ? (string) $fields['role'] : $user['role'];
+        $statusBaru = array_key_exists('status', $fields) ? (string) $fields['status'] : $user['status'];
+
+        if (array_key_exists('role', $fields) && !in_array($roleBaru, ['admin', 'operator'], true)) {
+            $fail['fields']['role'] = 'Role harus admin atau operator.';
+            return $fail;
+        }
+        if (array_key_exists('status', $fields) && !in_array($statusBaru, ['active', 'disabled'], true)) {
+            $fail['fields']['status'] = 'Status harus active atau disabled.';
+            return $fail;
+        }
+
+        $jadiNonAdmin = $user['role'] === 'admin' && ($roleBaru !== 'admin' || $statusBaru !== 'active');
+        if ($jadiNonAdmin) {
+            $adminAktifLain = (int) Db::fetchValue(
+                "SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active' AND id != ?",
+                [$userId]
+            );
+            if ($adminAktifLain === 0) {
+                $fail['error'] = 'Tidak bisa menurunkan atau menonaktifkan admin aktif terakhir.';
+                return $fail;
+            }
+        }
+
+        $set = [];
+        if (array_key_exists('full_name', $fields)) {
+            $nama = mb_substr(trim((string) $fields['full_name']), 0, 128);
+            $set['full_name'] = $nama !== '' ? $nama : null;
+        }
+        if (array_key_exists('role', $fields)) {
+            $set['role'] = $roleBaru;
+        }
+        if (array_key_exists('status', $fields)) {
+            $set['status'] = $statusBaru;
+        }
+        if (!empty($fields['new_password'])) {
+            $pw = (string) $fields['new_password'];
+            if (strlen($pw) < 8) {
+                $fail['fields']['new_password'] = 'Password minimal 8 karakter.';
+                return $fail;
+            }
+            if (strlen($pw) > 200) {
+                $fail['fields']['new_password'] = 'Password maksimal 200 karakter.';
+                return $fail;
+            }
+            $hash = password_hash($pw, PASSWORD_BCRYPT);
+            if ($hash === false) {
+                $fail['error'] = 'Gagal membuat hash password.';
+                return $fail;
+            }
+            $set['password_hash'] = $hash;
+        }
+
+        if ($set !== []) {
+            Db::update('users', $userId, $set);
+        }
+
+        $fail['ok'] = true;
         return $fail;
     }
 

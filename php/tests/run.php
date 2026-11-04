@@ -41,6 +41,7 @@ $suites = [
     ['file' => __DIR__ . '/test_pagination.php', 'label' => 'Pagination daftar: template, riwayat bot, LIST RULE'],
     ['file' => __DIR__ . '/test_gemini_reveal.php', 'label' => 'Kunci Gemini (lihat setelah password)'],
     ['file' => __DIR__ . '/test_contacts.php', 'label' => 'Contact Management (repo)'],
+    ['file' => __DIR__ . '/test_user_accounts.php', 'label' => 'Kelola User (admin: tambah/ubah, penjagaan admin terakhir)'],
     ['file' => __DIR__ . '/test_dispatch_safety.php', 'label' => 'Dispatch jadwal (kuota + blacklist)'],
     ['file' => __DIR__ . '/test_safety.php',   'label' => 'Keamanan + endpoint destruktif'],
 ];
