@@ -263,6 +263,9 @@ final class GoogleAuth
         if ($user === null) {
             // Hitung total user: jika belum ada akun, user pertama jadi admin
             $totalUsers = (int) Db::fetchValue('SELECT COUNT(*) FROM users');
+            if ($totalUsers > 0 && class_exists('Auth', false) && method_exists('Auth', 'registrationAllowed') && !Auth::registrationAllowed()) {
+                return ['ok' => false, 'error' => 'Pendaftaran akun baru sedang ditutup. Minta admin membuatkan akun lewat Kelola User.'];
+            }
             $role = ($totalUsers === 0) ? 'admin' : 'operator';
 
             // Generate username unik dari bagian sebelum @ pada email

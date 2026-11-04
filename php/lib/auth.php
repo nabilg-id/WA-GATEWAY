@@ -191,6 +191,23 @@ final class Auth
     }
 
     /**
+     * Apakah form daftar publik (index.html) masih menerima akun baru.
+     *
+     * Bawaan TERBUKA - termasuk kalau baris ALLOW_REGISTER belum ada sama
+     * sekali di tabel settings (instalasi lama yang belum menjalankan
+     * schema.sql terbaru). Hanya admin yang bisa menutupnya lewat
+     * Pengaturan > Operasional, dan hanya admin pula yang bisa membukanya
+     * lagi - keduanya lewat Settings::set(), bukan di sini.
+     *
+     * TIDAK memengaruhi createByAdmin(): itu jalur terpisah yang sudah
+     * terkunci di belakang Auth::requireAdmin(), bukan form publik.
+     */
+    public static function registrationAllowed(): bool
+    {
+        return Settings::get('ALLOW_REGISTER', '1') !== '0';
+    }
+
+    /**
      * Buat akun baru.
      *
      * PENTING soal role:
@@ -210,6 +227,11 @@ final class Auth
         string $fullName = ''
     ): array {
         $fail = ['ok' => false, 'error' => '', 'fields' => [], 'id' => 0];
+
+        if (!self::registrationAllowed()) {
+            $fail['error'] = 'Pendaftaran akun baru sedang ditutup. Minta admin membuatkan akun lewat Kelola User.';
+            return $fail;
+        }
 
         $credFields = self::validateCredentials($username, $password);
         if ($credFields !== []) {

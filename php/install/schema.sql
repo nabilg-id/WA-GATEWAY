@@ -466,6 +466,9 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- Nilai anti-ban mengikuti acuan repo Pramtoxz/wa-gateway v4.3.2
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO `settings` (`skey`, `svalue`) VALUES
+  -- Pendaftaran akun baru (form daftar publik). Bawaan terbuka; hanya
+  -- admin yang bisa menutupnya lewat Pengaturan > Operasional.
+  ('ALLOW_REGISTER',           '1'),
   ('MESSAGE_DELAY_MIN',         '3000'),
   ('MESSAGE_DELAY_MAX',         '7000'),
   ('MAX_MESSAGES_PER_MINUTE',   '20'),

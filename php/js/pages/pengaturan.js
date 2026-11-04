@@ -233,47 +233,70 @@ function addPmOwner() {
   }).catch(Toast.apiError);
 }
 
+function buildAccountCard(me) {
+  return settingModal('akun', 'Akun',
+    'Login sebagai ' + me.username + ' · password dan kunci Gemini', [
+    el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: 'Username' }),
+      el('span', { class: 'v', text: me.username })
+    ]),
+    el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: 'Nama lengkap' }),
+      el('span', { class: 'v', text: me.full_name || '-' })
+    ]),
+    el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: 'Peran' }),
+      el('span', { class: 'v', text: me.role })
+    ]),
+    el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: 'Login terakhir' }),
+      el('span', { class: 'v', text: me.last_login ? fmtDateTime(me.last_login) : '-' })
+    ]),
+    geminiKeyBlock(me)
+  ], [
+    el('button', {
+      class: 'btn', type: 'button',
+      onclick: function () {
+        $id('mPwOld').value = '';
+        $id('mPwNew').value = '';
+        $id('mPwConf').value = '';
+        $id('mPwSubmit').disabled = false;
+        Modal.open('modalPassword');
+      }
+    }, [icon('key', 13), 'Ganti Password'])
+  ]);
+}
+
 const PagePengaturan = {
   title: 'Pengaturan',
   sub: 'Anti-ban, token bridge, keamanan, dan audit',
 
   async render() {
-    const [settings, me] = await Promise.all([Api.settings(), Api.me()]);
-
+    // me dulu, SENDIRIAN: operator tidak boleh memanggil Api.settings()
+    // sama sekali (Auth::requireAdmin di server) - memanggilnya lebih dulu
+    // lewat Promise.all dulu membuat render() gagal total untuk operator,
+    // sebelum sempat tahu dia cuma perlu bagian Akun.
+    const me = await Api.me();
     setHeadActions(null);
 
-    /* ---------- akun ---------- */
-    const accountCard = settingModal('akun', 'Akun',
-      'Login sebagai ' + me.username + ' · password dan kunci Gemini', [
-      el('div', { class: 'kv' }, [
-        el('span', { class: 'k', text: 'Username' }),
-        el('span', { class: 'v', text: me.username })
-      ]),
-      el('div', { class: 'kv' }, [
-        el('span', { class: 'k', text: 'Nama lengkap' }),
-        el('span', { class: 'v', text: me.full_name || '-' })
-      ]),
-      el('div', { class: 'kv' }, [
-        el('span', { class: 'k', text: 'Peran' }),
-        el('span', { class: 'v', text: me.role })
-      ]),
-      el('div', { class: 'kv' }, [
-        el('span', { class: 'k', text: 'Login terakhir' }),
-        el('span', { class: 'v', text: me.last_login ? fmtDateTime(me.last_login) : '-' })
-      ]),
-      geminiKeyBlock(me)
-    ], [
-      el('button', {
-        class: 'btn', type: 'button',
-        onclick: function () {
-          $id('mPwOld').value = '';
-          $id('mPwNew').value = '';
-          $id('mPwConf').value = '';
-          $id('mPwSubmit').disabled = false;
-          Modal.open('modalPassword');
+    const accountCard = buildAccountCard(me);
+
+    if (me.role !== 'admin') {
+      const node = el('div', {}, [
+        el('div', { class: 'grid setting-grid' }, [accountCard.tile]),
+        accountCard.overlay
+      ]);
+      return {
+        node: node,
+        ctx: {},
+        mount: function () {
+          wirePasswordChange();
+          return function () {};
         }
-      }, [icon('key', 13), 'Ganti Password'])
-    ]);
+      };
+    }
+
+    const settings = await Api.settings();
 
     /* ---------- WA pemilik ---------- */
     const ownerCard = settingModal('owner', 'WA Pemilik',
@@ -462,6 +485,16 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
 
     const opsCard = settingModal('ops', 'Operasional',
       'Rate limit, retensi, dan status offline', [
+      el('div', { class: 'form-row', style: 'margin-bottom:12px' }, [
+        el('label', { text: 'Pendaftaran akun baru', for: 'set_ALLOW_REGISTER' }),
+        el('select', { id: 'set_ALLOW_REGISTER' }, [
+          el('option', { value: '1', selected: settings.ALLOW_REGISTER !== '0' ? 'selected' : null },
+            'Terbuka (siapa pun bisa membuat akun dari login)'),
+          el('option', { value: '0', selected: settings.ALLOW_REGISTER === '0' ? 'selected' : null },
+            'Ditutup (hanya admin yang bisa membuat akun di Kelola User)')
+        ]),
+        el('div', { class: 'help', text: 'Bawaan terbuka. Jika ditutup, form pendaftaran di halaman login dinonaktifkan di server.' })
+      ]),
       el('div', { class: 'form-grid' }, opsFields.map(function (f) {
         return el('div', { class: 'form-row' }, [
           el('label', { text: f.label, for: 'set_' + f.key }),
@@ -600,8 +633,9 @@ function applySchedulePreset(sec) {
 
 function wirePengaturan() {
   const need = ['btnSaveAntiBan', 'btnSaveSchedule', 'btnSaveOps',
-                'btnSaveHumanTyping', 'mPwSubmit']
+                'btnSaveHumanTyping']
     .map(function (id) { return $id(id); });
+  wirePasswordChange();
   if (need.some(function (n) { return !n; })) {
     console.warn('[pengaturan] markup kontrol tidak ditemukan, handler dilewati');
     return;
@@ -635,9 +669,9 @@ function wirePengaturan() {
   }
 
   $id('btnSaveOps').addEventListener('click', function () {
-    const keys = ['ADMIN_RATE_LIMIT', 'GATEWAY_RATE_LIMIT', 'RETENTION_DAYS',
+    const keys = ['ALLOW_REGISTER', 'ADMIN_RATE_LIMIT', 'GATEWAY_RATE_LIMIT', 'RETENTION_DAYS',
                   'OFFLINE_AFTER_SEC', 'CLAIM_TIMEOUT_SEC'];
-    saveSettings(keys, this);
+    saveSettings(keys, this, 0);
   });
 
   $id('btnSaveHumanTyping').addEventListener('click', function () {
@@ -649,7 +683,14 @@ function wirePengaturan() {
     saveSettings(keys, this, 0);
   });
 
-  $id('mPwSubmit').addEventListener('click', function () {
+}
+
+/** Ganti password. Dipisah dari wirePengaturan() supaya tetap jalan di
+ * tampilan terbatas operator, yang tidak punya tombol admin-only lain. */
+function wirePasswordChange() {
+  const btnEl = $id('mPwSubmit');
+  if (!btnEl) return;
+  btnEl.addEventListener('click', function () {
     const btn = this;
     const oldP = $id('mPwOld').value;
     const newP = $id('mPwNew').value;

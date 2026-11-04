@@ -100,13 +100,13 @@ function homeGrid(d) {
     ] }
   ];
 
-  return el('div', { class: 'grid grid-2' }, cards.map(homeCard));
+  return el('div', { class: 'grid grid-2 home-grid' }, cards.map(homeCard));
 }
 
 function homeCard(c) {
-  return el('div', { class: 'card' }, [
+  return el('div', { class: 'card home-card' }, [
     el('div', { class: 'card-head' }, [
-      el('h3', { text: c.title }),
+      el('h3', { text: c.title, title: c.title }),
       el('div', { class: 'card-tools' }, [
         el('span', { class: 'badge ' + (c.attention ? 'badge-warn' : 'badge-ok'),
           text: c.attention ? 'Perlu dicek' : 'Normal' }),

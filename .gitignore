@@ -106,5 +106,7 @@ tidak_dipakai/
 design-system/
 # Skrip debug untuk mereproduksi bug impor; tidak dipakai saat runtime.
 php/tests/repro_import.php
-# WIP: test pendaftaran yang belum selesai dan belum diputuskan.
-php/tests/test_register_switch.php
+
+# Arsip build / deploy lokal
+*.zip
+FILEZILA/

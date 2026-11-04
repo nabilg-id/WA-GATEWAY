@@ -98,6 +98,7 @@ final class Settings
     public static function writableKeys(): array
     {
         return [
+            'ALLOW_REGISTER',
             'MESSAGE_DELAY_MIN',
             'MESSAGE_DELAY_MAX',
             'MAX_MESSAGES_PER_MINUTE',

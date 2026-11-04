@@ -38,11 +38,10 @@ test('modal ada di dalam node halaman, tidak ditempel ke document.body', () => {
   assert.ok(!/buildModal\(/.test(SRC));
 });
 
-test('checkbox pendaftaran yang tidak pernah tersimpan sudah dihapus', () => {
-  // ALLOW_REGISTER tidak ada di Settings::writableKeys dan tidak dibaca
-  // server mana pun - pendaftaran selalu dibuka. Checkbox yang mengaku
-  // menyembunyikan form Daftar menyesatkan operator.
-  assert.ok(!/ALLOW_REGISTER/.test(SRC));
+test('saklar pendaftaran akun (ALLOW_REGISTER) tersambung di Operasional', () => {
+  // ALLOW_REGISTER kini ada di Settings::writableKeys dan diatur lewat dropdown Operasional.
+  assert.ok(/ALLOW_REGISTER/.test(SRC), 'kunci ALLOW_REGISTER ada di pengaturan');
+  assert.ok(/id: 'set_ALLOW_REGISTER'/.test(SRC), 'elemen kontrol set_ALLOW_REGISTER ada');
 });
 
 // ---------------------------------------------------------------------------

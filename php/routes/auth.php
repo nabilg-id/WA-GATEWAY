@@ -93,13 +93,14 @@ $R->get('/api/v1/auth/register-status', function (array $p): void {
     // Endpoint publik tanpa session: halaman login memakainya untuk
     // memutuskan apakah form daftar ditampilkan.
     //
-    // Pendaftaran selalu dibuka. Endpoint ini cuma memberi tahu apakah
-    // ini instalasi baru (belum ada akun sama sekali), supaya UI bisa
-    // menjelaskan bahwa orang pertama ini akan jadi admin.
+    // Bawaan terbuka, bisa ditutup admin lewat Pengaturan > Operasional
+    // (ALLOW_REGISTER). Saklarnya ditegakkan di Auth::register() sendiri -
+    // nilai 'open' di sini hanya untuk UI, menyembunyikan form tidak pernah
+    // jadi satu-satunya pertahanan.
     $total = (int) Db::fetchValue('SELECT COUNT(*) FROM users');
 
     ApiResponse::ok([
-        'open'       => true,
+        'open'       => Auth::registrationAllowed(),
         'first_user' => ($total === 0),
     ]);
 });

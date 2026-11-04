@@ -531,6 +531,29 @@ a:hover { text-decoration: underline; }
   margin-left: auto;
 }
 
+/* Kartu ringkasan di Home: judul dan tombol aksi (Normal + Buka) selalu sejajar
+   di satu baris, tidak boleh patah ke bawah hanya karena nama menu panjang
+   seperti Contact Management. */
+.home-card .card-head {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.home-card .card-head h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.home-card .card-tools {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
 .card-tools input[type="search"] { width: 200px; }
 .card-tools select { width: auto; min-width: 120px; padding: 7px 10px; font-size: 0.82rem; }
 /* Filter tanggal: ikon + label Dari/Sampai + input. Teks mm/dd/yyyy hanya
