@@ -774,6 +774,20 @@ final class AiRuleRepo
     /**
      * @return array<string,mixed>
      */
+    public function update(int $id, string $instruction): array
+    {
+        $rule = $this->findById($id);
+        if ($rule === null) {
+            return [];
+        }
+        Db::update("ai_rules", $id, [
+            "instruction" => trim($instruction),
+            "updated_at"  => date("Y-m-d H:i:s"),
+        ]);
+        $this->sync((int) $rule["device_id"]);
+        return $this->findById($id) ?? [];
+    }
+
     public function setActive(int $id, bool $active): array
     {
         $rule = $this->findById($id);

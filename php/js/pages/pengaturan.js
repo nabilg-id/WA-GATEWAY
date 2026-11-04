@@ -26,18 +26,35 @@
    -------------------------------------------------------------------- */
 function geminiKeyBlock(me) {
   const sudah = !!(me && me.gemini_key_set);
+  const aiUsage = (me && me.ai_usage) || { today_hits: 0, daily_limit: 1500, percent: 0, is_limit: false };
 
   const input = el('input', {
     type: 'password', id: 'gemKey', autocomplete: 'off',
     placeholder: sudah ? 'Sudah diisi - ketik untuk mengganti' : 'Tempel dari Google AI Studio'
   });
 
+  // Komponen Progress Bar & Status Kuota
+  const barColor = aiUsage.percent >= 90 ? '#ef4444' : (aiUsage.percent >= 70 ? '#f59e0b' : '#10b981');
+  const usageBlock = sudah ? el('div', { class: 'gem-usage', style: 'margin-top:12px;padding:10px;background:var(--bg-subtle, rgba(255,255,255,0.04));border-radius:6px;border:1px solid var(--border)' }, [
+    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px' }, [
+      el('span', { style: 'font-weight:600' }, 'Kuota Harian AI (Gemini Free)'),
+      el('span', { style: 'font-weight:600;color:' + barColor }, aiUsage.today_hits + ' / ' + aiUsage.daily_limit + ' req (' + aiUsage.percent + '%)')
+    ]),
+    el('div', { style: 'height:8px;background:var(--border);border-radius:4px;overflow:hidden;width:100%' }, [
+      el('div', { style: 'height:100%;width:' + Math.min(100, Math.max(0, aiUsage.percent)) + '%;background:' + barColor + ';transition:width .3s' })
+    ]),
+    aiUsage.is_limit ? el('div', { class: 'alert alert-danger', style: 'margin-top:8px;padding:6px 10px;font-size:11px' }, [
+      '⚠️ Kuota AI harian telah habis (' + aiUsage.today_hits + '/' + aiUsage.daily_limit + '). Bot beralih ke rule manual sampai kuota reset besok (00:00 UTC).'
+    ]) : null
+  ]) : null;
+
   return el('div', { style: 'margin-top:14px;padding-top:14px;border-top:1px solid var(--border)' }, [
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Kunci Gemini' }),
       el('span', { class: 'v', id: 'gemKeyStatus' }, [geminiKeyBadge(sudah)])
     ]),
-    el('div', { class: 'gem-row' }, [
+    usageBlock,
+    el('div', { class: 'gem-row', style: 'margin-top:10px' }, [
       el('div', { class: 'grow' }, [input]),
       el('button', {
         class: 'btn btn-sm', type: 'button', id: 'gemKeyReveal',

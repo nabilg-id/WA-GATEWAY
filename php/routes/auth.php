@@ -170,15 +170,41 @@ $R->post('/api/v1/auth/logout', function (array $p): void {
 
 $R->get('/api/v1/auth/me', function (array $p): void {
     $user = Auth::require();
+    $userId = (int) $user['id'];
+
+    // Hitung pemakaian AI (kuota harian Gemini free tier: 1500 request/hari)
+    $todayAiHits = (int) Db::fetchValue(
+        "SELECT COUNT(*) FROM messages m
+         JOIN devices d ON d.id = m.device_id
+         WHERE d.created_by = ? AND m.source = 'ai' AND DATE(m.created_at) = CURDATE()",
+        [$userId]
+    );
+    $totalAiHits = (int) Db::fetchValue(
+        "SELECT COUNT(*) FROM messages m
+         JOIN devices d ON d.id = m.device_id
+         WHERE d.created_by = ? AND m.source = 'ai'",
+        [$userId]
+    );
+
+    $dailyLimit = 1500;
+    $pct = min(100, round(($todayAiHits / $dailyLimit) * 100, 1));
+
     ApiResponse::ok([
-        'id'         => (int) $user['id'],
+        'id'         => $userId,
         'username'   => $user['username'],
         'full_name'  => $user['full_name'],
         'role'       => $user['role'],
         'last_login' => $user['last_login_at'],
         'csrf'       => Auth::csrfToken(),
         // Boolean saja. Nilai kuncinya tidak boleh ikut ke browser.
-        'gemini_key_set' => Auth::hasGeminiKey((int) $user['id']),
+        'gemini_key_set' => Auth::hasGeminiKey($userId),
+        'ai_usage'       => [
+            'today_hits'  => $todayAiHits,
+            'total_hits'  => $totalAiHits,
+            'daily_limit' => $dailyLimit,
+            'percent'     => $pct,
+            'is_limit'    => ($todayAiHits >= $dailyLimit),
+        ],
     ]);
 });
 

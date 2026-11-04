@@ -259,6 +259,33 @@ $R->post('/api/v1/devices/{id}/ai-rules', function (array $p): void {
     ApiResponse::ok($rule, null, 201);
 });
 
+$R->put('/api/v1/ai-rules/{id}', function (array $p): void {
+    Auth::require();
+    Auth::requireCsrf();
+    $rule = Repo::aiRules()->findById($p['id']);
+    if ($rule === null) {
+        ApiResponse::notFound('Rule tidak ditemukan.');
+    }
+
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['instruction']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $instruction = trim((string) ($body['instruction'] ?? ''));
+    if ($instruction === '') {
+        ApiResponse::validation(['fields' => ['instruction' => 'Instruksi rule wajib diisi.']]);
+    }
+    if (mb_strlen($instruction) > 4000) {
+        ApiResponse::validation(['fields' => ['instruction' => 'Maksimal 4000 karakter.']]);
+    }
+
+    $updated = Repo::aiRules()->update((int) $rule['id'], $instruction);
+    Audit::log('ai_rule.updated', 'ai_rules', (string) $rule['id'], ['instruction' => $instruction]);
+    ApiResponse::ok($updated);
+});
+
 $R->put('/api/v1/ai-rules/{id}/toggle', function (array $p): void {
     Auth::require();
     Auth::requireCsrf();

@@ -22,6 +22,7 @@ const PageBot = {
   manual: [],
   ai: [],
   ruleType: 'manual',
+  editingRule: null,
 
   async render() {
     PageBot.devices = await loadDevices(true);
@@ -308,33 +309,75 @@ PageBot.setRuleType = function (type) {
 
 PageBot.openRuleModal = function () {
   if (!PageBot.deviceId) { Toast.warn('Tambahkan device dulu di halaman Devices.'); return; }
+  PageBot.editingRule = null;
+  $id("ruleCancelBtn") && ($id("ruleCancelBtn").onclick = PageBot.cancelEditRule);
   $id('ruleKeyword').value = '';
   $id('ruleReply').value = '';
   $id('ruleAiText').value = '';
+  $id('ruleTypeManual').style.display = '';
+  $id('ruleTypeAi').style.display = '';
   $id('ruleTypeManual').onclick = function () { PageBot.setRuleType('manual'); };
   $id('ruleTypeAi').onclick = function () { PageBot.setRuleType('ai'); };
   $id('ruleSave').onclick = PageBot.saveRule;
+  const headTitle = document.querySelector('#modalCreateRule .modal-head h3');
+  if (headTitle) headTitle.textContent = 'Rule';
   PageBot.setRuleType('manual');
+  Modal.open('modalCreateRule');
+};
+
+PageBot.openEditRule = function (r) {
+  PageBot.editingRule = r;
+  const raw = (r && r.raw) || {};
+  const isAi = !!r.isAi;
+  PageBot.setRuleType(isAi ? 'ai' : 'manual');
+  
+  if (isAi) {
+    $id('ruleAiText').value = raw.instruction || raw.text || r.text || '';
+  } else {
+    $id('ruleKeyword').value = raw.keyword || '';
+    $id('ruleReply').value = raw.reply_text || '';
+  }
+
+  $id('ruleTypeManual').onclick = function () { PageBot.setRuleType('manual'); };
+  $id('ruleTypeAi').onclick = function () { PageBot.setRuleType('ai'); };
+  $id('ruleSave').onclick = PageBot.saveRule;
+  const headTitle = document.querySelector('#modalCreateRule .modal-head h3');
+  if (headTitle) headTitle.textContent = 'Edit Rule (' + (isAi ? 'AI' : 'Manual') + ')';
+  
+  // Tutup modal List Rule agar modal Edit Rule tampil bersih di depan tanpa bertumpuk
+  Modal.close('modalRuleList');
   Modal.open('modalCreateRule');
 };
 
 PageBot.saveRule = function () {
   let req;
+  const isEditing = !!PageBot.editingRule;
   if (PageBot.ruleType === 'ai') {
     const text = $id('ruleAiText').value.trim();
     if (!text) { Toast.warn('Isi pesan rule untuk AI dulu.'); $id('ruleAiText').focus(); return; }
-    req = Api.createAiRule(PageBot.deviceId, { instruction: text });
+    if (isEditing) {
+      req = Api.updateAiRule(PageBot.editingRule.id, { instruction: text });
+    } else {
+      req = Api.createAiRule(PageBot.deviceId, { instruction: text });
+    }
   } else {
     const keyword = $id('ruleKeyword').value.trim();
     const reply = $id('ruleReply').value;
     if (!keyword) { Toast.warn('Isi keyword dulu.'); $id('ruleKeyword').focus(); return; }
     if (!reply.trim()) { Toast.warn('Isi balasan dulu.'); $id('ruleReply').focus(); return; }
-    req = Api.createReply(PageBot.deviceId, { keyword: keyword, reply_text: reply, match_type: 'contains' });
+    if (isEditing) {
+      req = Api.updateReply(PageBot.editingRule.id, { keyword: keyword, reply_text: reply });
+    } else {
+      req = Api.createReply(PageBot.deviceId, { keyword: keyword, reply_text: reply, match_type: 'contains' });
+    }
   }
   req.then(function () {
-    Toast.ok('Rule disimpan.');
+    Toast.ok(isEditing ? 'Rule berhasil diperbarui.' : 'Rule disimpan.');
     Modal.close('modalCreateRule');
+    PageBot.editingRule = null;
     PageBot.load();
+    // Buka kembali modal List Rule agar user langsung melihat data yang baru diperbarui
+    PageBot.openRuleList();
   }).catch(Toast.apiError);
 };
 
@@ -514,6 +557,7 @@ function ruleListRow(r) {
     el('td', { 'data-label': 'Status' },
       el('span', { class: 'badge ' + (r.active ? 'badge-ok' : 'badge-muted'), text: r.active ? 'Aktif' : 'Nonaktif' })),
     el('td', { class: 'actions', 'data-label': 'Aksi' }, [
+      el('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: function () { PageBot.openEditRule(r); } }, 'Edit'),
       el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openRuleDetail(r); } }, 'Detail'),
       el('button', { class: 'btn btn-sm', type: 'button', onclick: function () {
         toggle(r.id).then(function () { Toast.ok('Status rule diubah.'); PageBot.loadRules(); PageBot.load(); })
@@ -527,3 +571,11 @@ function ruleListRow(r) {
     ])
   ]);
 }
+
+PageBot.cancelEditRule = function () {
+  Modal.close("modalCreateRule");
+  if (PageBot.editingRule) {
+    PageBot.editingRule = null;
+    PageBot.openRuleList();
+  }
+};
