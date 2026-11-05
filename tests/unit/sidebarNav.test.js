@@ -213,15 +213,16 @@ function userMenuHtml() {
   return m[1];
 }
 
-test('menu profil berisi Template Pesan, Antrean, Pengaturan, Kelola User', () => {
+test('menu profil berisi Template Pesan, Antrean, Pengaturan, Kelola User, dan Pengaturan Server', () => {
   const menu = userMenuHtml();
   const routes = (menu.match(/data-nav="([^"]+)"/g) || []).map((x) => x.slice(10, -1));
-  assert.deepEqual(routes, ['/template', '/antrean', '/pengaturan', '/users']);
+  assert.deepEqual(routes, ['/template', '/antrean', '/pengaturan', '/servers', '/users']);
   assert.ok(/class="nav-item"/.test(menu), 'item tetap .nav-item supaya Router menyorotnya');
   assert.ok(/id="templateBadge"/.test(menu) && /id="queueBadge"/.test(menu),
     'badge Template dan Antrean ikut pindah');
   // Kelola User khusus admin: hidden default, ditampilkan JS lewat .admin-only.
   assert.match(menu, /class="nav-item admin-only" href="#\/users"[^>]*\bhidden\b/);
+  assert.match(menu, /class="nav-item superadmin-only" href="#\/servers"[^>]*\bhidden\b/);
 });
 
 test('menu-menu itu tidak lagi ada di sidebar utama', () => {

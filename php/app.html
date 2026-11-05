@@ -64,6 +64,10 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           Pengaturan
         </a>
+        <a class="nav-item superadmin-only" href="#/servers" data-nav="/servers" hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          Pengaturan Server
+        </a>
         <a class="nav-item admin-only" href="#/users" data-nav="/users" hidden>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           Kelola User
@@ -105,6 +109,51 @@
 </div>
 
 <!-- =============================== MODAL ================================ -->
+
+<!-- Pengaturan Server (Multi-VPS Failover) -->
+<div class="modal-overlay" id="modalServer">
+  <div class="modal">
+    <div class="modal-head"><h3 id="srvModalTitle">Tambah Server VPS</h3></div>
+    <div class="modal-body">
+      <div class="alert alert-info">
+        Konfigurasi VPS WhatsApp Gateway engine. Anda dapat mengganti/mengalihkan server aktif ke VPS cadangan bila VPS utama bermasalah.
+      </div>
+      <div class="form-row">
+        <label for="srvName">Nama Server *</label>
+        <input type="text" id="srvName" placeholder="R1 - Server Utama" maxlength="128">
+      </div>
+      <div class="form-row">
+        <label for="srvHost">Alamat Host / IP *</label>
+        <input type="text" id="srvHost" placeholder="192.168.1.100 atau vps.domain.com" maxlength="255">
+      </div>
+      <div class="form-row">
+        <label for="srvPort">Port *</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" id="srvPort" value="3000" min="1" max="65535" style="width:120px">
+          <button class="btn btn-sm" type="button" onclick="PageServers.testConnectionModal()">Cek Port</button>
+          <span id="srvTestResult" style="align-self:center;font-size:12px"></span>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="srvStatus">Status Awal</label>
+        <select id="srvStatus">
+          <option value="standby">Standby (Cadangan)</option>
+          <option value="maintenance">Maintenance (Perbaikan)</option>
+          <option value="offline">Offline</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="srvNotes">Catatan Tambahan</label>
+        <textarea id="srvNotes" rows="2" placeholder="Catatan spesifikasi atau lokasi datacenter..."></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalServer">Batal</button>
+      <button class="btn btn-primary" type="button" onclick="PageServers.saveServer()">Simpan</button>
+    </div>
+  </div>
+</div>
+
 
 <!-- Tambah device -->
 <div class="modal-overlay" id="modalAddDevice">
