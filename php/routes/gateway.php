@@ -310,6 +310,21 @@ $R->post('/api/v1/gateway/commands/{id}/ack', function (array $p): void {
     $result  = $body['result'] ?? null;
 
     $cmd = Repo::commands()->ack((int) $p['id'], $ok, $error, $result);
+
+    // Tangkap hasil backup_session dan simpan langsung ke arsip backup
+    if ($ok && $cmd && ($cmd['command'] ?? '') === 'backup_session' && is_array($result) && !empty($result['bundleGzipBase64'])) {
+        $devCode = (string) ($cmd['device_code'] ?? '');
+        $fCount = (int) ($result['fileCount'] ?? 0);
+        $fname = $devCode . '_backup_' . date('Ymd_His') . '.zip';
+        Db::insert('session_backups', [
+            'device_code' => $devCode,
+            'filename'    => $fname,
+            'file_count'  => $fCount,
+            'bundle_data' => $result['bundleGzipBase64'],
+            'created_by'  => $cmd['created_by'] ?? null,
+            'created_at'  => date('Y-m-d H:i:s'),
+        ]);
+    }
     if ($cmd === null) {
         ApiResponse::notFound('Command tidak ditemukan.');
     }

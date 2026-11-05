@@ -237,7 +237,8 @@ CREATE TABLE IF NOT EXISTS `command_queue` (
   `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `device_code`  VARCHAR(64)  NOT NULL,
   `command`      ENUM('create_session','delete_session','restart_session',
-                      'rename_session','send_message','refresh_qr')
+                      'rename_session','send_message','refresh_qr',
+                      'backup_session','restore_session')
                 NOT NULL,
   -- JSON string: {"phone_number":"628xxx","name":"Toko Saya","to":"628xxx","text":"..."}
   `payload`      LONGTEXT     NOT NULL,
@@ -586,3 +587,19 @@ CREATE TABLE IF NOT EXISTS `servers` (
 INSERT IGNORE INTO `servers` (`name`, `host`, `port`, `status`, `is_active`, `notes`, `created_at`) VALUES
   ('R1 - Server Utama', 'localhost', 3000, 'active', 1, 'Server VPS Node.js utama', NOW()),
   ('R2 - Server Cadangan', '127.0.0.1', 3001, 'standby', 0, 'Server VPS Node.js cadangan / failover', NOW());
+
+
+-- ---------------------------------------------------------------------------
+-- session_backups - Arsip cadangan sesi WhatsApp
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `session_backups` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `device_code`  VARCHAR(64)  NOT NULL,
+  `filename`     VARCHAR(255) NOT NULL,
+  `file_count`   INT UNSIGNED NOT NULL DEFAULT 0,
+  `bundle_data`  LONGTEXT     NOT NULL,
+  `created_by`   INT UNSIGNED NULL,
+  `created_at`   DATETIME     NOT NULL,
+  INDEX (`device_code`),
+  INDEX (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

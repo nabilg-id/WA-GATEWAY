@@ -388,5 +388,12 @@ const Api = {
   blastFeedbacks(params) { return Api.get('/blast/feedbacks' + qs(params)); },
   forwardBlastFeedback(recipientId, body) {
     return Api.post('/blast/feedbacks/' + encodeURIComponent(recipientId) + '/forward', body || {});
-  }
+  },
+
+  // --------------------------------------------------- sessions backup ---
+
+  sessionBackups(params) { return Api.get('/sessions/backups' + qs(params)); },
+  requestSessionBackup(deviceCode) { return Api.post('/sessions/backups', { device_code: deviceCode }); },
+  restoreSession(deviceCode, zipBase64) { return Api.post('/sessions/restore', { device_code: deviceCode, zip_base64: zipBase64 }); },
+  sessionCommandStatus(cmdId) { return Api.get('/sessions/commands/' + encodeURIComponent(cmdId)); }
 };

@@ -1905,7 +1905,8 @@ final class CommandRepo
     public function enqueue(string $deviceCode, string $command, array $payload): int
     {
         $allowed = ['create_session', 'delete_session', 'restart_session',
-                    'rename_session', 'send_message', 'refresh_qr'];
+                    'rename_session', 'send_message', 'refresh_qr',
+                    'backup_session', 'restore_session'];
         if (!in_array($command, $allowed, true)) {
             throw new InvalidArgumentException('Command tidak dikenal: ' . $command);
         }

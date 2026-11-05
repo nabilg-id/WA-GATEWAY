@@ -10,6 +10,7 @@
 const { cfg } = require('../config');
 const { Gateway } = require('./client');
 const { SessionManager } = require('../whatsapp/sessionManager');
+const { exportSession, importSession } = require('../whatsapp/sessionBackup');
 const bridgeHealth = require('./bridgeHealth');
 
 let timer = null;
@@ -107,6 +108,17 @@ async function handleCommand(cmd) {
         // Casus ini seharusnya jarang - tetap handle kalau ada.
         await SessionManager.sendDirect(code, payload.to, payload.text);
         await Gateway.ackCommand(cmd.id, true, null, { message: 'Pesan dikirim.' });
+        break;
+
+      case 'backup_session':
+        const backupData = await exportSession(code);
+        await Gateway.ackCommand(cmd.id, true, null, backupData);
+        break;
+
+      case 'restore_session':
+        const restoreRes = await importSession(code, payload.bundle);
+        await SessionManager.restart(code).catch(function () {});
+        await Gateway.ackCommand(cmd.id, true, null, { message: 'Sesi berhasil dipulihkan.', restoredFiles: restoreRes.restoredFiles });
         break;
 
       default:

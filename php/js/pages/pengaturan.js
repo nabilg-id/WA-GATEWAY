@@ -525,6 +525,57 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
       }, [icon('check', 13), 'Simpan'])
     ]);
 
+    /* ---------- session backup & restore ---------- */
+    const sessionBackupCard = settingModal('session_backup', 'Cadangan Sesi WhatsApp',
+      'Unduh dan pulihkan folder sesi akun WhatsApp dari VPS tanpa SSH', [
+      el('div', { class: 'alert alert-info', style: 'margin-bottom:16px' }, [
+        el('strong', { text: 'Manajemen Sesi Baileys VPS:' }),
+        ' Anda dapat mencadangkan seluruh autentikasi login sesi WhatsApp (.zip) untuk disimpan sebagai arsip darurat, atau merestore kembali sesi tanpa perlu memindai ulang QR code.'
+      ]),
+      el('div', { class: 'form-grid', style: 'grid-template-columns:1fr 1fr;gap:20px;align-items:start' }, [
+        el('div', { class: 'card', style: 'padding:16px;background:var(--bg-subtle, rgba(255,255,255,0.03));border:1px solid var(--border);border-radius:8px' }, [
+          el('h4', { style: 'margin:0 0 10px 0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px' }, [icon('download', 14), 'Cadangkan Sesi (Backup ZIP)']),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Pilih Device Terhubung', for: 'bkpDeviceSelect' }),
+            el('select', { id: 'bkpDeviceSelect' }, [
+              el('option', { value: '' }, '-- Memuat daftar device... --')
+            ]),
+            el('div', { class: 'help', text: 'VPS akan membaca folder sesi Baileys dan mengompresinya menjadi arsip ZIP.' })
+          ]),
+          el('div', { style: 'margin-top:14px' }, [
+            el('button', { class: 'btn btn-primary btn-sm', type: 'button', id: 'btnTriggerBackup' }, [icon('download', 13), 'Buat Cadangan Baru'])
+          ]),
+          el('div', { id: 'bkpProgressBox', style: 'margin-top:12px;display:none' })
+        ]),
+        el('div', { class: 'card', style: 'padding:16px;background:var(--bg-subtle, rgba(255,255,255,0.03));border:1px solid var(--border);border-radius:8px' }, [
+          el('h4', { style: 'margin:0 0 10px 0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px' }, [icon('refresh', 14), 'Pulihkan Sesi (Restore ZIP)']),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Device Tujuan', for: 'rstDeviceSelect' }),
+            el('select', { id: 'rstDeviceSelect' }, [
+              el('option', { value: '' }, '-- Memuat daftar device... --')
+            ]),
+            el('div', { class: 'help', text: 'Sesi akan dipulihkan ke folder device ini di VPS Node.js.' })
+          ]),
+          el('div', { class: 'form-row', style: 'margin-top:10px' }, [
+            el('label', { text: 'Pilih Berkas ZIP Cadangan', for: 'rstZipFile' }),
+            el('input', { type: 'file', id: 'rstZipFile', accept: '.zip' }),
+            el('div', { class: 'help', text: 'File ZIP wajib memuat berkas autentikasi (creds.json).' })
+          ]),
+          el('div', { style: 'margin-top:14px' }, [
+            el('button', { class: 'btn btn-danger btn-sm', type: 'button', id: 'btnTriggerRestore' }, [icon('check', 13), 'Pulihkan Sesi ke VPS'])
+          ]),
+          el('div', { id: 'rstProgressBox', style: 'margin-top:12px;display:none' })
+        ])
+      ]),
+      el('div', { style: 'margin-top:20px' }, [
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, [
+          el('h4', { style: 'margin:0;font-size:13px;font-weight:600' }, 'Daftar Berkas Cadangan Tersedia'),
+          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', id: 'btnRefreshBackups' }, [icon('refresh', 12), 'Segarkan'])
+        ]),
+        el('div', { id: 'sessionBackupsTable' }, loadingState('Memuat riwayat cadangan...'))
+      ])
+    ], []);
+
     /* ---------- audit ---------- */
     const auditCard = settingModal('audit', 'Aksi Terakhir',
       'Jejak audit aksi yang mengubah data', [
@@ -536,7 +587,7 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
     // dengan id kembar (set_*, btnSave*) setiap kali Pengaturan dibuka.
     const sections = [
       accountCard, ownerCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
-      opsCard, auditCard,
+      sessionBackupCard, opsCard, auditCard,
     ];
     const node = el('div', {}, [
       el('div', { class: 'grid setting-grid' }, sections.map(function (s) { return s.tile; }))
@@ -564,6 +615,16 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
         wirePengaturan();
         loadAudit();
         loadPmOwners();
+        loadSessionBackups();
+
+        // Auto-refresh real-time: daftar cadangan sesi diperbarui otomatis jika modal backup sedang terbuka
+        return startPolling(function () {
+          const modal = $id("setModal_session_backup");
+          if (modal && modal.classList.contains("open")) {
+            return loadSessionBackupsList(true);
+          }
+          return Promise.resolve();
+        }, 3000);
       }
     };
   }
@@ -887,5 +948,278 @@ function loadAudit() {
     ]));
   }).catch(function (err) {
     renderInto(box, errorState(err, loadAudit));
+  });
+}
+/* =============================================================================
+   Cadangan & Pemulihan Sesi Baileys WhatsApp
+   ========================================================================== */
+
+function loadSessionBackups() {
+  const tableBox = $id("sessionBackupsTable");
+  const bkpSelect = $id("bkpDeviceSelect");
+  const rstSelect = $id("rstDeviceSelect");
+
+  // Isi dropdown device
+  Api.devices().then(function (res) {
+    const devices = (res && res.items) || [];
+    const opts = [el("option", { value: "" }, "-- Pilih Device --")].concat(
+      devices.map(function (d) {
+        const label = (d.name ? d.name + " (" + d.device_code + ")" : d.device_code) + (d.status === "connected" ? " [Terhubung]" : " [" + d.status + "]");
+        return el("option", { value: d.device_code }, label);
+      })
+    );
+
+    if (bkpSelect) {
+      bkpSelect.replaceChildren(...opts.map(function (o) { return o.cloneNode(true); }));
+    }
+    if (rstSelect) {
+      rstSelect.replaceChildren(...opts.map(function (o) { return o.cloneNode(true); }));
+    }
+  }).catch(function () {});
+
+  function renderLiveStatus(container, step, msg, isError) {
+    if (!container) return;
+    container.style.display = "block";
+    const badgeClass = isError ? "badge-danger" : (step === "Selesai" ? "badge-ok" : "badge-warn");
+    const showSpinner = !isError && step !== "Selesai";
+    container.replaceChildren(
+      el("div", {
+        style: "padding:10px 12px;background:var(--bg-card, rgba(255,255,255,0.02));border:1px solid " +
+          (isError ? "var(--danger)" : "var(--border)") + ";border-radius:6px;display:flex;align-items:center;gap:10px"
+      }, [
+        showSpinner ? el("div", { class: "spinner", style: "width:18px;height:18px;border-width:2px;flex-shrink:0" }) :
+          icon(isError ? "alert" : "check", 16),
+        el("div", { style: "flex:1;min-width:0" }, [
+          el("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:2px" }, [
+            el("span", { class: "badge " + badgeClass, style: "font-size:11px", text: step }),
+            el("span", { style: "font-size:12px;font-weight:600;color:var(--text)", text: msg })
+          ])
+        ])
+      ])
+    );
+  }
+
+  function pollSessionCommand(cmdId, progressBox, btn, btnLabelIcon, onSuccess) {
+    let attempts = 0;
+    const maxPoll = 40; // ~60-80 detik
+    const timer = setInterval(function () {
+      attempts++;
+      Api.sessionCommandStatus(cmdId).then(function (cmd) {
+        if (!cmd) return;
+        if (cmd.status === "pending") {
+          renderLiveStatus(progressBox, "Antrean", "Menunggu Node.js mengambil perintah...");
+        } else if (cmd.status === "processing") {
+          renderLiveStatus(progressBox, "Memproses", "VPS sedang memproses berkas sesi...");
+        } else if (cmd.status === "done") {
+          clearInterval(timer);
+          renderLiveStatus(progressBox, "Selesai", "Proses berhasil diselesaikan oleh VPS!");
+          if (btn) {
+            btn.disabled = false;
+            renderInto(btn, btnLabelIcon);
+          }
+          if (typeof onSuccess === "function") onSuccess(cmd);
+          setTimeout(function () {
+            if (progressBox) progressBox.style.display = "none";
+          }, 6000);
+        } else if (cmd.status === "failed") {
+          clearInterval(timer);
+          const errMsg = cmd.last_error || "Gagal diproses di VPS.";
+          renderLiveStatus(progressBox, "Gagal", errMsg, true);
+          if (btn) {
+            btn.disabled = false;
+            renderInto(btn, btnLabelIcon);
+          }
+        }
+      }).catch(function (err) {
+        // Transient error polling diabaikan
+      });
+
+      if (attempts >= maxPoll) {
+        clearInterval(timer);
+        renderLiveStatus(progressBox, "Waktu Habis", "Proses berjalan di latar belakang (timeout UI).", true);
+        if (btn) {
+          btn.disabled = false;
+          renderInto(btn, btnLabelIcon);
+        }
+      }
+    }, 1500);
+  }
+
+  // Wire tombol trigger
+  const btnBkp = $id("btnTriggerBackup");
+  const bkpProgress = $id("bkpProgressBox");
+  if (btnBkp && !btnBkp._wired) {
+    btnBkp._wired = true;
+    btnBkp.onclick = function () {
+      const code = bkpSelect ? bkpSelect.value : "";
+      if (!code) {
+        Toast.warn("Pilih device terlebih dahulu.");
+        return;
+      }
+      btnBkp.disabled = true;
+      btnBkp.textContent = "Mengantrekan...";
+      renderLiveStatus(bkpProgress, "Mengirim", "Mengirim perintah cadangan ke VPS...");
+
+      Api.requestSessionBackup(code).then(function (r) {
+        Toast.ok("Perintah cadangan telah dikirim ke VPS.");
+        const cmdId = r && r.command_id;
+        if (cmdId) {
+          renderLiveStatus(bkpProgress, "Antrean", "Perintah #" + cmdId + " masuk antrean...");
+          pollSessionCommand(cmdId, bkpProgress, btnBkp, [icon("download", 13), " Buat Cadangan Baru"], function () {
+            Toast.ok("Cadangan sesi berhasil dibuat!");
+            loadSessionBackupsList();
+          });
+        } else {
+          setTimeout(loadSessionBackupsList, 3000);
+          btnBkp.disabled = false;
+          renderInto(btnBkp, [icon("download", 13), " Buat Cadangan Baru"]);
+        }
+      }).catch(function (err) {
+        btnBkp.disabled = false;
+        renderInto(btnBkp, [icon("download", 13), " Buat Cadangan Baru"]);
+        renderLiveStatus(bkpProgress, "Gagal", (err && err.message) || "Gagal mengirim permintaan.", true);
+        Toast.apiError(err);
+      });
+    };
+  }
+
+  const btnRst = $id("btnTriggerRestore");
+  const rstProgress = $id("rstProgressBox");
+  if (btnRst && !btnRst._wired) {
+    btnRst._wired = true;
+    btnRst.onclick = function () {
+      const code = rstSelect ? rstSelect.value : "";
+      const fileInput = $id("rstZipFile");
+      if (!code) {
+        Toast.warn("Pilih device tujuan terlebih dahulu.");
+        return;
+      }
+      if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        Toast.warn("Pilih berkas ZIP sesi cadangan.");
+        return;
+      }
+
+      const file = fileInput.files[0];
+      if (!file.name.toLowerCase().endsWith(".zip")) {
+        Toast.warn("Berkas harus berekstensi .zip");
+        return;
+      }
+
+      Modal.confirm(
+        "Pulihkan Sesi WhatsApp?",
+        "Sesi aktif device " + code + " di VPS akan ditimpa dengan berkas dari " + file.name + " dan sock Baileys akan direstart secara otomatis.",
+        function () {
+          btnRst.disabled = true;
+          btnRst.textContent = "Mengunggah...";
+          renderLiveStatus(rstProgress, "Mengunggah", "Membaca dan memverifikasi berkas ZIP...");
+
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            const b64 = (e.target.result || "").split(",")[1];
+            renderLiveStatus(rstProgress, "Memvalidasi", "Mengirim data sesi ke server...");
+
+            Api.restoreSession(code, b64).then(function (res) {
+              Toast.ok("Berkas diverifikasi. VPS sedang memulihkan sesi...");
+              fileInput.value = "";
+              const cmdId = res && res.command_id;
+              if (cmdId) {
+                renderLiveStatus(rstProgress, "Antrean", "Perintah restore #" + cmdId + " masuk antrean...");
+                pollSessionCommand(cmdId, rstProgress, btnRst, [icon("check", 13), " Pulihkan Sesi ke VPS"], function () {
+                  Toast.ok("Sesi berhasil dipulihkan di VPS!");
+                });
+              } else {
+                btnRst.disabled = false;
+                renderInto(btnRst, [icon("check", 13), " Pulihkan Sesi ke VPS"]);
+              }
+            }).catch(function (err) {
+              btnRst.disabled = false;
+              renderInto(btnRst, [icon("check", 13), " Pulihkan Sesi ke VPS"]);
+              renderLiveStatus(rstProgress, "Gagal", (err && err.message) || "Gagal memulihkan sesi.", true);
+              Toast.apiError(err);
+            });
+          };
+          reader.onerror = function () {
+            btnRst.disabled = false;
+            renderInto(btnRst, [icon("check", 13), " Pulihkan Sesi ke VPS"]);
+            renderLiveStatus(rstProgress, "Gagal", "Gagal membaca berkas file lokal.", true);
+            Toast.error("Gagal membaca berkas file lokal.");
+          };
+          reader.readAsDataURL(file);
+        }
+      );
+    };
+  }
+
+  const btnRef = $id("btnRefreshBackups");
+  if (btnRef && !btnRef._wired) {
+    btnRef._wired = true;
+    btnRef.onclick = function () {
+      loadSessionBackupsList();
+    };
+  }
+
+  loadSessionBackupsList();
+}
+
+let _lastSessionBackupsSig = "";
+
+function loadSessionBackupsList(silent) {
+  const box = $id("sessionBackupsTable");
+  if (!box) return Promise.resolve();
+
+  return Api.sessionBackups().then(function (rows) {
+    const items = rows || [];
+    // Buat signature untuk deteksi perubahan tanpa flicker
+    const sig = items.map(function (x) { return x.id + ":" + x.file_count; }).join(",");
+    if (sig === _lastSessionBackupsSig && box.querySelector("table")) {
+      return; // Data sama persis, tidak perlu render ulang agar tidak flicker
+    }
+    _lastSessionBackupsSig = sig;
+
+    if (!items.length) {
+      renderInto(box, emptyState("Belum Ada Cadangan Sesi", "Klik tombol Buat Cadangan Baru di atas untuk mengambil arsip sesi dari VPS.", "download"));
+      return;
+    }
+
+    renderInto(box, el("div", { class: "table-wrap" }, [
+      el("table", { class: "table-stack" }, [
+        el("thead", {}, [
+          el("tr", {}, [
+            el("th", { text: "Device Code" }),
+            el("th", { text: "Nama Berkas" }),
+            el("th", { text: "Jumlah Berkas" }),
+            el("th", { text: "Waktu Backup" }),
+            el("th", { class: "nowrap text-right", text: "Aksi" })
+          ])
+        ]),
+        el("tbody", {}, items.map(function (b) {
+          const dlUrl = "api.php/api/v1/sessions/backups/" + encodeURIComponent(b.id) + "/download";
+          return el("tr", {}, [
+            el("td", { "data-label": "Device" }, [
+              el("strong", { text: b.device_code })
+            ]),
+            el("td", { "data-label": "Berkas" }, [
+              el("span", { class: "mono text-sm", text: b.filename })
+            ]),
+            el("td", { "data-label": "File" }, [
+              el("span", { class: "badge badge-ok", text: (b.file_count || 0) + " file auth" })
+            ]),
+            el("td", { "data-label": "Waktu" }, [
+              el("div", { class: "cell-sub", text: fmtDateTime(b.created_at) })
+            ]),
+            el("td", { class: "nowrap text-right", "data-label": "Aksi" }, [
+              el("a", {
+                class: "btn btn-sm btn-ghost",
+                href: dlUrl,
+                download: b.filename,
+                title: "Unduh file zip sesi"
+              }, [icon("download", 13), " Unduh ZIP"])
+            ])
+          ]);
+        }))
+      ])
+    ]));
+  }).catch(function (err) {
+    if (!silent) renderInto(box, errorState(err, loadSessionBackupsList));
   });
 }

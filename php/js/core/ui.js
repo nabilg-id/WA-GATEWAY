@@ -38,8 +38,10 @@ const Toast = {
     }, life);
   },
 
-  ok(m)   { Toast.show(m, 'ok'); },
-  error(m) { Toast.show(m, 'error'); },
+  ok(m)      { Toast.show(m, 'ok'); },
+  success(m) { Toast.show(m, 'ok'); },
+  error(m)   { Toast.show(m, 'error'); },
+  danger(m)  { Toast.show(m, 'error'); },
   warn(m)  { Toast.show(m, 'warn'); },
 
   /**
