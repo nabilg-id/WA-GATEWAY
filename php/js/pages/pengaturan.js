@@ -336,175 +336,207 @@ function openEditProfileModal(me) {
   Modal.open('modalProfile');
 }
 
-let cropperState = {
+let cropCtx = {
   img: null,
-  zoom: 1,
-  minZoom: 1,
+  canvas: null,
+  ctx: null,
+  scale: 1,
+  minScale: 1,
   x: 0,
   y: 0,
   isDragging: false,
-  startX: 0,
-  startY: 0,
-  origW: 0,
-  origH: 0,
-  hasNewFile: false
+  lastMouseX: 0,
+  lastMouseY: 0,
+  pendingBlob: null
 };
+
+function renderCropCanvas() {
+  if (!cropCtx.canvas || !cropCtx.ctx || !cropCtx.img) return;
+  const c = cropCtx.canvas;
+  const ctx = cropCtx.ctx;
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  ctx.save();
+  ctx.translate(cropCtx.x, cropCtx.y);
+  ctx.scale(cropCtx.scale, cropCtx.scale);
+  ctx.drawImage(cropCtx.img, 0, 0);
+  ctx.restore();
+}
+
+function initCropSession(file) {
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      cropCtx.img = img;
+      const c = $id('cropCanvas');
+      if (!c) return;
+      cropCtx.canvas = c;
+      cropCtx.ctx = c.getContext('2d');
+
+      const circleD = 190;
+      const scaleW = circleD / img.width;
+      const scaleH = circleD / img.height;
+      const initScale = Math.max(scaleW, scaleH);
+
+      cropCtx.minScale = initScale;
+      cropCtx.scale = initScale;
+
+      const zoomRange = $id('cropZoomRange');
+      const zoomLabel = $id('cropZoomLabel');
+      if (zoomRange) {
+        zoomRange.min = initScale;
+        zoomRange.max = initScale * 3.5;
+        zoomRange.step = initScale * 0.05;
+        zoomRange.value = initScale;
+      }
+      if (zoomLabel) zoomLabel.textContent = '100%';
+
+      // Centered at viewport (120, 120)
+      cropCtx.x = 120 - (img.width * initScale) / 2;
+      cropCtx.y = 120 - (img.height * initScale) / 2;
+
+      renderCropCanvas();
+      Modal.open('modalAvatarCrop');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
 
 function wireProfileModal() {
   const fileInput = $id('profileAvatarFile');
   const prevBox = $id('profileAvatarPreview');
-  const cropImg = $id('avatarCropImg');
-  const cropViewport = $id('avatarCropViewport');
-  const cropControls = $id('cropControls');
-  const zoomRange = $id('avatarZoomRange');
-  const zoomVal = $id('zoomVal');
-  const btnReset = $id('btnResetCrop');
   const submitBtn = $id('mProfSubmit');
+  const cropContainer = $id('cropCanvasContainer');
+  const zoomRange = $id('cropZoomRange');
+  const zoomLabel = $id('cropZoomLabel');
+  const btnApply = $id('btnApplyCrop');
+  const btnCancel = $id('btnCancelCrop');
 
-  function updateTransform() {
-    if (!cropImg) return;
-    cropImg.style.transform = `translate(${cropperState.x}px, ${cropperState.y}px) scale(${cropperState.zoom})`;
-    if (zoomVal) zoomVal.textContent = Math.round(cropperState.zoom * 100) + '%';
-  }
-
-  function resetCropPos() {
-    if (!cropperState.origW || !cropperState.origH) return;
-    const vpSize = 120;
-    // Fit shortest edge to viewport
-    const scale = Math.max(vpSize / cropperState.origW, vpSize / cropperState.origH);
-    cropperState.minZoom = scale;
-    cropperState.zoom = scale;
-    if (zoomRange) {
-      zoomRange.min = scale;
-      zoomRange.max = scale * 3;
-      zoomRange.step = scale * 0.05;
-      zoomRange.value = scale;
-    }
-    // Center image
-    cropperState.x = (vpSize - cropperState.origW * scale) / 2;
-    cropperState.y = (vpSize - cropperState.origH * scale) / 2;
-    updateTransform();
-  }
-
+  // 1. Pilih foto baru -> langsung buka popup crop
   if (fileInput) {
     fileInput.onchange = function () {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        Toast.warn('Ukuran foto profil maksimal 5MB.');
+      if (file.size > 8 * 1024 * 1024) {
+        Toast.warn('Ukuran foto profil maksimal 8MB.');
         fileInput.value = '';
         return;
       }
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const img = new Image();
-        img.onload = function () {
-          cropperState.img = img;
-          cropperState.origW = img.width;
-          cropperState.origH = img.height;
-          cropperState.hasNewFile = true;
-
-          if (cropImg) {
-            cropImg.src = e.target.result;
-            cropImg.style.display = 'block';
-          }
-          if (prevBox) prevBox.style.display = 'none';
-          if (cropControls) cropControls.style.display = 'block';
-          if (btnReset) btnReset.style.display = 'inline-block';
-
-          resetCropPos();
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+      initCropSession(file);
+      fileInput.value = '';
     };
   }
 
+  // 2. Drag & Pan di dalam canvas crop
+  if (cropContainer) {
+    function getCoords(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function onDown(e) {
+      if (!cropCtx.img) return;
+      cropCtx.isDragging = true;
+      cropContainer.style.cursor = 'grabbing';
+      const pos = getCoords(e);
+      cropCtx.lastMouseX = pos.x;
+      cropCtx.lastMouseY = pos.y;
+    }
+
+    function onMove(e) {
+      if (!cropCtx.isDragging) return;
+      const pos = getCoords(e);
+      const dx = pos.x - cropCtx.lastMouseX;
+      const dy = pos.y - cropCtx.lastMouseY;
+      cropCtx.lastMouseX = pos.x;
+      cropCtx.lastMouseY = pos.y;
+      cropCtx.x += dx;
+      cropCtx.y += dy;
+      renderCropCanvas();
+    }
+
+    function onUp() {
+      cropCtx.isDragging = false;
+      if (cropContainer) cropContainer.style.cursor = 'grab';
+    }
+
+    cropContainer.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+
+    cropContainer.addEventListener('touchstart', onDown, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: true });
+    window.addEventListener('touchend', onUp);
+  }
+
+  // 3. Zoom Slider
   if (zoomRange) {
     zoomRange.oninput = function () {
-      const oldZoom = cropperState.zoom;
-      const newZoom = parseFloat(zoomRange.value);
-      const vpSize = 120;
+      const oldScale = cropCtx.scale;
+      const newScale = parseFloat(zoomRange.value);
 
-      // Zoom towards center of viewport
-      const cx = vpSize / 2;
-      const cy = vpSize / 2;
-      cropperState.x = cx - (cx - cropperState.x) * (newZoom / oldZoom);
-      cropperState.y = cy - (cy - cropperState.y) * (newZoom / oldZoom);
-      cropperState.zoom = newZoom;
+      // Zoom towards center of circle (120, 120)
+      cropCtx.x = 120 - (120 - cropCtx.x) * (newScale / oldScale);
+      cropCtx.y = 120 - (120 - cropCtx.y) * (newScale / oldScale);
+      cropCtx.scale = newScale;
 
-      updateTransform();
+      if (zoomLabel) {
+        const pct = Math.round((newScale / cropCtx.minScale) * 100);
+        zoomLabel.textContent = pct + '%';
+      }
+      renderCropCanvas();
     };
   }
 
-  if (btnReset) {
-    btnReset.onclick = resetCropPos;
+  // 4. Batal Crop
+  if (btnCancel) {
+    btnCancel.onclick = function () {
+      Modal.close('modalAvatarCrop');
+    };
   }
 
-  // Drag to pan image inside circle
-  if (cropViewport) {
-    function startDrag(e) {
-      if (!cropperState.hasNewFile) return;
-      cropperState.isDragging = true;
-      cropViewport.style.cursor = 'grabbing';
-      const evt = e.touches ? e.touches[0] : e;
-      cropperState.startX = evt.clientX - cropperState.x;
-      cropperState.startY = evt.clientY - cropperState.y;
-    }
+  // 5. Terapkan Crop (Render lingkaran ke HD Image)
+  if (btnApply) {
+    btnApply.onclick = function () {
+      if (!cropCtx.img) return;
 
-    function doDrag(e) {
-      if (!cropperState.isDragging) return;
-      const evt = e.touches ? e.touches[0] : e;
-      cropperState.x = evt.clientX - cropperState.startX;
-      cropperState.y = evt.clientY - cropperState.startY;
-      updateTransform();
-    }
+      const outputSize = 400; // 400x400 HD Square
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outputSize;
+      outCanvas.height = outputSize;
+      const outCtx = outCanvas.getContext('2d');
 
-    function stopDrag() {
-      cropperState.isDragging = false;
-      if (cropViewport) cropViewport.style.cursor = 'grab';
-    }
+      const circleR = 95;
+      const circleCX = 120;
+      const circleCY = 120;
 
-    cropViewport.addEventListener('mousedown', startDrag);
-    window.addEventListener('mousemove', doDrag);
-    window.addEventListener('mouseup', stopDrag);
+      // Transformasi titik potong
+      const ratio = outputSize / (circleR * 2);
 
-    cropViewport.addEventListener('touchstart', startDrag, { passive: true });
-    window.addEventListener('touchmove', doDrag, { passive: true });
-    window.addEventListener('touchend', stopDrag);
+      outCtx.save();
+      outCtx.translate((circleR - circleCX) * ratio, (circleR - circleCY) * ratio);
+      outCtx.translate(cropCtx.x * ratio, cropCtx.y * ratio);
+      outCtx.scale(cropCtx.scale * ratio, cropCtx.scale * ratio);
+      outCtx.drawImage(cropCtx.img, 0, 0);
+      outCtx.restore();
+
+      outCanvas.toBlob(function (blob) {
+        cropCtx.pendingBlob = blob;
+        const previewUrl = URL.createObjectURL(blob);
+        if (prevBox) {
+          prevBox.innerHTML = '<img src="' + previewUrl + '" style="width:100%;height:100%;object-fit:cover;">';
+        }
+        Modal.close('modalAvatarCrop');
+        Toast.ok('Foto disesuaikan. Klik "Simpan Perubahan" untuk menyimpan.');
+      }, 'image/jpeg', 0.94);
+    };
   }
 
-  // Render cropped result to canvas & blob
-  function getCroppedBlob() {
-    return new Promise(function (resolve) {
-      if (!cropperState.hasNewFile || !cropperState.img) {
-        resolve(null);
-        return;
-      }
-      const outputSize = 400; // Crisp high-res avatar output
-      const canvas = document.createElement('canvas');
-      canvas.width = outputSize;
-      canvas.height = outputSize;
-      const ctx = canvas.getContext('2d');
-
-      const vpSize = 120;
-      const ratio = outputSize / vpSize;
-
-      // Draw transformed image
-      ctx.drawImage(
-        cropperState.img,
-        cropperState.x * ratio,
-        cropperState.y * ratio,
-        cropperState.origW * cropperState.zoom * ratio,
-        cropperState.origH * cropperState.zoom * ratio
-      );
-
-      canvas.toBlob(function (blob) {
-        resolve(blob);
-      }, 'image/jpeg', 0.92);
-    });
-  }
-
+  // 6. Simpan Profil (Kirim Nama & Blob Ter-crop ke Server)
   if (submitBtn) {
     submitBtn.onclick = function () {
       const inName = $id('mProfFullName');
@@ -517,25 +549,22 @@ function wireProfileModal() {
       submitBtn.disabled = true;
       submitBtn.textContent = 'Menyimpan...';
 
-      getCroppedBlob().then(function (croppedBlob) {
-        let uploadPromise = Promise.resolve(null);
-        if (croppedBlob) {
-          const croppedFile = new File([croppedBlob], 'avatar.jpg', { type: 'image/jpeg' });
-          uploadPromise = Api.uploadAvatar(croppedFile).catch(function (err) {
-            Toast.apiError(err, 'Gagal mengunggah foto profil.');
-            throw err;
-          });
-        }
-        return uploadPromise;
-      }).then(function (resUpload) {
+      let uploadPromise = Promise.resolve(null);
+      if (cropCtx.pendingBlob) {
+        const file = new File([cropCtx.pendingBlob], 'avatar.jpg', { type: 'image/jpeg' });
+        uploadPromise = Api.uploadAvatar(file).catch(function (err) {
+          Toast.apiError(err, 'Gagal mengunggah foto profil.');
+          throw err;
+        });
+      }
+
+      uploadPromise.then(function (resUpload) {
         const newAvatarUrl = resUpload ? resUpload.avatar_url : undefined;
         return Api.updateProfile(fullName, newAvatarUrl);
       }).then(function () {
         Toast.ok('Profil berhasil diperbarui!');
         Modal.close('modalProfile');
-
-        // Reset state
-        cropperState.hasNewFile = false;
+        cropCtx.pendingBlob = null;
 
         // Sinkronisasi data ke state global dan UI shell
         Api.me().then(function (updatedMe) {
@@ -550,7 +579,6 @@ function wireProfileModal() {
     };
   }
 }
-
 
 const PagePengaturan = {
   title: 'Pengaturan',

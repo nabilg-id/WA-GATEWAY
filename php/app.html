@@ -497,41 +497,24 @@
   </div>
 </div>
 
-<!-- Edit Profil (Nama & Avatar dengan Crop/Zoom/Geser) -->
+<!-- Edit Profil (Nama & Avatar) -->
 <div class="modal-overlay" id="modalProfile">
   <div class="modal narrow">
     <div class="modal-head"><h3>Edit Profil</h3></div>
     <div class="modal-body">
-      <!-- Area Avatar & Interactive Cropper -->
       <div style="display:flex;flex-direction:column;align-items:center;margin-bottom:16px;">
-        <!-- Circular Crop Mask Container -->
-        <div style="position:relative;width:120px;height:120px;border-radius:50%;border:3px solid var(--accent,#22C55E);overflow:hidden;background:#090d16;box-shadow:0 4px 14px rgba(0,0,0,0.25);cursor:grab;touch-action:none;" id="avatarCropViewport">
-          <div id="profileAvatarPreview" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:2.5rem;font-weight:700;user-select:none;">
+        <div style="position:relative;width:96px;height:96px;margin-bottom:12px;">
+          <div id="profileAvatarPreview" style="width:96px;height:96px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:700;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,0.2);border:2px solid var(--border);">
             ?
           </div>
-          <!-- Interactive Movable Image inside circle -->
-          <img id="avatarCropImg" style="display:none;position:absolute;top:0;left:0;transform-origin:0 0;user-select:none;pointer-events:none;" alt="Crop Preview">
         </div>
 
-        <div style="margin-top:10px;display:flex;gap:8px;">
-          <label class="btn btn-sm btn-primary" style="cursor:pointer;">
-            Pilih Foto Baru
-            <input type="file" id="profileAvatarFile" accept="image/*" style="display:none;">
-          </label>
-          <button class="btn btn-sm btn-ghost" type="button" id="btnResetCrop" style="display:none;">Reset Posisi</button>
-        </div>
-
-        <!-- Zoom Slider (Aktif saat foto dipilih) -->
-        <div id="cropControls" style="display:none;width:100%;max-width:240px;margin-top:12px;background:var(--surface-2,rgba(0,0,0,0.04));padding:8px 12px;border-radius:8px;">
-          <div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-bottom:4px;color:var(--text-muted,#64748b);">
-            <span>Zoom</span>
-            <span id="zoomVal">100%</span>
-          </div>
-          <input type="range" id="avatarZoomRange" min="1" max="3" step="0.05" value="1" style="width:100%;">
-          <div style="text-align:center;font-size:0.7rem;color:var(--text-muted,#64748b);margin-top:4px;">
-            💡 Tarik/geser foto di dalam lingkaran untuk mengatur posisi pas
-          </div>
-        </div>
+        <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px;"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Pilih & Potong Foto Baru
+          <input type="file" id="profileAvatarFile" accept="image/*" style="display:none;">
+        </label>
+        <span class="help" style="font-size:0.75rem;margin-top:6px;">Format: JPG, PNG, WEBP (Maks. 5MB)</span>
       </div>
 
       <div class="form-row">
@@ -550,6 +533,47 @@
   </div>
 </div>
 
+<!-- Modal Khusus Crop & Sesuaikan Foto Profil -->
+<div class="modal-overlay" id="modalAvatarCrop">
+  <div class="modal narrow" style="max-width:380px;">
+    <div class="modal-head"><h3>Sesuaikan & Potong Foto</h3></div>
+    <div class="modal-body" style="display:flex;flex-direction:column;align-items:center;">
+      <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:12px;text-align:center;">
+        Geser foto untuk mengatur posisi yang pas di dalam lingkaran
+      </div>
+
+      <!-- Crop Viewport Box -->
+      <div style="position:relative;width:240px;height:240px;background:#05070a;border-radius:12px;overflow:hidden;box-shadow:inset 0 0 20px rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;border:1px solid var(--border);" id="cropCanvasContainer">
+        <!-- Canvas tempat render gambar & drag -->
+        <canvas id="cropCanvas" width="240" height="240" style="position:absolute;top:0;left:0;"></canvas>
+        <!-- Overlay lingkaran transparan (Circle Mask Guide) -->
+        <svg width="240" height="240" style="position:absolute;top:0;left:0;pointer-events:none;">
+          <defs>
+            <mask id="circleHole">
+              <rect width="240" height="240" fill="white" />
+              <circle cx="120" cy="120" r="95" fill="black" />
+            </mask>
+          </defs>
+          <rect width="240" height="240" fill="rgba(0,0,0,0.65)" mask="url(#circleHole)" />
+          <circle cx="120" cy="120" r="95" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="6 4" />
+        </svg>
+      </div>
+
+      <!-- Zoom Slider -->
+      <div style="width:100%;max-width:260px;margin-top:14px;background:var(--surface-2);padding:8px 14px;border-radius:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-bottom:4px;color:var(--text-muted);">
+          <span>Zoom</span>
+          <span id="cropZoomLabel">100%</span>
+        </div>
+        <input type="range" id="cropZoomRange" min="1" max="3" step="0.05" value="1" style="width:100%;">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" id="btnCancelCrop">Batal</button>
+      <button class="btn btn-primary" type="button" id="btnApplyCrop">Gunakan Foto Ini</button>
+    </div>
+  </div>
+</div>
 <!-- Ganti password -->
 <div class="modal-overlay" id="modalPassword">
   <div class="modal narrow">
