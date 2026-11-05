@@ -25,6 +25,7 @@
  * yang sudah tidak ada (bikin 404 kalau tidak sengaja dibuka).
  */
 
+const os = require('os');
 const express = require('express');
 const { cfg, validate } = require('./src/config');
 
@@ -61,6 +62,16 @@ app.get('/', function (req, res) {
   const connectedDevices = SessionManager.listConnected ? SessionManager.listConnected().length : 0;
   const bridge = bridgeHealth ? bridgeHealth.snapshot() : { degraded: false };
   const isHealthy = !bridge.degraded;
+
+  // Deteksi Host / IP dan Spesifikasi Server VPS secara dinamis
+  const clientHost = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${cfg.port}`;
+  const totalRamGb = Math.round((os.totalmem() / (1024 * 1024 * 1024)) * 10) / 10;
+  const cpuCores = os.cpus() ? os.cpus().length : 1;
+  const osType = os.type();
+  const osRelease = os.release();
+  const osLabel = osType === 'Linux' ? 'Linux VPS' : (osType === 'Windows_NT' ? 'Windows' : osType);
+  const serverSpec = `${osLabel} (${cpuCores} vCPU, ${totalRamGb} GB RAM)`;
+  const hostname = os.hostname();
 
   const html = `<!DOCTYPE html>
 <html lang="id">
@@ -424,11 +435,11 @@ app.get('/', function (req, res) {
     <div class="grid">
       <div class="card">
         <div class="card-label">Server OS & Spec</div>
-        <div class="card-value">Ubuntu 24.04 (1 vCPU, 1 GB)</div>
+        <div class="card-value">${serverSpec}</div>
       </div>
       <div class="card">
         <div class="card-label">Server Host / Port</div>
-        <div class="card-value">202.155.91.221 : ${cfg.port}</div>
+        <div class="card-value">${clientHost}</div>
       </div>
       <div class="card">
         <div class="card-label">Active Baileys Devices</div>
@@ -467,7 +478,7 @@ app.get('/', function (req, res) {
 
     <div class="footer">
       <span>WA-Blast Service v2.0</span>
-      <span>Location: Jakarta 02</span>
+      <span>Node: ${hostname}</span>
     </div>
   </div>
 
