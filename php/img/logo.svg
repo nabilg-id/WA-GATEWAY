@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Background subtle dark gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#090d16" />
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+
+    <!-- Emerald-to-Teal primary gradient -->
+    <linearGradient id="blastGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ade80" />
+      <stop offset="45%" stop-color="#22c55e" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+
+    <!-- Neon Lightning / Energy beam gradient -->
+    <linearGradient id="lightningGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="30%" stop-color="#6ee7b7" />
+      <stop offset="70%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+
+    <!-- Ring Glow -->
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.8" />
+      <stop offset="50%" stop-color="#06b6d4" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Neon Glow Filter -->
+    <filter id="neonGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12" result="blur1" />
+      <feGaussianBlur stdDeviation="24" result="blur2" />
+      <feMerge>
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Base Rounded Rectangle App Icon Badge -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+
+  <!-- Outer Tech Hex/Aura Ring -->
+  <rect x="16" y="16" width="480" height="480" rx="98" fill="none" stroke="url(#ringGrad)" stroke-width="3" opacity="0.6" />
+
+  <!-- Background Blast Energy Waves (Speed & Broadcast Lines) -->
+  <g opacity="0.35">
+    <path d="M 330 140 C 390 170 430 220 430 280 C 430 330 395 380 340 405" fill="none" stroke="#22c55e" stroke-width="12" stroke-linecap="round" />
+    <path d="M 365 110 C 435 150 475 210 475 280 C 475 350 435 410 375 440" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" opacity="0.6" stroke-dasharray="16 12" />
+  </g>
+
+  <!-- Modern Speech Bubble (Chat Container) with Cut-through Shadow -->
+  <path d="M 140 100 C 240 100 320 170 320 256 C 320 342 240 412 140 412 C 115 412 92 407 72 398 L 40 424 L 56 368 C 36 338 24 299 24 256 C 24 170 104 100 204 100 Z"
+        transform="translate(48, 0)"
+        fill="url(#blastGrad)"
+        opacity="0.15" />
+
+  <path d="M 140 100 C 240 100 320 170 320 256 C 320 342 240 412 140 412 C 115 412 92 407 72 398 L 40 424 L 56 368 C 36 338 24 299 24 256 C 24 170 104 100 204 100 Z"
+        transform="translate(48, 0)"
+        fill="none"
+        stroke="url(#blastGrad)"
+        stroke-width="14"
+        stroke-linejoin="round"
+        filter="url(#softGlow)" />
+
+  <!-- Supersonic Blast / Lightning Bolt Emblem -->
+  <!-- Dynamic, sharp angles representing Speed, Blast, Instant Messaging -->
+  <polygon points="276,76 156,268 252,268 212,436 364,228 268,228"
+           fill="url(#lightningGrad)"
+           filter="url(#neonGlow)" />
+
+  <!-- High-Tech Inner Core Accent -->
+  <polygon points="274,106 178,260 250,260 224,396 338,236 268,236"
+           fill="#ffffff"
+           opacity="0.85" />
+
+  <!-- Small Precision Energy Dots (Tech Node Network) -->
+  <circle cx="132" cy="190" r="7" fill="#4ade80" filter="url(#softGlow)" />
+  <circle cx="104" cy="270" r="9" fill="#22c55e" filter="url(#softGlow)" />
+  <circle cx="140" cy="340" r="6" fill="#10b981" filter="url(#softGlow)" />
+
+  <!-- Forward Sonic Blast Arrowheads -->
+  <path d="M 390 236 L 418 256 L 390 276" fill="none" stroke="#22c55e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" filter="url(#softGlow)" />
+  <path d="M 426 236 L 454 256 L 426 276" fill="none" stroke="#6ee7b7" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.8" />
+</svg>
+
