@@ -298,7 +298,7 @@ const PagePengaturan = {
 
     const accountCard = buildAccountCard(me);
 
-    if (me.role !== 'admin') {
+    if (me.role !== 'admin' && me.role !== 'superadmin') {
       const node = el('div', {}, [
         el('div', { class: 'grid setting-grid' }, [accountCard.tile]),
         accountCard.overlay

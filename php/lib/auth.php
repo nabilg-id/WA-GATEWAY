@@ -540,7 +540,7 @@ final class Auth
     public static function isAdmin(): bool
     {
         $u = self::user();
-        return $u !== null && $u['role'] === 'admin';
+        return $u !== null && ($u['role'] === 'admin' || $u['role'] === 'superadmin');
     }
 
     /**
