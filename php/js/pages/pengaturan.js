@@ -251,18 +251,16 @@ function addPmOwner() {
 }
 
 function buildAccountCard(me) {
-  const avatarImg = me.avatar_url
-    ? el('img', { src: me.avatar_url, style: 'width:100%;height:100%;object-fit:cover;' })
-    : el('span', { text: initials(me.full_name || me.username) });
+  const avatarImg = el('span', { text: initials(me.full_name || me.username) });
 
   const avatarBox = el('div', {
-    style: 'width:64px;height:64px;border-radius:50%;background:var(--accent,#22C55E);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.5rem;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.15);flex-shrink:0;'
+    style: 'width:56px;height:56px;border-radius:50%;background:var(--accent,#22C55E);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.15);flex-shrink:0;'
   }, [avatarImg]);
 
   const profileHeader = el('div', { style: 'display:flex;align-items:center;gap:16px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);' }, [
     avatarBox,
     el('div', { style: 'flex:1;' }, [
-      el('div', { style: 'font-size:1.1rem;font-weight:700;', text: me.full_name || me.username }),
+      el('div', { id: 'profDisplayNameHeader', style: 'font-size:1.1rem;font-weight:700;', text: me.full_name || me.username }),
       el('div', { style: 'font-size:0.85rem;color:var(--text-muted,#64748b);', text: '@' + me.username + ' · Role: ' + me.role }),
       el('button', {
         class: 'btn btn-sm btn-ghost',
@@ -271,7 +269,7 @@ function buildAccountCard(me) {
         onclick: function () {
           openEditProfileModal(me);
         }
-      }, [icon('edit', 12), ' Edit Profil & Foto'])
+      }, [icon('edit', 12), ' Ubah Nama'])
     ])
   ]);
 
@@ -301,14 +299,14 @@ function buildAccountCard(me) {
       onclick: function () {
         openEditProfileModal(me);
       }
-    }, [icon('edit', 13), ' Edit Profil']),
+    }, [icon('edit', 13), ' Ubah Nama']),
     el('button', {
       class: 'btn btn-sm', type: 'button',
       onclick: function () {
-        $id('mPwOld').value = '';
-        $id('mPwNew').value = '';
-        $id('mPwConf').value = '';
-        $id('mPwSubmit').disabled = false;
+        ('mPwOld').value = '';
+        ('mPwNew').value = '';
+        ('mPwConf').value = '';
+        ('mPwSubmit').disabled = false;
         Modal.open('modalPassword');
       }
     }, [icon('key', 13), 'Ganti Password'])
@@ -316,282 +314,72 @@ function buildAccountCard(me) {
 }
 
 function openEditProfileModal(me) {
-  const inUser = $id('mProfUsername');
-  const inName = $id('mProfFullName');
-  const prevBox = $id('profileAvatarPreview');
-  const fileInput = $id('profileAvatarFile');
+  const inUser = ('mProfUsername');
+  const inName = ('mProfFullName');
 
   if (inUser) inUser.value = me.username;
   if (inName) inName.value = me.full_name || '';
-  if (fileInput) fileInput.value = '';
 
-  if (prevBox) {
-    if (me.avatar_url) {
-      prevBox.innerHTML = '<img src="' + me.avatar_url + '" style="width:100%;height:100%;object-fit:cover;">';
-    } else {
-      prevBox.textContent = initials(me.full_name || me.username);
-    }
+  const submitBtn = ('mProfSubmit');
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Simpan';
   }
 
   Modal.open('modalProfile');
-}
-
-let cropCtx = {
-  img: null,
-  canvas: null,
-  ctx: null,
-  scale: 1,
-  minScale: 1,
-  x: 0,
-  y: 0,
-  isDragging: false,
-  lastMouseX: 0,
-  lastMouseY: 0,
-  pendingBlob: null
-};
-
-function renderCropCanvas() {
-  if (!cropCtx.canvas || !cropCtx.ctx || !cropCtx.img) return;
-  const c = cropCtx.canvas;
-  const ctx = cropCtx.ctx;
-  ctx.clearRect(0, 0, c.width, c.height);
-
-  ctx.save();
-  ctx.translate(cropCtx.x, cropCtx.y);
-  ctx.scale(cropCtx.scale, cropCtx.scale);
-  ctx.drawImage(cropCtx.img, 0, 0);
-  ctx.restore();
-}
-
-function initCropSession(file) {
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    const img = new Image();
-    img.onload = function () {
-      cropCtx.img = img;
-      const c = $id('cropCanvas');
-      if (!c) return;
-      cropCtx.canvas = c;
-      cropCtx.ctx = c.getContext('2d');
-
-      const circleD = 190;
-      const scaleW = circleD / img.width;
-      const scaleH = circleD / img.height;
-      const initScale = Math.max(scaleW, scaleH);
-
-      cropCtx.minScale = initScale;
-      cropCtx.scale = initScale;
-
-      const zoomRange = $id('cropZoomRange');
-      const zoomLabel = $id('cropZoomLabel');
-      if (zoomRange) {
-        zoomRange.min = initScale;
-        zoomRange.max = initScale * 3.5;
-        zoomRange.step = initScale * 0.05;
-        zoomRange.value = initScale;
-      }
-      if (zoomLabel) zoomLabel.textContent = '100%';
-
-      // Centered at viewport (120, 120)
-      cropCtx.x = 120 - (img.width * initScale) / 2;
-      cropCtx.y = 120 - (img.height * initScale) / 2;
-
-      renderCropCanvas();
-      Modal.open('modalAvatarCrop');
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
+  setTimeout(function () {
+    if (inName) inName.focus();
+  }, 100);
 }
 
 function wireProfileModal() {
-  const fileInput = $id('profileAvatarFile');
-  const prevBox = $id('profileAvatarPreview');
-  const submitBtn = $id('mProfSubmit');
-  const cropContainer = $id('cropCanvasContainer');
-  const zoomRange = $id('cropZoomRange');
-  const zoomLabel = $id('cropZoomLabel');
-  const btnApply = $id('btnApplyCrop');
-  const btnCancel = $id('btnCancelCrop');
+  const submitBtn = ('mProfSubmit');
+  if (!submitBtn) return;
 
-  // 1. Pilih foto baru -> langsung buka popup crop
-  if (fileInput) {
-    fileInput.onchange = function () {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      if (file.size > 8 * 1024 * 1024) {
-        Toast.warn('Ukuran foto profil maksimal 8MB.');
-        fileInput.value = '';
-        return;
-      }
-      initCropSession(file);
-      fileInput.value = '';
-    };
-  }
-
-  // 2. Drag & Pan di dalam canvas crop
-  if (cropContainer) {
-    function getCoords(e) {
-      if (e.touches && e.touches.length > 0) {
-        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      }
-      return { x: e.clientX, y: e.clientY };
+  submitBtn.onclick = function () {
+    const inName = ('mProfFullName');
+    const fullName = inName ? inName.value.trim() : '';
+    if (!fullName) {
+      Toast.warn('Nama lengkap tidak boleh kosong.');
+      if (inName) inName.focus();
+      return;
     }
 
-    function onDown(e) {
-      if (!cropCtx.img) return;
-      cropCtx.isDragging = true;
-      cropContainer.style.cursor = 'grabbing';
-      const pos = getCoords(e);
-      cropCtx.lastMouseX = pos.x;
-      cropCtx.lastMouseY = pos.y;
-    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Menyimpan...';
 
-    function onMove(e) {
-      if (!cropCtx.isDragging) return;
-      const pos = getCoords(e);
-      const dx = pos.x - cropCtx.lastMouseX;
-      const dy = pos.y - cropCtx.lastMouseY;
-      cropCtx.lastMouseX = pos.x;
-      cropCtx.lastMouseY = pos.y;
-      cropCtx.x += dx;
-      cropCtx.y += dy;
-      renderCropCanvas();
-    }
+    Api.updateProfile(fullName).then(function (res) {
+      Toast.ok('Nama berhasil diubah!');
+      Modal.close('modalProfile');
 
-    function onUp() {
-      cropCtx.isDragging = false;
-      if (cropContainer) cropContainer.style.cursor = 'grab';
-    }
+      const updatedUser = (res && res.user) ? res.user : null;
+      const finalName = (updatedUser && updatedUser.full_name) || fullName;
 
-    cropContainer.addEventListener('mousedown', onDown);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+      // Update instan di sidebar shell
+      const sideUser = ('userName');
+      if (sideUser) sideUser.textContent = finalName;
+      const userBtnName = document.querySelector('#userBtn span:not(.chevron)');
+      if (userBtnName) userBtnName.textContent = finalName;
 
-    cropContainer.addEventListener('touchstart', onDown, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: true });
-    window.addEventListener('touchend', onUp);
-  }
+      // Update instan di elemen kartu akun Pengaturan
+      const dispName = ('profDisplayName');
+      if (dispName) dispName.textContent = finalName;
+      const dispHeader = ('profDisplayNameHeader');
+      if (dispHeader) dispHeader.textContent = finalName;
 
-  // 3. Zoom Slider
-  if (zoomRange) {
-    zoomRange.oninput = function () {
-      const oldScale = cropCtx.scale;
-      const newScale = parseFloat(zoomRange.value);
-
-      // Zoom towards center of circle (120, 120)
-      cropCtx.x = 120 - (120 - cropCtx.x) * (newScale / oldScale);
-      cropCtx.y = 120 - (120 - cropCtx.y) * (newScale / oldScale);
-      cropCtx.scale = newScale;
-
-      if (zoomLabel) {
-        const pct = Math.round((newScale / cropCtx.minScale) * 100);
-        zoomLabel.textContent = pct + '%';
+      // Sync state global
+      if (WagwStore.user) {
+        WagwStore.user.full_name = finalName;
       }
-      renderCropCanvas();
-    };
-  }
-
-  // 4. Batal Crop
-  if (btnCancel) {
-    btnCancel.onclick = function () {
-      Modal.close('modalAvatarCrop');
-    };
-  }
-
-  // 5. Terapkan Crop (Render lingkaran ke HD Image)
-  if (btnApply) {
-    btnApply.onclick = function () {
-      if (!cropCtx.img) return;
-
-      const outputSize = 400; // 400x400 HD Square
-      const outCanvas = document.createElement('canvas');
-      outCanvas.width = outputSize;
-      outCanvas.height = outputSize;
-      const outCtx = outCanvas.getContext('2d');
-
-      const circleR = 95;
-      const circleCX = 120;
-      const circleCY = 120;
-
-      // Area bounding box lingkaran di viewport:
-      const sx = circleCX - circleR; // 25
-      const sy = circleCY - circleR; // 25
-      const sWidth = circleR * 2;     // 190
-      const sHeight = circleR * 2;    // 190
-
-      // Potong persis apa yang tampil di canvas viewport
-      outCtx.drawImage(
-        cropCtx.canvas,
-        sx, sy, sWidth, sHeight,  // Source rectangle dari canvas
-        0, 0, outputSize, outputSize // Destination ke output HD
-      );
-
-      outCanvas.toBlob(function (blob) {
-        cropCtx.pendingBlob = blob;
-        const previewUrl = URL.createObjectURL(blob);
-        if (prevBox) {
-          prevBox.innerHTML = '<img src="' + previewUrl + '" style="width:100%;height:100%;object-fit:cover;">';
-        }
-        Modal.close('modalAvatarCrop');
-        Toast.ok('Foto disesuaikan. Klik "Simpan Perubahan" untuk menyimpan.');
-      }, 'image/jpeg', 0.94);
-    };
-  }
-
-  // 6. Simpan Profil (Kirim Nama & Blob Ter-crop ke Server)
-  if (submitBtn) {
-    submitBtn.onclick = function () {
-      const inName = $id('mProfFullName');
-      const fullName = inName ? inName.value.trim() : '';
-      if (!fullName) {
-        Toast.warn('Nama lengkap tidak boleh kosong.');
-        return;
+      if (window.renderUser && updatedUser) {
+        window.renderUser(updatedUser);
       }
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Menyimpan...';
-
-      let uploadPromise = Promise.resolve(null);
-      if (cropCtx.pendingBlob) {
-        const file = new File([cropCtx.pendingBlob], 'avatar.jpg', { type: 'image/jpeg' });
-        uploadPromise = Api.uploadAvatar(file).catch(function (err) {
-          Toast.apiError(err, 'Gagal mengunggah foto profil.');
-          throw err;
-        });
-      }
-
-      uploadPromise.then(function (resUpload) {
-        const newAvatarUrl = resUpload ? resUpload.avatar_url : undefined;
-        return Api.updateProfile(fullName, newAvatarUrl);
-      }).then(function (res) {
-        Toast.ok('Profil berhasil diperbarui!');
-        Modal.close('modalProfile');
-        cropCtx.pendingBlob = null;
-
-        const updatedUser = (res && res.user) ? res.user : null;
-
-        // 1. Update instan secara real-time ke UI shell tanpa menunggu refresh
-        if (updatedUser) {
-          if (window.renderUser) window.renderUser(updatedUser);
-        }
-
-        // 2. Update instan elemen di halaman Pengaturan saat ini
-        const dispName = ('profDisplayName');
-        if (dispName && updatedUser) dispName.textContent = updatedUser.full_name || updatedUser.username;
-
-        // 3. Muat ulang halaman pengaturan agar data sync penuh
-        Api.me().then(function (me) {
-          if (window.renderUser) window.renderUser(me);
-          Router.refresh();
-        });
-      }).catch(function (err) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Simpan Perubahan';
-        Toast.apiError(err);
-      });
-    };
-  }
+    }).catch(function (err) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Simpan';
+      Toast.apiError(err);
+    });
+  };
 }
 
 const PagePengaturan = {
