@@ -162,6 +162,7 @@ Router.register('/blast', PageBlast);
       Router.register('/template', PageTemplate);
       Router.register('/bot', PageBot);
       Router.register('/contacts', PageContacts);
+      Router.register('/laporan', PageLaporan);
       Router.register('/antrean', PageAntrean);
       Router.register('/pengaturan', PagePengaturan);
       Router.register('/users', PageUsers);

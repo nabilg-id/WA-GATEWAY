@@ -156,6 +156,9 @@ const PageServers = {
           </td>
           <td style="padding:12px 14px; text-align:right;">
             <div style="display:inline-flex; gap:6px; align-items:center;">
+              <button class="btn btn-sm btn-ghost" onclick="PageServers.pingServer('${escapeServerHtml(s.host)}', ${s.port}, this)" title="Cek koneksi port (Ping)">
+                Ping / Cek Port
+              </button>
               <button class="btn btn-sm" onclick="PageServers.openModal(${s.id})" title="Edit konfigurasi">
                 Edit
               </button>
