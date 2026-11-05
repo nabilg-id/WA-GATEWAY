@@ -3,6 +3,16 @@
    Khusus role Super Admin
    ========================================================================== */
 
+function escapeServerHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const PageServers = {
   title: 'Pengaturan Server',
   sub: 'Manajemen VPS Node.js WhatsApp & Saklar Failover',
@@ -125,10 +135,10 @@ const PageServers = {
       return `
         <tr style="border-bottom: 1px solid var(--border-color, #e2e8f0);">
           <td style="padding:12px 14px; font-weight:600;">
-            ${escapeHtml(s.name)}
+            ${escapeServerHtml(s.name)}
           </td>
           <td style="padding:12px 14px;">
-            <code>${escapeHtml(s.host)}</code>
+            <code>${escapeServerHtml(s.host)}</code>
           </td>
           <td style="padding:12px 14px;">
             <code>${s.port}</code>
@@ -142,11 +152,11 @@ const PageServers = {
             ${activeBadge}
           </td>
           <td style="padding:12px 14px; font-size:0.875rem; color:var(--text-muted, #64748b);">
-            ${escapeHtml(s.notes || '-')}
+            ${escapeServerHtml(s.notes || '-')}
           </td>
           <td style="padding:12px 14px; text-align:right;">
             <div style="display:inline-flex; gap:6px; align-items:center;">
-              <button class="btn btn-sm btn-ghost" onclick="PageServers.pingServer('${escapeHtml(s.host)}', ${s.port})" title="Cek apakah port VPS terbuka">
+              <button class="btn btn-sm btn-ghost" onclick="PageServers.pingServer('${escapeServerHtml(s.host)}', ${s.port})" title="Cek apakah port VPS terbuka">
                 Cek Port
               </button>
               <button class="btn btn-sm" onclick="PageServers.openModal(${s.id})" title="Edit konfigurasi">
@@ -243,7 +253,7 @@ const PageServers = {
 
     confirmDialog({
       title: 'Alihkan Server Aktif?',
-      body: 'Apakah Anda yakin ingin mengalihkan server aktif ke <strong>' + escapeHtml(targetName) + '</strong>? Seluruh traffic WhatsApp gateway akan diarahkan ke server ini.',
+      body: 'Apakah Anda yakin ingin mengalihkan server aktif ke <strong>' + escapeServerHtml(targetName) + '</strong>? Seluruh traffic WhatsApp gateway akan diarahkan ke server ini.',
       okText: 'Ya, Alihkan Server'
     }).then(function (yes) {
       if (!yes) return;
@@ -262,7 +272,7 @@ const PageServers = {
 
     confirmDialog({
       title: 'Hapus Server?',
-      body: 'Hapus konfigurasi server <strong>' + escapeHtml(targetName) + '</strong>? Tindakan ini tidak dapat dibatalkan.',
+      body: 'Hapus konfigurasi server <strong>' + escapeServerHtml(targetName) + '</strong>? Tindakan ini tidak dapat dibatalkan.',
       okText: 'Hapus'
     }).then(function (yes) {
       if (!yes) return;
