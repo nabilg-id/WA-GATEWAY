@@ -514,15 +514,18 @@ function wireProfileModal() {
       const circleCX = 120;
       const circleCY = 120;
 
-      // Transformasi titik potong
-      const ratio = outputSize / (circleR * 2);
+      // Area bounding box lingkaran di viewport:
+      const sx = circleCX - circleR; // 25
+      const sy = circleCY - circleR; // 25
+      const sWidth = circleR * 2;     // 190
+      const sHeight = circleR * 2;    // 190
 
-      outCtx.save();
-      outCtx.translate((circleR - circleCX) * ratio, (circleR - circleCY) * ratio);
-      outCtx.translate(cropCtx.x * ratio, cropCtx.y * ratio);
-      outCtx.scale(cropCtx.scale * ratio, cropCtx.scale * ratio);
-      outCtx.drawImage(cropCtx.img, 0, 0);
-      outCtx.restore();
+      // Potong persis apa yang tampil di canvas viewport
+      outCtx.drawImage(
+        cropCtx.canvas,
+        sx, sy, sWidth, sHeight,  // Source rectangle dari canvas
+        0, 0, outputSize, outputSize // Destination ke output HD
+      );
 
       outCanvas.toBlob(function (blob) {
         cropCtx.pendingBlob = blob;
