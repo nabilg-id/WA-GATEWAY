@@ -564,14 +564,25 @@ function wireProfileModal() {
       uploadPromise.then(function (resUpload) {
         const newAvatarUrl = resUpload ? resUpload.avatar_url : undefined;
         return Api.updateProfile(fullName, newAvatarUrl);
-      }).then(function () {
+      }).then(function (res) {
         Toast.ok('Profil berhasil diperbarui!');
         Modal.close('modalProfile');
         cropCtx.pendingBlob = null;
 
-        // Sinkronisasi data ke state global dan UI shell
-        Api.me().then(function (updatedMe) {
-          if (window.renderUser) window.renderUser(updatedMe);
+        const updatedUser = (res && res.user) ? res.user : null;
+
+        // 1. Update instan secara real-time ke UI shell tanpa menunggu refresh
+        if (updatedUser) {
+          if (window.renderUser) window.renderUser(updatedUser);
+        }
+
+        // 2. Update instan elemen di halaman Pengaturan saat ini
+        const dispName = ('profDisplayName');
+        if (dispName && updatedUser) dispName.textContent = updatedUser.full_name || updatedUser.username;
+
+        // 3. Muat ulang halaman pengaturan agar data sync penuh
+        Api.me().then(function (me) {
+          if (window.renderUser) window.renderUser(me);
           Router.refresh();
         });
       }).catch(function (err) {
