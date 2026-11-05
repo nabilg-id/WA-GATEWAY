@@ -16,7 +16,7 @@ $R->get('/api/v1/servers', function (array $p): void {
 // POST /api/v1/servers - Tambah server VPS baru
 $R->post('/api/v1/servers', function (array $p): void {
     $user = Auth::requireSuperAdmin();
-    $body = Request::json();
+    $body = Validate::body();
 
     $errors = Validate::rejectUnknown($body, ['name', 'host', 'port', 'status', 'notes']);
     if ($errors !== []) {
@@ -73,7 +73,7 @@ $R->put('/api/v1/servers/{id}', function (array $p): void {
         ApiResponse::notFound('Server tidak ditemukan.');
     }
 
-    $body = Request::json();
+    $body = Validate::body();
     $errors = Validate::rejectUnknown($body, ['name', 'host', 'port', 'status', 'notes']);
     if ($errors !== []) {
         ApiResponse::badRequest('Data tidak valid.', $errors);
@@ -175,7 +175,7 @@ $R->delete('/api/v1/servers/{id}', function (array $p): void {
 // POST /api/v1/servers/test-connection - Tes koneksi socket/ping port ke VPS
 $R->post('/api/v1/servers/test-connection', function (array $p): void {
     Auth::requireSuperAdmin();
-    $body = Request::json();
+    $body = Validate::body();
 
     $host = Validate::str($body, 'host', '');
     $port = isset($body['port']) ? (int) $body['port'] : 3000;
