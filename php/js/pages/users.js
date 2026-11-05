@@ -54,7 +54,16 @@ const PageUsers = {
 };
 
 function userRoleBadge(role) {
-  return el('span', { class: 'badge ' + (role === 'admin' ? 'badge-info' : 'badge-muted'), text: role === 'admin' ? 'Admin' : 'Operator' });
+  let cls = 'badge-muted';
+  let lbl = 'Operator';
+  if (role === 'superadmin') {
+    cls = 'badge-ok';
+    lbl = 'Super Admin';
+  } else if (role === 'admin') {
+    cls = 'badge-info';
+    lbl = 'Admin';
+  }
+  return el('span', { class: 'badge ' + cls, text: lbl });
 }
 
 function userStatusBadge(status) {
