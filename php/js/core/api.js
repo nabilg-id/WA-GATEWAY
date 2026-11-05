@@ -362,6 +362,17 @@ const Api = {
   homeOverview() { return Api.get('/home/overview'); },
   chatVolume(range) { return Api.get('/home/chat-volume' + qs({ range: range || 'day' })); },
 
+  // ------------------------------------------------------------- servers ---
+
+  servers() { return Api.get('/servers'); },
+  createServer(data) { return Api.post('/servers', data); },
+  updateServer(id, data) { return Api.put('/servers/' + encodeURIComponent(id), data); },
+  activateServer(id) { return Api.post('/servers/' + encodeURIComponent(id) + '/activate', {}); },
+  deleteServer(id) { return Api.del('/servers/' + encodeURIComponent(id)); },
+  testServerConnection(host, port) {
+    return Api.post('/servers/test-connection', { host: host, port: port });
+  },
+
   // ------------------------------------------------------------- blast ---
 
   blastStats() { return Api.get('/blast/stats'); },

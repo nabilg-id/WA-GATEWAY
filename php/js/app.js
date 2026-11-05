@@ -105,6 +105,10 @@
     // endpointnya sama sekali (Auth::requireAdmin di server), jadi
     // menyembunyikan menunya mencegah kebingungan, bukan sekadar kosmetik.
     $all('.admin-only').forEach(function (el) { el.hidden = u.role !== 'admin'; });
+    if (u.role === 'superadmin') {
+      $all('.admin-only').forEach(function (el) { el.hidden = false; });
+    }
+    $all('.superadmin-only').forEach(function (el) { el.hidden = u.role !== 'superadmin'; });
   }
 
   /* --------------------------------------------------------------- init -- */
@@ -161,6 +165,7 @@ Router.register('/blast', PageBlast);
       Router.register('/antrean', PageAntrean);
       Router.register('/pengaturan', PagePengaturan);
       Router.register('/users', PageUsers);
+      Router.register('/servers', PageServers);
 
       Router.init('outlet');
 
