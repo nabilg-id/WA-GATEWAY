@@ -156,9 +156,6 @@ const PageServers = {
           </td>
           <td style="padding:12px 14px; text-align:right;">
             <div style="display:inline-flex; gap:6px; align-items:center;">
-              <button class="btn btn-sm btn-ghost btn-ping-${s.id}" onclick="PageServers.pingServer('${escapeServerHtml(s.host)}', ${s.port}, this)" title="Cek apakah port VPS terbuka">
-                Cek Port
-              </button>
               <button class="btn btn-sm" onclick="PageServers.openModal(${s.id})" title="Edit konfigurasi">
                 Edit
               </button>
@@ -214,7 +211,7 @@ const PageServers = {
     const name = inName ? inName.value.trim() : '';
     const host = inHost ? inHost.value.trim() : '';
     const port = inPort ? (parseInt(inPort.value, 10) || 3000) : 3000;
-    const status = inStatus ? inStatus.value : 'standby';
+    const status = (inStatus && inStatus.value) ? inStatus.value : 'standby';
     const notes = inNotes ? inNotes.value.trim() : '';
 
     if (!name) {

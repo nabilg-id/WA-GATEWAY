@@ -128,15 +128,12 @@
       </div>
       <div class="form-row">
         <label for="srvPort">Port *</label>
-        <div style="display:flex;gap:8px">
-          <input type="number" id="srvPort" value="3000" min="1" max="65535" style="width:120px">
-          <button class="btn btn-sm" id="btnTestConnModal" type="button" onclick="PageServers.testConnectionModal()">Cek Port</button>
-          <span id="srvTestResult" style="align-self:center;font-size:12px"></span>
-        </div>
+        <input type="number" id="srvPort" value="3000" min="1" max="65535">
       </div>
       <div class="form-row">
-        <label for="srvStatus">Status Awal</label>
+        <label for="srvStatus">Status</label>
         <select id="srvStatus">
+          <option value="active">Active (Server Utama)</option>
           <option value="standby">Standby (Cadangan)</option>
           <option value="maintenance">Maintenance (Perbaikan)</option>
           <option value="offline">Offline</option>
