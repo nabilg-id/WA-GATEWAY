@@ -19,7 +19,7 @@ const path = require('node:path');
 const PHP = path.join(__dirname, '..', '..', 'php');
 const read = (...p) => fs.readFileSync(path.join(PHP, ...p), 'utf8');
 const API = read('js', 'core', 'api.js');
-const HOME = read('js', 'pages', 'home.js');
+const HOME = read('js', 'pages', 'home.js').replace(/\r\n/g, '\n');
 const CSS = read('css', 'app.css');
 
 test('api: chatVolume memanggil /home/chat-volume dengan range', () => {

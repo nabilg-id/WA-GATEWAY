@@ -19,6 +19,7 @@ const APP = read('js', 'app.js');
 const HTML = read('app.html');
 
 function fnBody(src, header) {
+  src = src.replace(/\r\n/g, '\n');
   const start = src.indexOf(header);
   assert.ok(start > -1, header + ' tidak ditemukan');
   const end = src.indexOf('\n}\n', start);
