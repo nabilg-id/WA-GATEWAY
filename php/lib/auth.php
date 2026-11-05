@@ -523,7 +523,7 @@ final class Auth
         }
 
         $user = Db::fetchOne(
-            'SELECT id, username, full_name, role, status, last_login_at
+            'SELECT id, username, full_name, avatar_url, role, status, last_login_at
              FROM users WHERE id = ? AND status = ? LIMIT 1',
             [$uid, 'active']
         );

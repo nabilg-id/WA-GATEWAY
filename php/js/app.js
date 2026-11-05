@@ -100,7 +100,14 @@
     const av = $id('userAvatar');
     if (name) name.textContent = u.full_name || u.username;
     if (role) role.textContent = u.role || '';
-    if (av) av.textContent = initials(u.full_name || u.username);
+    if (av) {
+      if (u.avatar_url) {
+        av.innerHTML = '<img src="' + u.avatar_url + '" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">';
+      } else {
+        av.textContent = initials(u.full_name || u.username);
+      }
+    }
+    window.renderUser = renderUser;
     // Kelola User cuma relevan untuk admin - operator tidak bisa memanggil
     // endpointnya sama sekali (Auth::requireAdmin di server), jadi
     // menyembunyikan menunya mencegah kebingungan, bukan sekadar kosmetik.

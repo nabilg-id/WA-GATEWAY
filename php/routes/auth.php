@@ -193,6 +193,7 @@ $R->get('/api/v1/auth/me', function (array $p): void {
         'id'         => $userId,
         'username'   => $user['username'],
         'full_name'  => $user['full_name'],
+        'avatar_url' => $user['avatar_url'] ?? null,
         'role'       => $user['role'],
         'last_login' => $user['last_login_at'],
         'csrf'       => Auth::csrfToken(),
@@ -422,4 +423,88 @@ $R->post('/api/v1/auth/change-password', function (array $p): void {
 
     Audit::log('user.password_changed', 'users', (string) $user['id'], []);
     ApiResponse::ok(['message' => 'Password berhasil diubah.']);
+});
+
+$R->post('/api/v1/auth/profile', function (array $p): void {
+    $user = Auth::require();
+    Auth::requireCsrf();
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['full_name', 'avatar_url']);
+    if ($errors) {
+        ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $fullName = isset($body['full_name']) ? mb_substr(trim((string) $body['full_name']), 0, 128) : (string) ($user['full_name'] ?? '');
+    $avatarUrl = isset($body['avatar_url']) ? trim((string) $body['avatar_url']) : (string) ($user['avatar_url'] ?? '');
+
+    Db::query(
+        'UPDATE users SET full_name = ?, avatar_url = ? WHERE id = ?',
+        [$fullName !== '' ? $fullName : null, $avatarUrl !== '' ? $avatarUrl : null, $user['id']]
+    );
+
+    Audit::log('user.profile_updated', 'users', (string) $user['id'], ['full_name' => $fullName]);
+    ApiResponse::ok([
+        'message' => 'Profil berhasil diperbarui.',
+        'user'    => [
+            'id'         => (int) $user['id'],
+            'username'   => $user['username'],
+            'full_name'  => $fullName !== '' ? $fullName : null,
+            'avatar_url' => $avatarUrl !== '' ? $avatarUrl : null,
+            'role'       => $user['role'],
+        ]
+    ]);
+});
+
+$R->post('/api/v1/auth/avatar-upload', function (array $p): void {
+    $user = Auth::require();
+    Auth::requireCsrf();
+
+    if (empty($_FILES['avatar']) || !is_uploaded_file($_FILES['avatar']['tmp_name'])) {
+        ApiResponse::badRequest('File avatar tidak ditemukan.');
+    }
+
+    $file = $_FILES['avatar'];
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        ApiResponse::badRequest('Gagal mengunggah file.');
+    }
+
+    if ($file['size'] > 2 * 1024 * 1024) {
+        ApiResponse::badRequest('Ukuran avatar maksimal 2MB.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->file($file['tmp_name']);
+    $allowed = [
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
+        'image/webp' => 'webp',
+        'image/gif'  => 'gif',
+    ];
+
+    if (!isset($allowed[$mime])) {
+        ApiResponse::badRequest('Format gambar harus JPG, PNG, WEBP, atau GIF.');
+    }
+
+    $ext = $allowed[$mime];
+    $uploadDir = __DIR__ . '/../uploads/avatars';
+    if (!is_dir($uploadDir)) {
+        @mkdir($uploadDir, 0755, true);
+    }
+
+    $filename = 'avatar_' . $user['id'] . '_' . time() . '.' . $ext;
+    $targetPath = $uploadDir . '/' . $filename;
+
+    if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
+        ApiResponse::fail('Gagal menyimpan file avatar.', 500);
+    }
+
+    $publicUrl = 'uploads/avatars/' . $filename;
+
+    Db::query('UPDATE users SET avatar_url = ? WHERE id = ?', [$publicUrl, $user['id']]);
+    Audit::log('user.avatar_uploaded', 'users', (string) $user['id'], ['avatar_url' => $publicUrl]);
+
+    ApiResponse::ok([
+        'message'    => 'Foto profil berhasil diunggah.',
+        'avatar_url' => $publicUrl,
+    ]);
 });

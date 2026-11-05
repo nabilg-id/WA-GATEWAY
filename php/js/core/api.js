@@ -220,6 +220,34 @@ const Api = {
     });
   },
 
+  updateProfile(fullName, avatarUrl) {
+    return Api.post('/auth/profile', {
+      full_name: fullName,
+      avatar_url: avatarUrl
+    });
+  },
+
+  uploadAvatar(file) {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const headers = {};
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+
+    return fetch(API_BASE + '/auth/avatar-upload', {
+      method: 'POST',
+      headers: headers,
+      body: formData,
+      credentials: 'same-origin'
+    }).then(function (res) {
+      return res.json().then(function (json) {
+        if (!res.ok || !json.success) {
+          throw new ApiError((json && json.error) || 'Gagal mengunggah foto profil', res.status, json && json.meta);
+        }
+        return json.data;
+      });
+    });
+  },
+
   // ------------------------------------------------------------- devices ---
 
   devices(params) {

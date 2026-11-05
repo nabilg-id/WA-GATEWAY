@@ -251,15 +251,40 @@ function addPmOwner() {
 }
 
 function buildAccountCard(me) {
-  return settingModal('akun', 'Akun',
-    'Login sebagai ' + me.username + ' · password dan kunci Gemini', [
+  const avatarImg = me.avatar_url
+    ? el('img', { src: me.avatar_url, style: 'width:100%;height:100%;object-fit:cover;' })
+    : el('span', { text: initials(me.full_name || me.username) });
+
+  const avatarBox = el('div', {
+    style: 'width:64px;height:64px;border-radius:50%;background:var(--accent,#22C55E);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.5rem;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.15);flex-shrink:0;'
+  }, [avatarImg]);
+
+  const profileHeader = el('div', { style: 'display:flex;align-items:center;gap:16px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);' }, [
+    avatarBox,
+    el('div', { style: 'flex:1;' }, [
+      el('div', { style: 'font-size:1.1rem;font-weight:700;', text: me.full_name || me.username }),
+      el('div', { style: 'font-size:0.85rem;color:var(--text-muted,#64748b);', text: '@' + me.username + ' · Role: ' + me.role }),
+      el('button', {
+        class: 'btn btn-sm btn-ghost',
+        type: 'button',
+        style: 'margin-top:6px;padding:2px 8px;font-size:0.75rem;',
+        onclick: function () {
+          openEditProfileModal(me);
+        }
+      }, [icon('edit', 12), ' Edit Profil & Foto'])
+    ])
+  ]);
+
+  return settingModal('akun', 'Akun & Profil',
+    'Login sebagai ' + me.username + ' · Profil, password, dan kunci Gemini', [
+    profileHeader,
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Username' }),
       el('span', { class: 'v', text: me.username })
     ]),
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Nama lengkap' }),
-      el('span', { class: 'v', text: me.full_name || '-' })
+      el('span', { class: 'v', id: 'profDisplayName', text: me.full_name || '-' })
     ]),
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Peran' }),
@@ -272,7 +297,13 @@ function buildAccountCard(me) {
     geminiKeyBlock(me)
   ], [
     el('button', {
-      class: 'btn', type: 'button',
+      class: 'btn btn-primary btn-sm', type: 'button',
+      onclick: function () {
+        openEditProfileModal(me);
+      }
+    }, [icon('edit', 13), ' Edit Profil']),
+    el('button', {
+      class: 'btn btn-sm', type: 'button',
       onclick: function () {
         $id('mPwOld').value = '';
         $id('mPwNew').value = '';
@@ -283,6 +314,93 @@ function buildAccountCard(me) {
     }, [icon('key', 13), 'Ganti Password'])
   ]);
 }
+
+function openEditProfileModal(me) {
+  const inUser = $id('mProfUsername');
+  const inName = $id('mProfFullName');
+  const prevBox = $id('profileAvatarPreview');
+  const fileInput = $id('profileAvatarFile');
+
+  if (inUser) inUser.value = me.username;
+  if (inName) inName.value = me.full_name || '';
+  if (fileInput) fileInput.value = '';
+
+  if (prevBox) {
+    if (me.avatar_url) {
+      prevBox.innerHTML = '<img src="' + me.avatar_url + '" style="width:100%;height:100%;object-fit:cover;">';
+    } else {
+      prevBox.textContent = initials(me.full_name || me.username);
+    }
+  }
+
+  Modal.open('modalProfile');
+}
+
+function wireProfileModal() {
+  const fileInput = $id('profileAvatarFile');
+  const prevBox = $id('profileAvatarPreview');
+  const submitBtn = $id('mProfSubmit');
+
+  if (fileInput) {
+    fileInput.onchange = function () {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        Toast.warn('Ukuran foto profil maksimal 2MB.');
+        fileInput.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        if (prevBox) {
+          prevBox.innerHTML = '<img src="' + e.target.result + '" style="width:100%;height:100%;object-fit:cover;">';
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+
+  if (submitBtn) {
+    submitBtn.onclick = function () {
+      const inName = $id('mProfFullName');
+      const fullName = inName ? inName.value.trim() : '';
+      if (!fullName) {
+        Toast.warn('Nama lengkap tidak boleh kosong.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      const file = fileInput && fileInput.files && fileInput.files[0];
+
+      // Step 1: Upload avatar jika ada file baru dipilih
+      let uploadPromise = Promise.resolve(null);
+      if (file) {
+        uploadPromise = Api.uploadAvatar(file).catch(function (err) {
+          Toast.apiError(err, 'Gagal mengunggah foto profil.');
+          throw err;
+        });
+      }
+
+      uploadPromise.then(function (resUpload) {
+        const newAvatarUrl = resUpload ? resUpload.avatar_url : undefined;
+        return Api.updateProfile(fullName, newAvatarUrl);
+      }).then(function (res) {
+        Toast.ok('Profil berhasil diperbarui!');
+        Modal.close('modalProfile');
+
+        // Sinkronisasi data ke state global dan UI shell
+        Api.me().then(function (updatedMe) {
+          if (window.renderUser) window.renderUser(updatedMe);
+          Router.refresh();
+        });
+      }).catch(function (err) {
+        submitBtn.disabled = false;
+        Toast.apiError(err);
+      });
+    };
+  }
+}
+
 
 const PagePengaturan = {
   title: 'Pengaturan',
@@ -308,6 +426,7 @@ const PagePengaturan = {
         ctx: {},
         mount: function () {
           wirePasswordChange();
+          wireProfileModal();
           return function () {};
         }
       };
@@ -714,6 +833,7 @@ function wirePengaturan() {
                 'btnSaveHumanTyping']
     .map(function (id) { return $id(id); });
   wirePasswordChange();
+          wireProfileModal();
   if (need.some(function (n) { return !n; })) {
     console.warn('[pengaturan] markup kontrol tidak ditemukan, handler dilewati');
     return;
