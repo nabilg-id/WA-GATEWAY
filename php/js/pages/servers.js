@@ -156,7 +156,7 @@ const PageServers = {
           </td>
           <td style="padding:12px 14px; text-align:right;">
             <div style="display:inline-flex; gap:6px; align-items:center;">
-              <button class="btn btn-sm btn-ghost" onclick="PageServers.pingServer('${escapeServerHtml(s.host)}', ${s.port})" title="Cek apakah port VPS terbuka">
+              <button class="btn btn-sm btn-ghost btn-ping-${s.id}" onclick="PageServers.pingServer('${escapeServerHtml(s.host)}', ${s.port}, this)" title="Cek apakah port VPS terbuka">
                 Cek Port
               </button>
               <button class="btn btn-sm" onclick="PageServers.openModal(${s.id})" title="Edit konfigurasi">
@@ -285,22 +285,34 @@ const PageServers = {
     });
   },
 
-  pingServer: function (host, port) {
-    Toast.info('Mengecek koneksi ke ' + host + ':' + port + '...');
+  pingServer: function (host, port, btn) {
+    const oriText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Mengecek...';
+    }
+
+    Toast.warn('Mengecek port ' + host + ':' + port + '...');
     Api.testServerConnection(host, port).then(function (res) {
-      if (res.reachable) {
-        Toast.ok('[Online] ' + res.message);
+      if (res && res.reachable) {
+        Toast.ok('✓ Terhubung ke ' + host + ':' + port + ' (' + res.latency_ms + ' ms)');
       } else {
-        Toast.error('[Offline] ' + res.message);
+        Toast.error('✗ Gagal ke ' + host + ':' + port + ': ' + ((res && res.error) || 'Port tertutup / Timeout'));
       }
     }).catch(function (err) {
       Toast.apiError(err, 'Gagal melakukan tes koneksi.');
+    }).finally(function () {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = oriText;
+      }
     });
   },
 
   testConnectionModal: function () {
-    const host = document.getElementById('srvHost').value.trim();
-    const port = parseInt(document.getElementById('srvPort').value, 10) || 3000;
+    const btn = document.getElementById('btnTestConnModal');
+    const host = document.getElementById('srvHost') ? document.getElementById('srvHost').value.trim() : '';
+    const port = document.getElementById('srvPort') ? (parseInt(document.getElementById('srvPort').value, 10) || 3000) : 3000;
     const resSpan = document.getElementById('srvTestResult');
 
     if (!host) {
@@ -308,6 +320,9 @@ const PageServers = {
       return;
     }
 
+    if (btn) {
+      btn.disabled = true;
+    }
     if (resSpan) {
       resSpan.textContent = 'Mengecek...';
       resSpan.style.color = 'var(--text-muted, #64748b)';
@@ -315,17 +330,24 @@ const PageServers = {
 
     Api.testServerConnection(host, port).then(function (res) {
       if (!resSpan) return;
-      if (res.reachable) {
+      if (res && res.reachable) {
         resSpan.textContent = '✓ Terhubung (' + res.latency_ms + ' ms)';
         resSpan.style.color = '#10b981';
+        Toast.ok('Koneksi berhasil ke ' + host + ':' + port);
       } else {
-        resSpan.textContent = '✗ Gagal (' + (res.error || 'Timeout') + ')';
+        resSpan.textContent = '✗ Gagal (' + ((res && res.error) || 'Timeout') + ')';
         resSpan.style.color = '#ef4444';
+        Toast.error('Gagal terhubung ke ' + host + ':' + port);
       }
     }).catch(function (err) {
       if (resSpan) {
         resSpan.textContent = '✗ Error request';
         resSpan.style.color = '#ef4444';
+      }
+      Toast.apiError(err, 'Gagal tes koneksi.');
+    }).finally(function () {
+      if (btn) {
+        btn.disabled = false;
       }
     });
   }

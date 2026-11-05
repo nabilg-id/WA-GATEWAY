@@ -130,7 +130,7 @@
         <label for="srvPort">Port *</label>
         <div style="display:flex;gap:8px">
           <input type="number" id="srvPort" value="3000" min="1" max="65535" style="width:120px">
-          <button class="btn btn-sm" type="button" onclick="PageServers.testConnectionModal()">Cek Port</button>
+          <button class="btn btn-sm" id="btnTestConnModal" type="button" onclick="PageServers.testConnectionModal()">Cek Port</button>
           <span id="srvTestResult" style="align-self:center;font-size:12px"></span>
         </div>
       </div>
