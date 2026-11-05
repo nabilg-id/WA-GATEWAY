@@ -251,38 +251,15 @@ function addPmOwner() {
 }
 
 function buildAccountCard(me) {
-  const avatarImg = el('span', { text: initials(me.full_name || me.username) });
-
-  const avatarBox = el('div', {
-    style: 'width:56px;height:56px;border-radius:50%;background:var(--accent,#22C55E);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.15);flex-shrink:0;'
-  }, [avatarImg]);
-
-  const profileHeader = el('div', { style: 'display:flex;align-items:center;gap:16px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);' }, [
-    avatarBox,
-    el('div', { style: 'flex:1;' }, [
-      el('div', { id: 'profDisplayNameHeader', style: 'font-size:1.1rem;font-weight:700;', text: me.full_name || me.username }),
-      el('div', { style: 'font-size:0.85rem;color:var(--text-muted,#64748b);', text: '@' + me.username + ' · Role: ' + me.role }),
-      el('button', {
-        class: 'btn btn-sm btn-ghost',
-        type: 'button',
-        style: 'margin-top:6px;padding:2px 8px;font-size:0.75rem;',
-        onclick: function () {
-          openEditProfileModal(me);
-        }
-      }, [icon('edit', 12), ' Ubah Nama'])
-    ])
-  ]);
-
-  return settingModal('akun', 'Akun & Profil',
-    'Login sebagai ' + me.username + ' · Profil, password, dan kunci Gemini', [
-    profileHeader,
+  return settingModal('akun', 'Akun',
+    'Login sebagai ' + me.username + ' · password dan kunci Gemini', [
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Username' }),
       el('span', { class: 'v', text: me.username })
     ]),
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Nama lengkap' }),
-      el('span', { class: 'v', id: 'profDisplayName', text: me.full_name || '-' })
+      el('span', { class: 'v', text: me.full_name || '-' })
     ]),
     el('div', { class: 'kv' }, [
       el('span', { class: 'k', text: 'Peran' }),
@@ -295,13 +272,7 @@ function buildAccountCard(me) {
     geminiKeyBlock(me)
   ], [
     el('button', {
-      class: 'btn btn-primary btn-sm', type: 'button',
-      onclick: function () {
-        openEditProfileModal(me);
-      }
-    }, [icon('edit', 13), ' Ubah Nama']),
-    el('button', {
-      class: 'btn btn-sm', type: 'button',
+      class: 'btn', type: 'button',
       onclick: function () {
         ('mPwOld').value = '';
         ('mPwNew').value = '';
@@ -311,75 +282,6 @@ function buildAccountCard(me) {
       }
     }, [icon('key', 13), 'Ganti Password'])
   ]);
-}
-
-function openEditProfileModal(me) {
-  const inUser = ('mProfUsername');
-  const inName = ('mProfFullName');
-
-  if (inUser) inUser.value = me.username;
-  if (inName) inName.value = me.full_name || '';
-
-  const submitBtn = ('mProfSubmit');
-  if (submitBtn) {
-    submitBtn.disabled = false;
-    submitBtn.textContent = 'Simpan';
-  }
-
-  Modal.open('modalProfile');
-  setTimeout(function () {
-    if (inName) inName.focus();
-  }, 100);
-}
-
-function wireProfileModal() {
-  const submitBtn = ('mProfSubmit');
-  if (!submitBtn) return;
-
-  submitBtn.onclick = function () {
-    const inName = ('mProfFullName');
-    const fullName = inName ? inName.value.trim() : '';
-    if (!fullName) {
-      Toast.warn('Nama lengkap tidak boleh kosong.');
-      if (inName) inName.focus();
-      return;
-    }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Menyimpan...';
-
-    Api.updateProfile(fullName).then(function (res) {
-      Toast.ok('Nama berhasil diubah!');
-      Modal.close('modalProfile');
-
-      const updatedUser = (res && res.user) ? res.user : null;
-      const finalName = (updatedUser && updatedUser.full_name) || fullName;
-
-      // Update instan di sidebar shell
-      const sideUser = ('userName');
-      if (sideUser) sideUser.textContent = finalName;
-      const userBtnName = document.querySelector('#userBtn span:not(.chevron)');
-      if (userBtnName) userBtnName.textContent = finalName;
-
-      // Update instan di elemen kartu akun Pengaturan
-      const dispName = ('profDisplayName');
-      if (dispName) dispName.textContent = finalName;
-      const dispHeader = ('profDisplayNameHeader');
-      if (dispHeader) dispHeader.textContent = finalName;
-
-      // Sync state global
-      if (WagwStore.user) {
-        WagwStore.user.full_name = finalName;
-      }
-      if (window.renderUser && updatedUser) {
-        window.renderUser(updatedUser);
-      }
-    }).catch(function (err) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Simpan';
-      Toast.apiError(err);
-    });
-  };
 }
 
 const PagePengaturan = {
@@ -406,7 +308,6 @@ const PagePengaturan = {
         ctx: {},
         mount: function () {
           wirePasswordChange();
-          wireProfileModal();
           return function () {};
         }
       };
