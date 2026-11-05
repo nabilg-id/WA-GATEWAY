@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   -- punya kolom ini sampai fitur Google dipakai.
   `email`                VARCHAR(128) NULL,
   `google_id`            VARCHAR(64)  NULL,
-  `role`                 ENUM('admin','operator') NOT NULL DEFAULT 'admin',
+  `role`                 ENUM('superadmin','admin','operator') NOT NULL DEFAULT 'admin',
   -- Token 64 hex dipakai Node.js (VPS) untuk memanggil /api/v1/gateway/*
   `api_token`            CHAR(64)     NULL,
   `api_token_created_at` DATETIME     NULL,
@@ -562,3 +562,27 @@ UPDATE ai_bots b
        SELECT 1 FROM ai_rules r
         WHERE r.device_id = b.device_id AND r.is_active = 1
  );
+
+
+-- ---------------------------------------------------------------------------
+-- 15. servers - Pengaturan Server VPS (Failover & Monitoring)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `servers` (
+  `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name`        VARCHAR(64)  NOT NULL,
+  `host`        VARCHAR(128) NOT NULL,
+  `port`        INT UNSIGNED NOT NULL DEFAULT 3000,
+  `status`      ENUM('active','maintenance','standby','offline') NOT NULL DEFAULT 'standby',
+  `is_active`   TINYINT(1)   NOT NULL DEFAULT 0,
+  `notes`       TEXT         NULL,
+  `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_srv_name` (`name`),
+  KEY `idx_srv_active` (`is_active`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Server default awal (R1 dan R2)
+INSERT IGNORE INTO `servers` (`name`, `host`, `port`, `status`, `is_active`, `notes`, `created_at`) VALUES
+  ('R1 - Server Utama', 'localhost', 3000, 'active', 1, 'Server VPS Node.js utama', NOW()),
+  ('R2 - Server Cadangan', '127.0.0.1', 3001, 'standby', 0, 'Server VPS Node.js cadangan / failover', NOW());

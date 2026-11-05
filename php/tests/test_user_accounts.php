@@ -56,7 +56,12 @@ T::ok('buat user role operator berhasil', $resOp['ok'] ?? false);
 T::eq('role tersimpan operator', 'operator', $resOp['role'] ?? null);
 if ($resOp['ok']) { $madeIds[] = $resOp['id']; }
 
-$resRoleSalah = Auth::createByAdmin($tok . '_x', 'password-kuat-3', '', 'superadmin');
+$resRoleSalah = Auth::createByAdmin($tok . '_x', 'password-kuat-3', '', 'invalid_role');
+
+$resSuper = Auth::createByAdmin($tok . '_super', 'password-kuat-s', 'Super Admin', 'superadmin');
+T::ok('buat user role superadmin berhasil', $resSuper['ok'] ?? false);
+T::eq('role tersimpan superadmin', 'superadmin', $resSuper['role'] ?? null);
+if ($resSuper['ok']) { $madeIds[] = $resSuper['id']; }
 T::eq('role tidak dikenal ditolak', false, $resRoleSalah['ok'] ?? true);
 T::ok('pesan error di field role', !empty($resRoleSalah['fields']['role'] ?? null));
 

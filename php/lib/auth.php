@@ -328,8 +328,8 @@ final class Auth
     {
         $fail = ['ok' => false, 'error' => '', 'fields' => [], 'id' => 0];
 
-        if (!in_array($role, ['admin', 'operator'], true)) {
-            $fail['fields']['role'] = 'Role harus admin atau operator.';
+        if (!in_array($role, ['superadmin', 'admin', 'operator'], true)) {
+            $fail['fields']['role'] = 'Role harus superadmin, admin, atau operator.';
             return $fail;
         }
 
@@ -400,8 +400,8 @@ final class Auth
         $roleBaru   = array_key_exists('role', $fields) ? (string) $fields['role'] : $user['role'];
         $statusBaru = array_key_exists('status', $fields) ? (string) $fields['status'] : $user['status'];
 
-        if (array_key_exists('role', $fields) && !in_array($roleBaru, ['admin', 'operator'], true)) {
-            $fail['fields']['role'] = 'Role harus admin atau operator.';
+        if (array_key_exists('role', $fields) && !in_array($roleBaru, ['superadmin', 'admin', 'operator'], true)) {
+            $fail['fields']['role'] = 'Role harus superadmin, admin, atau operator.';
             return $fail;
         }
         if (array_key_exists('status', $fields) && !in_array($statusBaru, ['active', 'disabled'], true)) {
@@ -559,8 +559,17 @@ final class Auth
     public static function requireAdmin(): array
     {
         $u = self::require();
-        if ($u['role'] !== 'admin') {
+        if ($u['role'] !== 'admin' && $u['role'] !== 'superadmin') {
             ApiResponse::forbidden('Endpoint ini hanya untuk admin.');
+        }
+        return $u;
+    }
+
+    public static function requireSuperAdmin(): array
+    {
+        $u = self::require();
+        if ($u['role'] !== 'superadmin') {
+            ApiResponse::forbidden('Endpoint ini hanya untuk Super Admin.');
         }
         return $u;
     }
