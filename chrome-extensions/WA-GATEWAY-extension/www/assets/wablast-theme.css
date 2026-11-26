@@ -1,0 +1,2894 @@
+/**
+ * WA Blast - Google Stitch "Emerald Kinetic Glass" Luxury Theme
+ * Designed strictly adhering to:
+ * - High-End Visual Design (Double-bezel, Plus Jakarta Sans, soft spatial depth, smooth micro-interactions)
+ * - Frontend Design (Luxury Minimalist Emerald SaaS stance, Light Mode Primary, accessible contrast >= 4.5:1)
+ * - UI/UX Pro Max (44px touch targets, zero legacy clunkiness, responsive Bento layout)
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  /* =========================================================================
+     LIGHT THEME (PRIMARY / DEFAULT STANCE)
+     Luxury Minimalist Emerald SaaS
+     ========================================================================= */
+  --wablast-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --wablast-mono: 'JetBrains Mono', monospace;
+
+  /* Canvas & Surfaces */
+  --wablast-bg: #f8fafc;
+  --wablast-surface: #ffffff;
+  --wablast-surface-hover: #f1f5f9;
+  --wablast-card-bg: #ffffff;
+  --wablast-card-border: #e2e8f0;
+  --wablast-card-border-hover: rgba(0, 168, 132, 0.4);
+  --wablast-card-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+  --wablast-card-shadow-hover: 0 12px 30px -4px rgba(0, 168, 132, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+
+  /* Typography */
+  --wablast-text: #0f172a;
+  --wablast-text-sub: #64748b;
+  --wablast-text-muted: #94a3b8;
+
+  /* Emerald Palette */
+  --wablast-primary: #00a884;
+  --wablast-primary-hover: #008f6f;
+  --wablast-primary-subtle: #ecfdf5;
+  --wablast-primary-glow: rgba(0, 168, 132, 0.35);
+  --wablast-gradient: linear-gradient(135deg, #00a884 0%, #059669 100%);
+  --wablast-gradient-accent: linear-gradient(135deg, #10b981 0%, #047857 100%);
+
+  /* Accents & Status */
+  --wablast-success: #10b981;
+  --wablast-warning: #f59e0b;
+  --wablast-error: #ef4444;
+  --wablast-info: #0284c7;
+
+  /* Glassmorphism */
+  --wablast-glass-bg: rgba(255, 255, 255, 0.88);
+  --wablast-glass-border: rgba(226, 232, 240, 0.8);
+  --wablast-glass-blur: blur(16px);
+}
+
+/* =========================================================================
+   DARK THEME (INTERACTIVE SWITCH OVERRIDE)
+   Obsidian Emerald Cinematic Mode
+   ========================================================================= */
+[data-theme="dark"],
+.wablast-dark {
+  --wablast-bg: #090d16;
+  --wablast-surface: #0f172a;
+  --wablast-surface-hover: #1e293b;
+  --wablast-card-bg: #0d1527;
+  --wablast-card-border: rgba(30, 41, 59, 0.9);
+  --wablast-card-border-hover: rgba(0, 168, 132, 0.5);
+  --wablast-card-shadow: 0 4px 24px -2px rgba(0, 0, 0, 0.5);
+  --wablast-card-shadow-hover: 0 16px 36px -4px rgba(0, 168, 132, 0.2);
+
+  --wablast-text: #f8fafc;
+  --wablast-text-sub: #94a3b8;
+  --wablast-text-muted: #64748b;
+
+  --wablast-primary-subtle: rgba(0, 168, 132, 0.15);
+  --wablast-glass-bg: rgba(9, 13, 22, 0.88);
+  --wablast-glass-border: rgba(30, 41, 59, 0.8);
+}
+
+/* Base Document Reset */
+html, body {
+  font-family: var(--wablast-font) !important;
+  background-color: var(--wablast-bg) !important;
+  color: var(--wablast-text) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(0, 168, 132, 0.4) transparent !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Minimal Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 168, 132, 0.3);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #00a884;
+}
+
+/* =========================================================================
+   STICKY WINDOW TOPBAR (LUXURY SAAS HEADER)
+   ========================================================================= */
+#wablast-drawer-topbar {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 100;
+  background: var(--wablast-glass-bg);
+  backdrop-filter: var(--wablast-glass-blur);
+  -webkit-backdrop-filter: var(--wablast-glass-blur);
+  border-bottom: 1px solid var(--wablast-glass-border);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.04);
+  padding: 12px 18px 8px 18px;
+  transition: all 0.2s ease;
+}
+
+.wablast-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.wablast-nav-scroll {
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.wablast-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wablast-logo-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wablast-brand-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 168, 132, 0.45));
+  display: block;
+}
+
+.wablast-logo-pulse {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  background: #10b981;
+  border: 2px solid var(--wablast-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.wablast-brand-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.wablast-brand-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wablast-brand-title {
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+  color: var(--wablast-text);
+  line-height: 1.2;
+}
+
+.wablast-brand-sub {
+  font-size: 11px;
+  color: var(--wablast-text-sub);
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+.wablast-badge-pro {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(5, 150, 105, 0.2) 100%);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.wablast-telemetry-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--wablast-primary-subtle);
+  color: #00a884;
+  border: 1px solid rgba(0, 168, 132, 0.3);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--wablast-mono);
+  letter-spacing: 0.3px;
+}
+
+.wablast-telemetry-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+  animation: wablast-pulse 2s infinite;
+}
+
+@keyframes wablast-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.2); }
+}
+
+.wablast-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wablast-theme-toggle {
+  background: var(--wablast-surface);
+  border: 1px solid var(--wablast-card-border);
+  color: var(--wablast-text);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.wablast-theme-toggle:hover {
+  border-color: #00a884;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 168, 132, 0.15);
+}
+
+.wablast-close-btn {
+  background: var(--wablast-surface);
+  border: 1px solid var(--wablast-card-border);
+  color: var(--wablast-text-sub);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.wablast-close-btn:hover {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: #fca5a5;
+  transform: scale(1.08);
+}
+
+/* All-in-One 6-Menu Navigation Grid (3 Columns x 2 Rows) */
+.wablast-nav-scroll {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px 0 2px 0;
+  width: 100%;
+}
+.wablast-nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.wablast-nav-pill {
+  background: var(--wablast-surface);
+  border: 1px solid var(--wablast-card-border);
+  color: var(--wablast-text-sub);
+  padding: 6px 4px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.wablast-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.wablast-nav-pill:hover {
+  border-color: rgba(0, 168, 132, 0.5);
+  color: #00a884;
+  background: var(--wablast-surface-hover);
+  transform: translateY(-1px);
+}
+
+.wablast-nav-pill.active {
+  background: var(--wablast-gradient);
+  color: #ffffff;
+  border-color: transparent;
+  font-weight: 700;
+  box-shadow: 0 4px 14px -2px rgba(0, 168, 132, 0.45);
+}
+
+/* =========================================================================
+   PURGE CLONE TIPS & REMNANTS (ZERO CLONE ASSETS / TEXT)
+   ========================================================================= */
+.text-info.cursor-pointer,
+[data-to="/side/blast-tips"],
+a[href*="blast-tips"],
+.wablast-hero-banner,
+.wablast-guidelines-bar,
+.wablast-tips-panel {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  pointer-events: none !important;
+}
+
+/* =========================================================================
+   COMPACT SPINTAX ASSISTANT (CENTERED & UNIFIED TOOLBAR)
+   ========================================================================= */
+.wablast-spintax-bar {
+  flex-shrink: 0 !important;
+  background: var(--wablast-surface) !important;
+  border-bottom: 1px solid var(--wablast-card-border) !important;
+  padding: 8px 18px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  z-index: 90 !important;
+}
+
+.wablast-spintax-bar .wablast-spintax-card {
+  max-width: 680px !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.wablast-spintax-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  gap: 8px;
+}
+
+.wablast-spintax-chips-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wablast-chips-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--wablast-text-sub);
+  font-family: var(--wablast-mono);
+  white-space: nowrap;
+}
+
+.wablast-chips-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+}
+
+.wablast-spin-btn {
+  background: var(--wablast-bg);
+  border: 1px solid var(--wablast-card-border);
+  color: var(--wablast-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--wablast-mono);
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wablast-spin-btn:hover {
+  background: var(--wablast-primary-subtle);
+  border-color: #00a884;
+  color: #00a884;
+  transform: translateY(-1px);
+}
+
+.wablast-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wablast-clear-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.wablast-clear-action-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+  transform: translateY(-1px);
+}
+
+.wablast-sim-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--wablast-primary-subtle);
+  color: #00a884;
+  border: 1px solid rgba(0, 168, 132, 0.4);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.wablast-sim-action-btn:hover {
+  background: #00a884;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.wablast-sim-results {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wablast-card-border);
+}
+
+.wablast-sim-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.wablast-sim-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #00a884;
+  font-family: var(--wablast-mono);
+}
+
+.wablast-sim-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--wablast-text-sub);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wablast-sim-bubbles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.wablast-sim-bubble {
+  background: var(--wablast-bg);
+  border: 1px solid var(--wablast-card-border);
+  border-left: 3px solid #00a884;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.wablast-sim-bubble-idx {
+  font-size: 9.5px;
+  font-family: var(--wablast-mono);
+  font-weight: 700;
+  color: #00a884;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.wablast-sim-bubble-text {
+  font-size: 11px;
+  color: var(--wablast-text);
+  margin: 0;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+/* =========================================================================
+   COMPREHENSIVE QUASAR OVERRIDES & SCROLL CONTAINER FIX
+   ========================================================================= */
+
+#q-app {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+.q-layout {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+.q-page-container {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+.q-scrollarea {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  width: 100% !important;
+}
+
+.q-scrollarea__container {
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(0, 168, 132, 0.4) transparent !important;
+}
+
+.q-scrollarea__thumb {
+  display: none !important;
+}
+
+.q-scrollarea__content {
+  position: relative !important;
+  width: 100% !important;
+  min-height: 100% !important;
+}
+
+/* Centered Form Layout Container */
+.q-page {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(0, 168, 132, 0.4) transparent !important;
+  max-width: 680px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100% !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  padding-top: 14px !important;
+  padding-bottom: 140px !important; /* Ample buffer ensures Start Blast button is never clipped! */
+  box-sizing: border-box !important;
+}
+
+.q-page > .column {
+  max-width: 100% !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.q-drawer {
+  width: 100% !important;
+  max-width: 100% !important;
+  position: static !important;
+  transform: none !important;
+  background: transparent !important;
+}
+
+.q-drawer__content {
+  position: static !important;
+}
+
+.q-header {
+  display: none !important;
+}
+
+/* =========================================================================
+   BLAST SIDEBAR BENTO INPUT CARDS & TOOLBAR FUSION
+   ========================================================================= */
+
+/* Top View Title Banner (Kirim Blast / Campaign) */
+.q-page > .column > .row.items-center.text-primary:first-child,
+.q-page > .column > .row.items-center.q-px-sm.text-primary {
+  padding: 10px 14px !important;
+  background: var(--wablast-surface) !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  border-radius: 12px !important;
+  margin: 0 8px 14px 8px !important;
+  font-weight: 800 !important;
+  font-size: 13.5px !important;
+  letter-spacing: 0.3px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03) !important;
+}
+
+/* Section Header Labels */
+.column.q-mx-sm.q-my-sm.q-gutter-y-xs,
+.column.q-mx-sm.q-my-md.q-gutter-y-xs {
+  margin: 14px 8px 6px 8px !important;
+}
+
+.column.q-mx-sm.q-gutter-y-xs .text-subtitle.text-bold,
+.column.q-mx-sm.q-gutter-y-xs .text-subtitle1.text-bold {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  color: var(--wablast-text-sub) !important;
+}
+
+/* Action buttons in section headers (+ Kontak, Import, etc.) */
+.column.q-mx-sm.q-gutter-y-xs .q-btn {
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  padding: 4px 10px !important;
+  min-height: 28px !important;
+}
+
+/* Unified Textarea Control (Top of Input Card) */
+.q-field--outlined.q-field--dense .q-field__control {
+  border-radius: 12px 12px 0 0 !important;
+  border: 1.5px solid var(--wablast-card-border) !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05) !important;
+  background: var(--wablast-surface) !important;
+  min-height: 44px !important;
+  color: var(--wablast-text) !important;
+  transition: all 0.2s ease !important;
+}
+
+body.wablast-dark .q-field--outlined.q-field--dense .q-field__control {
+  border-bottom-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+.q-field--outlined.q-field--dense.q-field--focused .q-field__control {
+  border-color: #00a884 !important;
+  box-shadow: 0 0 0 3px rgba(0, 168, 132, 0.15) !important;
+}
+
+.q-field__native,
+.q-field__input {
+  color: var(--wablast-text) !important;
+  font-family: var(--wablast-font) !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+  padding: 8px 10px !important;
+}
+
+/* Unified Input Toolbar (Bottom of Input Card) */
+.row.bg-grey-3,
+.row.justify-between.bg-grey-3 {
+  background: var(--wablast-surface) !important;
+  border: 1.5px solid var(--wablast-card-border) !important;
+  border-top: 1px dashed var(--wablast-card-border) !important;
+  border-radius: 0 0 12px 12px !important;
+  padding: 6px 12px !important;
+  margin-top: -1px !important;
+  min-height: 38px !important;
+  align-items: center !important;
+  box-shadow: 0 2px 6px -1px rgba(0, 0, 0, 0.03) !important;
+}
+
+body.wablast-dark .row.bg-grey-3,
+body.wablast-dark .row.justify-between.bg-grey-3 {
+  background: #0f172a !important;
+  border-color: rgba(30, 41, 59, 0.9) !important;
+  color: #94a3b8 !important;
+}
+
+.row.bg-grey-3 .q-btn,
+.row.justify-between.bg-grey-3 .q-btn {
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  padding: 3px 8px !important;
+  min-height: 26px !important;
+}
+
+/* Bento Card: Safe Mode (Anti Ban) Box */
+.column.q-mx-sm.q-my-xs {
+  background: var(--wablast-surface) !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  margin: 14px 8px 10px 8px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03) !important;
+}
+
+.column.q-mx-sm.q-my-xs .q-checkbox__label {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--wablast-text) !important;
+}
+
+.column.q-mx-sm.q-my-xs .text-primary.q-mt-xs {
+  font-size: 11.5px !important;
+  color: var(--wablast-text-sub) !important;
+  line-height: 1.4 !important;
+}
+
+/* Bento Card: Delay Settings Accordion */
+.q-expansion-item {
+  background: var(--wablast-surface) !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  border-radius: 12px !important;
+  margin: 10px 8px !important;
+  overflow: hidden !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03) !important;
+}
+
+.q-expansion-item .bg-grey-4 {
+  background: var(--wablast-primary-subtle) !important;
+  color: #00a884 !important;
+  font-weight: 700 !important;
+  font-size: 12.5px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid transparent !important;
+}
+
+.q-expansion-item--expanded .bg-grey-4 {
+  border-bottom: 1px solid var(--wablast-card-border) !important;
+}
+
+.q-expansion-item__content {
+  padding: 12px 14px !important;
+  background: var(--wablast-surface) !important;
+}
+
+.q-expansion-item__content .text-body {
+  font-size: 12px !important;
+  color: var(--wablast-text-sub) !important;
+  margin-bottom: 8px !important;
+}
+
+.q-expansion-item__content .q-field--outlined .q-field__control {
+  border-radius: 8px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  height: 36px !important;
+  min-height: 36px !important;
+}
+
+/* =========================================================================
+   PRIMARY ACTIONS & SUBMIT BUTTONS
+   ========================================================================= */
+
+/* Start Blast Button (Mulai Blast Sekarang) */
+.q-page > .column > .q-btn.bg-primary {
+  height: 48px !important;
+  border-radius: 12px !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+  background: var(--wablast-gradient) !important;
+  box-shadow: 0 8px 24px -4px rgba(0, 168, 132, 0.45) !important;
+  margin: 16px 8px 8px 8px !important;
+  width: calc(100% - 16px) !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.q-page > .column > .q-btn.bg-primary:hover:not(.disabled) {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 12px 28px -4px rgba(0, 168, 132, 0.6) !important;
+}
+
+/* Preview Message Button (Preview Pesan) */
+.q-page > .column > .q-btn--outline.text-orange {
+  height: 42px !important;
+  border-radius: 12px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  border: 1.5px solid rgba(245, 158, 11, 0.4) !important;
+  color: #d97706 !important;
+  background: rgba(245, 158, 11, 0.05) !important;
+  margin: 4px 8px 28px 8px !important;
+  width: calc(100% - 16px) !important;
+  transition: all 0.2s ease !important;
+}
+
+.q-page > .column > .q-btn--outline.text-orange:hover:not(.disabled) {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border-color: #f59e0b !important;
+}
+
+/* =========================================================================
+   CAMPAIGN LIST VIEW BENTO STYLING
+   ========================================================================= */
+.column.q-gutter-y-sm.q-mx-md {
+  max-width: 680px !important;
+  margin: 12px auto !important;
+  width: 100% !important;
+}
+
+.column.q-gutter-y-sm.q-mx-md .q-item {
+  background: var(--wablast-surface) !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  margin-bottom: 8px !important;
+  transition: all 0.15s ease !important;
+}
+
+.column.q-gutter-y-sm.q-mx-md .q-item:hover {
+  border-color: rgba(0, 168, 132, 0.4) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px -2px rgba(0, 168, 132, 0.1) !important;
+}
+
+/* General Quasar Components & Cards */
+.q-card {
+  background: var(--wablast-card-bg) !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  box-shadow: var(--wablast-card-shadow) !important;
+  margin-bottom: 16px !important;
+  padding: 16px !important;
+  color: var(--wablast-text) !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.q-card:hover {
+  border-color: var(--wablast-card-border-hover) !important;
+  box-shadow: var(--wablast-card-shadow-hover) !important;
+}
+
+.q-card__section {
+  padding: 0 !important;
+}
+
+/* Quasar Tabs */
+.q-tabs {
+  background: var(--wablast-surface) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  padding: 4px !important;
+}
+
+.q-tab {
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+  color: var(--wablast-text-sub) !important;
+  min-height: 36px !important;
+}
+
+.q-tab--active {
+  background: var(--wablast-primary-subtle) !important;
+  color: #00a884 !important;
+}
+
+.q-tab__indicator {
+  display: none !important;
+}
+
+/* Badges & Chips */
+.q-badge {
+  border-radius: 6px !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  padding: 3px 8px !important;
+}
+
+.q-chip {
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+
+/* Tables */
+.q-table__container {
+  border-radius: 14px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  background: var(--wablast-card-bg) !important;
+  box-shadow: var(--wablast-card-shadow) !important;
+}
+
+.q-table th {
+  font-weight: 700 !important;
+  font-size: 12px !important;
+  color: var(--wablast-text-sub) !important;
+  background: var(--wablast-bg) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.4px !important;
+}
+
+.q-table td {
+  font-size: 13px !important;
+  color: var(--wablast-text) !important;
+}
+
+/* =========================================================================
+   MODAL & DIALOG SYSTEM OVERRIDES (FIX Z-INDEX & CARD CONTAINMENT)
+   ========================================================================= */
+
+/* When any Quasar dialog is open, completely hide topbar, spintax toolbar, settings hub, and footer so modal has 100% full height & zero overlap */
+body:has(.q-dialog:not([style*="display: none"])) #wablast-drawer-topbar,
+body:has(.q-dialog:not([style*="display: none"])) .wablast-spintax-bar,
+body:has(.q-dialog:not([style*="display: none"])) .wablast-settings-hub,
+body:has(.q-dialog:not([style*="display: none"])) .wablast-profile-return-bar,
+body:has(.q-dialog:not([style*="display: none"])) .wablast-drawer-footer,
+body.wablast-has-dialog #wablast-drawer-topbar,
+body.wablast-has-dialog .wablast-spintax-bar,
+body.wablast-has-dialog .wablast-settings-hub,
+body.wablast-has-dialog .wablast-profile-return-bar,
+body.wablast-has-dialog .wablast-drawer-footer,
+body.q-body--prevent-scroll #wablast-drawer-topbar,
+body.q-body--prevent-scroll .wablast-spintax-bar,
+body.q-body--prevent-scroll .wablast-settings-hub,
+body.q-body--prevent-scroll .wablast-profile-return-bar,
+body.q-body--prevent-scroll .wablast-drawer-footer,
+body.q-body--dialog #wablast-drawer-topbar,
+body.q-body--dialog .wablast-spintax-bar,
+body.q-body--dialog .wablast-settings-hub,
+body.q-body--dialog .wablast-profile-return-bar,
+body.q-body--dialog .wablast-drawer-footer {
+  display: none !important;
+}
+
+.q-dialog {
+  z-index: 99999 !important;
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  pointer-events: auto !important;
+}
+
+.q-dialog__inner {
+  z-index: 99999 !important;
+  padding: 8px 6px !important;
+  box-sizing: border-box !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.q-dialog__backdrop {
+  z-index: -1 !important;
+  background: rgba(15, 23, 42, 0.75) !important;
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+}
+
+/* Modal Dialog Card (ContactChoose, Template Selector, Previews, etc.) */
+.q-dialog__inner--fullheight > div,
+.q-dialog__inner--fullwidth > div,
+.q-dialog__inner > .q-card {
+  max-width: 100% !important;
+  width: 100% !important;
+  max-height: calc(100vh - 16px) !important;
+  height: calc(100vh - 16px) !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.5) !important;
+  background: var(--wablast-surface) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  margin: auto !important;
+  padding: 0 !important;
+}
+
+/* Dialog Header (e.g. Pilih contact) */
+.q-dialog .bg-primary.text-white {
+  background: var(--wablast-gradient) !important;
+  padding: 12px 18px !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+  flex-shrink: 0 !important;
+}
+
+.q-dialog .bg-primary.text-white .text-subtitle1 {
+  font-weight: 800 !important;
+  font-size: 14px !important;
+  letter-spacing: 0.3px !important;
+  text-transform: uppercase !important;
+  color: #ffffff !important;
+}
+
+/* Dialog Body Container */
+.q-dialog .q-card__section {
+  padding: 12px 16px !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* Contact List Virtual Scroll */
+.q-dialog .q-virtual-scroll {
+  flex: 1 1 auto !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  border-radius: 10px !important;
+  margin-top: 8px !important;
+  background: var(--wablast-bg) !important;
+  max-height: calc(100vh - 190px) !important;
+  overflow-y: auto !important;
+}
+
+.q-dialog .q-virtual-scroll .q-item {
+  border-bottom: 1px solid var(--wablast-card-border) !important;
+  padding: 8px 12px !important;
+  transition: background 0.15s ease !important;
+}
+
+.q-dialog .q-virtual-scroll .q-item:hover {
+  background: var(--wablast-surface-hover) !important;
+}
+
+/* Dialog Bottom Action Bar (e.g. (0), All, None, OK) */
+.q-dialog .q-card__actions {
+  padding: 10px 18px 14px 18px !important;
+  border-top: 1px solid var(--wablast-card-border) !important;
+  background: var(--wablast-surface) !important;
+  min-height: 52px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-shrink: 0 !important;
+  gap: 8px !important;
+}
+
+.q-dialog .q-card__actions .q-chip {
+  font-family: var(--wablast-mono) !important;
+  font-weight: 800 !important;
+  font-size: 11px !important;
+  background: var(--wablast-gradient) !important;
+  color: #ffffff !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 8px rgba(0, 168, 132, 0.3) !important;
+  padding: 4px 10px !important;
+}
+
+.q-dialog .q-card__actions .q-btn {
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+  font-size: 12px !important;
+  padding: 6px 16px !important;
+  min-height: 36px !important;
+  cursor: pointer !important;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.q-dialog .q-card__actions .q-btn--flat {
+  background: var(--wablast-primary-subtle) !important;
+  color: #00a884 !important;
+  border: 1px solid rgba(0, 168, 132, 0.3) !important;
+}
+
+.q-dialog .q-card__actions .q-btn--flat:hover {
+  background: rgba(0, 168, 132, 0.2) !important;
+  color: #00a884 !important;
+  transform: translateY(-1px) !important;
+}
+
+.q-dialog .q-card__actions .q-btn:last-child {
+  background: var(--wablast-gradient) !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  padding: 6px 24px !important;
+  box-shadow: 0 4px 14px rgba(0, 168, 132, 0.35) !important;
+}
+
+.q-dialog .q-card__actions .q-btn:last-child:hover {
+  box-shadow: 0 6px 18px rgba(0, 168, 132, 0.5) !important;
+  transform: translateY(-1px) !important;
+}
+
+/* Popups & Menus */
+.q-menu {
+  z-index: 60001 !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.2) !important;
+}
+
+.q-tooltip {
+  z-index: 60002 !important;
+}
+
+.q-notifications {
+  z-index: 70000 !important;
+}
+
+/* =========================================================================
+   LUXURY EXECUTIVE CARD & BANNER MODERNIZATION
+   Polished SaaS aesthetics, replacing outdated colorful Quasar blocks
+   ========================================================================= */
+
+.bg-lime-5,
+.bg-green-2 {
+  background: var(--wablast-primary-subtle) !important;
+  color: var(--wablast-primary) !important;
+  border: 1px solid rgba(0, 168, 132, 0.22) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 168, 132, 0.08) !important;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+}
+
+.bg-orange-10 {
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #d97706 !important;
+  border: 1px solid rgba(245, 158, 11, 0.28) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px -2px rgba(245, 158, 11, 0.08) !important;
+  font-weight: 600;
+}
+
+body.wablast-dark .bg-orange-10 {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fbbf24 !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+.bg-cyan {
+  background: var(--wablast-card-bg) !important;
+  color: var(--wablast-text) !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--wablast-card-shadow) !important;
+}
+
+/* Strikethrough price & Promo refinement */
+.text-strike.text-negative {
+  color: var(--wablast-text-muted) !important;
+  opacity: 0.65;
+  font-size: 13px;
+}
+
+/* Polished Quasar Cards and Dialogs */
+.q-card {
+  border-radius: 16px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  box-shadow: var(--wablast-card-shadow) !important;
+  background: var(--wablast-card-bg) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.q-dialog .q-card {
+  border-radius: 18px !important;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Executive Inputs */
+.q-field--outlined .q-field__control {
+  border-radius: 10px !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.q-field--outlined.q-field--focused .q-field__control {
+  border-color: var(--wablast-primary) !important;
+  box-shadow: 0 0 0 3px var(--wablast-primary-glow) !important;
+}
+
+/* High-End Buttons */
+.q-btn--rectangle {
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.q-btn--rectangle:hover:not(.disabled) {
+  transform: translateY(-1px);
+}
+
+.q-btn--rectangle:active:not(.disabled) {
+  transform: translateY(0);
+}
+
+.bg-primary {
+  background: var(--wablast-gradient) !important;
+}
+
+
+
+/* ==========================================================================
+   WA BLAST LUXURY LANGUAGE SELECTOR (FULL FLAGS EN & ID ONLY)
+   ========================================================================== */
+
+.wa-flag-id {
+  width: 22px;
+  height: 15px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.15), 0 1px 3px rgba(0,0,0,0.08);
+  background: linear-gradient(to bottom, #e11d48 50%, #ffffff 50%);
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.wa-flag-us {
+  width: 22px;
+  height: 15px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.15), 0 1px 3px rgba(0,0,0,0.08);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7410 3900'%3E%3Crect width='7410' height='3900' fill='%23b22234'/%3E%3Cpath d='M0,450H7410M0,1050H7410M0,1650H7410M0,2250H7410M0,2850H7410M0,3450H7410' stroke='%23fff' stroke-width='300'/%3E%3Crect width='2964' height='2100' fill='%233c3b6e'/%3E%3Cg fill='%23fff'%3E%3Cpolygon points='247,167 270,237 209,194 285,194 224,237'/%3E%3Cpolygon points='741,167 764,237 703,194 779,194 718,237'/%3E%3Cpolygon points='1235,167 1258,237 1197,194 1273,194 1212,237'/%3E%3Cpolygon points='1729,167 1752,237 1691,194 1767,194 1706,237'/%3E%3Cpolygon points='2223,167 2246,237 2185,194 2261,194 2200,237'/%3E%3Cpolygon points='2717,167 2740,237 2679,194 2755,194 2694,237'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / cover;
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.wa-lang-dropdown-btn {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 9999px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04) !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.wa-lang-dropdown-btn:hover {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.06) !important;
+}
+
+body.body--dark .wa-lang-dropdown-btn {
+  background: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+body.body--dark .wa-lang-dropdown-btn:hover {
+  background: #334155 !important;
+  border-color: #475569 !important;
+}
+
+.wa-lang-dropdown-list {
+  min-width: 175px !important;
+  padding: 6px !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05) !important;
+}
+
+body.body--dark .wa-lang-dropdown-list {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+.wa-lang-item {
+  border-radius: 8px !important;
+  padding: 8px 10px !important;
+  margin-bottom: 2px !important;
+  font-size: 13px !important;
+  color: #1e293b !important;
+  transition: all 0.15s ease !important;
+}
+
+.wa-lang-item:hover {
+  background: #f1f5f9 !important;
+}
+
+.wa-lang-item.active {
+  background: #ecfdf5 !important;
+  color: #059669 !important;
+  font-weight: 600 !important;
+}
+
+body.body--dark .wa-lang-item {
+  color: #f1f5f9 !important;
+}
+
+body.body--dark .wa-lang-item:hover {
+  background: #334155 !important;
+}
+
+body.body--dark .wa-lang-item.active {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #34d399 !important;
+}
+
+.wa-lang-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.wa-lang-code {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+}
+
+body.body--dark .wa-lang-code {
+  background: #334155;
+  color: #94a3b8 !important;
+}
+
+/* Sidebar Compact Responsiveness (Width <= 440px) */
+@media (max-width: 440px) {
+  #wablast-drawer-topbar {
+    padding: 8px 12px 6px 12px !important;
+  }
+  .wablast-brand-row {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-bottom: 6px !important;
+  }
+  .wablast-telemetry-chip {
+    display: none !important;
+  }
+  .wablast-spintax-bar {
+    padding: 6px 10px !important;
+  }
+}
+
+/* Drawer Persistent Footer Promo */
+.wablast-drawer-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--wablast-card-border);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="dark"] .wablast-drawer-footer,
+body.wablast-dark .wablast-drawer-footer {
+  background: rgba(17, 27, 33, 0.95);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.wablast-footer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wablast-footer-info {
+  width: 100%;
+}
+
+.wablast-footer-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--wablast-text-main);
+  margin-bottom: 2px;
+}
+
+.wablast-footer-tag {
+  display: none;
+}
+
+.wablast-footer-desc {
+  font-size: 10px;
+  color: var(--wablast-text-sub);
+  margin: 0;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.wablast-footer-actions {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.wablast-footer-link-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-decoration: none;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.wablast-footer-link-btn:hover {
+  background: #00a884;
+  color: #ffffff;
+  border-color: #00a884;
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .wablast-footer-link-btn,
+body.wablast-dark .wablast-footer-link-btn {
+  background: #202c33;
+  color: #d1d7db;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .wablast-footer-link-btn:hover,
+body.wablast-dark .wablast-footer-link-btn:hover {
+  background: #00a884;
+  color: #ffffff;
+  border-color: #00a884;
+}
+
+#q-app {
+  padding-bottom: 80px !important;
+}
+
+/* =========================================================================
+   SETTINGS HUB & OTHER APPS (STATUS PROFIL & WA SAVER UNDER PENGATURAN)
+   ========================================================================= */
+.wablast-settings-hub {
+  padding: 10px 12px 6px 12px;
+  background: var(--wablast-bg);
+  animation: wablastFadeIn 0.2s ease-out;
+  flex-shrink: 0 !important;
+}
+
+body:has(#wablast-settings-hub[style*="display: block"]) #q-app,
+body:has(#wablast-settings-hub[style*="display:block"]) #q-app,
+body:has(#wablast-settings-hub[style*="display: block"]) .q-layout,
+body:has(#wablast-settings-hub[style*="display:block"]) .q-layout,
+body:has(#wablast-settings-hub[style*="display: block"]) .q-page-container,
+body:has(#wablast-settings-hub[style*="display:block"]) .q-page-container,
+body:has(#wablast-settings-hub[style*="display: block"]) .q-page,
+body:has(#wablast-settings-hub[style*="display:block"]) .q-page {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  padding-bottom: 24px !important;
+}
+
+/* Hide empty section divider when WA status card is not rendered */
+.wablast-settings-section-divider {
+  display: none !important;
+}
+
+body:has(#wablast-settings-hub[style*="display: block"]) .q-page > .column > .column.text-primary.q-mx-xs.full-width,
+body:has(#wablast-settings-hub[style*="display:block"]) .q-page > .column > .column.text-primary.q-mx-xs.full-width {
+  display: none !important;
+}
+
+body:has(#wablast-settings-hub[style*="display: block"]) #wablast-drawer-footer,
+body:has(#wablast-settings-hub[style*="display:block"]) #wablast-drawer-footer {
+  position: static !important;
+  flex-shrink: 0 !important;
+}
+
+/* Featured Card: Fitur Lebih Lengkap & Advanced (wablast.mikro.co.id) */
+.wablast-advanced-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(0, 168, 132, 0.08) 0%, rgba(18, 140, 126, 0.14) 100%);
+  border: 1px solid rgba(0, 168, 132, 0.35);
+  box-shadow: 0 4px 16px rgba(0, 168, 132, 0.08);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  margin-bottom: 10px;
+}
+
+[data-theme="dark"] .wablast-advanced-card {
+  background: linear-gradient(135deg, rgba(0, 168, 132, 0.12) 0%, rgba(17, 27, 33, 0.95) 100%);
+  border: 1px solid rgba(0, 168, 132, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.wablast-advanced-card:hover {
+  transform: translateY(-2px);
+  border-color: #00a884;
+  box-shadow: 0 8px 24px rgba(0, 168, 132, 0.2);
+}
+
+.wablast-advanced-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wablast-advanced-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #00a884;
+  background: rgba(0, 168, 132, 0.12);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 168, 132, 0.25);
+}
+
+[data-theme="dark"] .wablast-advanced-badge {
+  color: #25d366;
+  background: rgba(37, 211, 102, 0.15);
+  border-color: rgba(37, 211, 102, 0.3);
+}
+
+.wablast-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00a884;
+  box-shadow: 0 0 8px #00a884;
+  animation: wablastPulseDot 1.8s infinite;
+}
+
+@keyframes wablastPulseDot {
+  0% { transform: scale(0.9); opacity: 0.8; }
+  50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 12px #25d366; }
+  100% { transform: scale(0.9); opacity: 0.8; }
+}
+
+.wablast-advanced-chip {
+  font-size: 10px;
+  font-weight: 700;
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.wablast-advanced-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--wablast-text);
+  margin-top: 4px;
+}
+
+.wablast-advanced-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--wablast-text-sub);
+  margin: 4px 0 6px 0;
+}
+
+.wablast-advanced-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(0, 168, 132, 0.15);
+  margin-top: 2px;
+}
+
+.wablast-advanced-url {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #00a884;
+  font-family: monospace;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wablast-advanced-cta-btn {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #00a884 0%, #128c7e 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 168, 132, 0.35);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wablast-advanced-card:hover .wablast-advanced-cta-btn {
+  background: #00a884;
+  box-shadow: 0 4px 12px rgba(0, 168, 132, 0.5);
+  transform: translateX(2px);
+}
+
+.wablast-hub-card {
+  background: var(--wablast-card-bg);
+  border: 1px solid var(--wablast-card-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: var(--wablast-card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wablast-hub-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--wablast-card-border);
+}
+
+.wablast-hub-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wablast-hub-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: var(--wablast-primary);
+  background: var(--wablast-primary-subtle);
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.wablast-hub-tag-mini {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--wablast-text-sub);
+}
+
+.wablast-hub-subtitle {
+  font-size: 10.5px;
+  color: var(--wablast-text-sub);
+  margin-top: 2px;
+}
+
+.wablast-settings-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px 0;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: var(--wablast-text-sub);
+  text-transform: uppercase;
+}
+
+.wablast-settings-section-divider::before,
+.wablast-settings-section-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--wablast-card-border);
+}
+
+.wablast-hub-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wablast-hub-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--wablast-surface-hover);
+  border: 1px solid transparent;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wablast-hub-item:hover {
+  background: var(--wablast-card-bg);
+  border-color: var(--wablast-card-border-hover);
+  box-shadow: 0 4px 12px rgba(0, 168, 132, 0.1);
+  transform: translateY(-1px);
+}
+
+.wablast-hub-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wablast-hub-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.wablast-hub-icon-box.status {
+  background: rgba(0, 168, 132, 0.12);
+  color: #00a884;
+}
+
+.wablast-hub-icon-box.scraper {
+  background: rgba(14, 165, 233, 0.12);
+  color: #0284c7;
+}
+
+.wablast-hub-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wablast-hub-item-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--wablast-text);
+}
+
+.wablast-hub-tag-ext {
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wablast-hub-item-desc {
+  font-size: 10.5px;
+  color: var(--wablast-text-sub);
+  margin-top: 1px;
+}
+
+.wablast-hub-btn {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.wablast-hub-btn.secondary {
+  background: rgba(0, 168, 132, 0.1);
+  color: #00a884;
+}
+
+.wablast-hub-btn.secondary:hover {
+  background: #00a884;
+  color: #ffffff;
+}
+
+.wablast-hub-btn.primary {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.wablast-hub-btn.primary:hover {
+  background: #0369a1;
+}
+
+/* Breadcrumb Return Bar for Status & Profil */
+.wablast-profile-return-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--wablast-bg);
+  border-bottom: 1px solid var(--wablast-card-border);
+}
+
+.wablast-profile-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--wablast-card-bg);
+  border: 1px solid var(--wablast-card-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wablast-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wablast-profile-back-btn:hover {
+  background: var(--wablast-primary);
+  color: #ffffff;
+  border-color: var(--wablast-primary);
+}
+
+.wablast-profile-section-badge {
+  font-size: 10.5px;
+  color: var(--wablast-text-sub);
+  font-weight: 500;
+}
+
+/* =========================================================================
+   LUXURY FORM CONTROLS & QUASAR TOGGLE / CHECKBOX POLISH
+   Fixes: Toggle "( )" parenthesis rendering defect, indeterminate days (-),
+   and unstyled input controls.
+   ========================================================================= */
+
+/* Quasar QToggle Modern Switch (Luxury Pill) */
+.q-toggle {
+  vertical-align: middle;
+}
+
+.q-toggle__inner {
+  font-size: 20px !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  position: relative !important;
+  border-radius: 9999px !important;
+}
+
+/* Base Track (Background Pill) */
+.q-toggle__track {
+  height: 24px !important;
+  width: 44px !important;
+  border-radius: 9999px !important;
+  background-color: #cbd5e1 !important;
+  opacity: 1 !important;
+  transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-sizing: border-box !important;
+}
+
+[data-theme="dark"] .q-toggle__track,
+.wablast-dark .q-toggle__track {
+  background-color: #334155 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Active Track (Emerald Glow) */
+.q-toggle__inner--truthy .q-toggle__track {
+  background-color: #00a884 !important;
+  border-color: #00a884 !important;
+  box-shadow: 0 0 10px rgba(0, 168, 132, 0.4) !important;
+}
+
+/* Thumb (Sliding Circular Knob) */
+.q-toggle__thumb {
+  top: 2px !important;
+  left: 2px !important;
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 50% !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transform: translateX(0) !important;
+}
+
+.q-toggle__thumb::after {
+  display: none !important;
+}
+
+/* Active Thumb Translation */
+.q-toggle__inner--truthy .q-toggle__thumb {
+  transform: translateX(20px) !important;
+  background-color: #ffffff !important;
+}
+
+/* Toggle Label Styling */
+.q-toggle__label {
+  font-family: var(--wablast-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--wablast-text) !important;
+  padding-left: 8px !important;
+  user-select: none !important;
+}
+
+/* Day Selector Checkboxes (.q-checkbox in Schedule) */
+.q-checkbox {
+  user-select: none !important;
+}
+
+.q-checkbox__inner {
+  font-size: 20px !important;
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.q-checkbox__bg {
+  border: 1.5px solid #94a3b8 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  transition: all 0.2s ease !important;
+}
+
+.q-checkbox__inner--truthy .q-checkbox__bg {
+  background: #00a884 !important;
+  border-color: #00a884 !important;
+  box-shadow: 0 2px 6px rgba(0, 168, 132, 0.35) !important;
+}
+
+.q-checkbox__svg {
+  color: #ffffff !important;
+}
+
+/* Suppress indeterminate minus styling if ever triggered */
+.q-checkbox__inner--indet .q-checkbox__bg {
+  background: #00a884 !important;
+  border-color: #00a884 !important;
+}
+
+/* Day selector container row pills */
+.row.q-gutter-x-xs {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  margin-top: 6px !important;
+  margin-bottom: 6px !important;
+}
+
+.row.q-gutter-x-xs .q-checkbox {
+  background: var(--wablast-card-bg);
+  border: 1px solid var(--wablast-card-border);
+  border-radius: 8px;
+  padding: 2px 6px 2px 2px;
+  transition: all 0.15s ease;
+}
+
+.row.q-gutter-x-xs .q-checkbox:hover {
+  border-color: var(--wablast-primary);
+}
+
+.row.q-gutter-x-xs .q-checkbox__label {
+  font-weight: 700 !important;
+  font-size: 12px !important;
+  color: var(--wablast-text) !important;
+}
+
+/* Flag & Dropdown Button Polish */
+.q-btn-dropdown {
+  border-radius: 8px !important;
+  border: 1px solid var(--wablast-card-border) !important;
+  background: var(--wablast-card-bg) !important;
+  min-height: 32px !important;
+  font-family: var(--wablast-font) !important;
+  font-weight: 600 !important;
+}
+
+/* Luxury Action Button (Save & Train / Simpan) */
+.q-btn.bg-primary {
+  background: linear-gradient(135deg, #00a884 0%, #059669 100%) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.5px !important;
+  box-shadow: 0 4px 14px rgba(0, 168, 132, 0.4) !important;
+  border-radius: 8px !important;
+  transition: all 0.2s ease !important;
+}
+
+.q-btn.bg-primary:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 6px 20px rgba(0, 168, 132, 0.5) !important;
+}
+
+/* Textarea & Input Fields in Auto Reply */
+.q-field--outlined .q-field__control {
+  border-radius: 8px !important;
+  border-color: var(--wablast-card-border) !important;
+  background: var(--wablast-card-bg) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.q-field--outlined.q-field--focused .q-field__control {
+  border-color: #00a884 !important;
+  box-shadow: 0 0 0 2px rgba(0, 168, 132, 0.2) !important;
+}
+
+/* Suppress File / Media / Picture Attachment in Chatbot & Auto Reply */
+.attach-image,
+[data-v-60be6971],
+[ref="uploadInput"],
+input[type="file"][accept*="image"],
+div:has(> input[type="file"][accept*="image"]),
+div:has(> .text-primary > i[class*="photo"]),
+div:has(> i[class*="attach"]) {
+  display: none !important;
+}
+
+/* =========================================================================
+   HOMESIDEBAR / PENGATURAN MODERNIZATION
+   ========================================================================= */
+/* Hide redundant duplicate logo and clone version text in HomeSidebar */
+.q-page > .row.items-center.full-width:first-child .q-img,
+.q-page > .row.items-center.full-width:first-child .text-h5,
+.q-page > .row.items-center.full-width:first-child .text-subtitle2 {
+  display: none !important;
+}
+
+/* Legacy Quasar greeting banner */
+.q-page > .text-caption.text-primary.q-mx-sm {
+  display: block !important;
+  margin-bottom: 8px !important;
+}
+
+/* Modernize connection status phone card */
+.bg-green-2 {
+  background: var(--wablast-card-bg) !important;
+  color: var(--wablast-text) !important;
+  border: 1px solid rgba(0, 168, 132, 0.3) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 168, 132, 0.08) !important;
+  padding: 8px 12px !important;
+}
+
+/* Modernize Logout button into a clean danger outline action */
+.q-page .q-btn:has(.q-icon[name*="logout"]) {
+  background: rgba(239, 68, 68, 0.08) !important;
+  color: #ef4444 !important;
+  border: 1px solid rgba(239, 68, 68, 0.25) !important;
+  border-radius: 8px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+.q-page .q-btn:has(.q-icon[name*="logout"]):hover {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+/* =========================================================================
+   UNIVERSAL ACCOUNT & PRO LICENSE CARD STYLES
+   ========================================================================= */
+.wablast-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--wablast-card-bg, #ffffff);
+  border: 1px solid rgba(0, 168, 132, 0.28);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+  margin-bottom: 12px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+
+[data-theme="dark"] .wablast-account-card {
+  background: rgba(17, 27, 33, 0.9);
+  border-color: rgba(0, 168, 132, 0.35);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.wablast-account-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wablast-account-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wablast-account-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.wablast-account-badge-chip.green {
+  color: #00a884;
+  background: rgba(0, 168, 132, 0.12);
+  border: 1px solid rgba(0, 168, 132, 0.3);
+}
+
+.wablast-account-badge-chip.gold {
+  color: #d97706;
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+[data-theme="dark"] .wablast-account-badge-chip.gold {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.15);
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.wablast-account-badge-chip.blue {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
+  border: 1px solid rgba(2, 132, 199, 0.25);
+}
+
+.wablast-account-badge-chip.gray {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.1);
+  border: 1px solid rgba(100, 116, 139, 0.25);
+}
+
+.wablast-account-sync-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--wablast-text-sub, #64748b);
+  letter-spacing: 0.3px;
+}
+
+.wablast-account-main-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--wablast-text, #0f172a);
+}
+
+.wablast-account-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #00a884;
+}
+
+[data-theme="dark"] .wablast-account-sub {
+  color: #25d366;
+}
+
+.wablast-account-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--wablast-text-sub, #475569);
+  margin: 0;
+}
+
+/* Logged-in profile section */
+.wablast-account-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: rgba(0, 168, 132, 0.04);
+  border: 1px solid rgba(0, 168, 132, 0.15);
+  border-radius: 8px;
+}
+
+[data-theme="dark"] .wablast-account-profile {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.wablast-account-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #00a884, #128c7e);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.wablast-account-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wablast-account-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--wablast-text, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wablast-account-detail {
+  font-size: 10.5px;
+  color: var(--wablast-text-sub, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wablast-account-expiry {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #00a884;
+}
+
+[data-theme="dark"] .wablast-account-expiry {
+  color: #25d366;
+}
+
+/* Account form styles */
+.wablast-account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.wablast-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wablast-form-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--wablast-text-sub, #475569);
+}
+
+.wablast-form-input {
+  width: 100%;
+  height: 32px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: var(--wablast-bg, #f8fafc);
+  color: var(--wablast-text, #0f172a);
+  outline: none;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .wablast-form-input {
+  border-color: rgba(255, 255, 255, 0.15);
+  background: rgba(11, 20, 26, 0.85);
+}
+
+.wablast-form-input:focus {
+  border-color: #00a884;
+  box-shadow: 0 0 0 2px rgba(0, 168, 132, 0.15);
+}
+
+/* Alert box */
+.wablast-account-alert {
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.4;
+  animation: wablastFadeIn 0.2s ease;
+}
+
+.wablast-account-alert.error {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.wablast-account-alert.success {
+  background: rgba(0, 168, 132, 0.1);
+  color: #00a884;
+  border: 1px solid rgba(0, 168, 132, 0.25);
+}
+
+/* Buttons */
+.wablast-btn-primary {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #00a884, #128c7e);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(0, 168, 132, 0.2);
+}
+
+.wablast-btn-primary:hover:not(:disabled) {
+  opacity: 0.95;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 168, 132, 0.3);
+}
+
+.wablast-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.wablast-btn-claim {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.25);
+  margin-bottom: 6px;
+}
+
+.wablast-btn-claim:hover {
+  opacity: 0.95;
+  transform: translateY(-1px);
+}
+
+.wablast-account-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.7fr;
+  gap: 6px;
+}
+
+.wablast-btn-secondary {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 168, 132, 0.1);
+  color: #00a884;
+  border: 1px solid rgba(0, 168, 132, 0.25);
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+[data-theme="dark"] .wablast-btn-secondary {
+  color: #25d366;
+  border-color: rgba(37, 211, 102, 0.3);
+}
+
+.wablast-btn-secondary:hover {
+  background: rgba(0, 168, 132, 0.18);
+}
+
+.wablast-btn-upgrade {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.15), rgba(245, 158, 11, 0.25));
+  color: #d97706;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  font-size: 10.5px;
+  font-weight: 800;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+[data-theme="dark"] .wablast-btn-upgrade {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.wablast-btn-upgrade:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25);
+}
+
+.wablast-btn-danger {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wablast-btn-danger:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.wablast-account-footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+}
+
+.wablast-link-highlight {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #00a884;
+  text-decoration: none;
+}
+
+[data-theme="dark"] .wablast-link-highlight {
+  color: #25d366;
+}
+
+.wablast-link-highlight:hover {
+  text-decoration: underline;
+}
+
+.wablast-link-dim {
+  font-size: 10.5px;
+  color: var(--wablast-text-sub, #64748b);
+  text-decoration: none;
+}
+
+.wablast-link-dim:hover {
+  text-decoration: underline;
+}
+
+/* Animated Pro Badge variations in Topbar */
+.wablast-badge-pro-active {
+  background: linear-gradient(135deg, #00a884, #128c7e) !important;
+  color: #ffffff !important;
+  border-color: #00a884 !important;
+  box-shadow: 0 0 10px rgba(0, 168, 132, 0.4) !important;
+}
+
+.wablast-badge-pro-gold {
+  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+  color: #ffffff !important;
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.5) !important;
+}
+
+/* =========================================================================
+   WABLAST CLOUD SYNC & ECOSYSTEM TOOLBAR, MODAL & TOAST
+   ========================================================================= */
+
+.wablast-cloud-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(14, 165, 233, 0.08);
+  color: #0284c7;
+  border: 1px solid rgba(14, 165, 233, 0.28);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .wablast-cloud-action-btn {
+  background: rgba(14, 165, 233, 0.14);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.wablast-cloud-action-btn:hover {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+  transform: translateY(-1px);
+}
+
+.wablast-cloud-action-btn.report {
+  background: rgba(168, 85, 247, 0.08);
+  color: #9333ea;
+  border-color: rgba(168, 85, 247, 0.28);
+}
+
+[data-theme="dark"] .wablast-cloud-action-btn.report {
+  background: rgba(168, 85, 247, 0.14);
+  color: #c084fc;
+  border-color: rgba(192, 132, 252, 0.35);
+}
+
+.wablast-cloud-action-btn.report:hover {
+  background: #9333ea;
+  color: #ffffff;
+  border-color: #9333ea;
+}
+
+.wablast-toast-container {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.wablast-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #0f172a;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: auto;
+}
+
+.wablast-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.wablast-toast.success {
+  background: #00a884;
+}
+
+.wablast-toast.error {
+  background: #ef4444;
+}
+
+.wablast-toast.info {
+  background: #0284c7;
+}
+
+/* Modal Overlay & Dialog */
+.wablast-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 999998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: wablastFadeIn 0.15s ease-out;
+}
+
+.wablast-modal-container {
+  background: var(--wablast-card-bg, #ffffff);
+  border: 1px solid var(--wablast-card-border, #e2e8f0);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  animation: wablastSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes wablastFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wablastSlideUp {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.wablast-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--wablast-card-border, #e2e8f0);
+  background: var(--wablast-surface, #f8fafc);
+}
+
+.wablast-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--wablast-text, #1e293b);
+}
+
+.wablast-modal-close {
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: var(--wablast-text-sub, #64748b);
+  border-radius: 6px;
+  padding: 4px 8px;
+  line-height: 1;
+}
+
+.wablast-modal-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--wablast-text, #1e293b);
+}
+
+.wablast-modal-body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wablast-modal-search {
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--wablast-card-border, #cbd5e1);
+  padding: 0 12px;
+  font-size: 12px;
+  background: var(--wablast-surface, #f8fafc);
+  color: var(--wablast-text, #0f172a);
+  outline: none;
+}
+
+.wablast-modal-search:focus {
+  border-color: #00a884;
+}
+
+.wablast-template-card {
+  padding: 12px 14px;
+  background: var(--wablast-surface, #f8fafc);
+  border: 1px solid var(--wablast-card-border, #e2e8f0);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wablast-template-card:hover {
+  border-color: #00a884;
+  background: rgba(0, 168, 132, 0.04);
+  transform: translateY(-1px);
+}
+
+.wablast-template-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wablast-template-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--wablast-text, #1e293b);
+}
+
+.wablast-template-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(0, 168, 132, 0.1);
+  color: #00a884;
+}
+
+.wablast-template-text {
+  font-size: 11.5px;
+  color: var(--wablast-text-sub, #64748b);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
+/* Ecosystem Sync Bento Card in Settings Hub */
+.wablast-sync-card {
+  border-color: rgba(14, 165, 233, 0.3) !important;
+}
+
+.wablast-hub-badge.cloud {
+  background: rgba(14, 165, 233, 0.1);
+  color: #0284c7;
+  border: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+.wablast-hub-tag-mini.green {
+  background: rgba(0, 168, 132, 0.12);
+  color: #00a884;
+}
+
+.wablast-sync-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (max-width: 480px) {
+  .wablast-sync-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wablast-sync-action-box {
+  background: var(--wablast-surface, #f8fafc);
+  border: 1px solid var(--wablast-card-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wablast-sync-box-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--wablast-text, #1e293b);
+  margin-bottom: 4px;
+}
+
+.wablast-sync-box-desc {
+  font-size: 10.5px;
+  color: var(--wablast-text-sub, #64748b);
+  line-height: 1.35;
+}
+
+.wablast-sync-btn {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #00a884;
+  color: #ffffff;
+  border: none;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  padding: 0 10px;
+}
+
+.wablast-sync-btn:hover {
+  background: #029474;
+}
+
+.wablast-sync-btn.secondary {
+  background: rgba(14, 165, 233, 0.1);
+  color: #0284c7;
+  border: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+[data-theme="dark"] .wablast-sync-btn.secondary {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.wablast-sync-btn.secondary:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.wablast-sync-btn.outline {
+  background: transparent;
+  color: var(--wablast-text-sub, #64748b);
+  border: 1px solid var(--wablast-card-border, #cbd5e1);
+}
+
+.wablast-sync-btn.outline:hover {
+  border-color: #00a884;
+  color: #00a884;
+}

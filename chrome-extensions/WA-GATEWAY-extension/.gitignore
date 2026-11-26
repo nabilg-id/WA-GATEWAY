@@ -1,0 +1,38 @@
+# Dependencies & Package Managers
+node_modules/
+package-lock.json.bak
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Heavy Source Maps & Build Output
+*.map
+dist/
+build/
+
+# Knowledge Graph Analysis Output (Heavy cache & JSON)
+**/graphify-out/
+**/.graphify/
+
+# OS & Temporary Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*.swp
+*~
+
+# Editor & IDE files
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Chrome Extension Packaged Archives
+*.crx
+*.pem
+*.zip

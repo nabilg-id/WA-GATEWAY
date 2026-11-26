@@ -1,0 +1,2 @@
+import{_ as y,$ as k,Q as b,o as c,a0 as f,ad as F,n as p,a2 as h,a7 as w,bJ as v,a8 as I,q as R,cl as x,a1 as B,cb as O}from"./index.6526aa51.js";import{Q as C}from"./QImg.271f71d6.js";import{Q as U}from"./QSpace.70b5d0ac.js";import{a5 as z,O as L,P as Q}from"./index.e627f086.js";const M={key:1,class:"q-mx-sm"},V=y({__name:"AttachImage",props:{image:{}},emits:["clear","attached"],setup(a,{emit:i}){return(u,r)=>(c(),v("",!0))},style:{"display":"none"}});export{V as _};
+//# sourceMappingURL=AttachImage.cf1477dd.js.map

@@ -1,0 +1,73 @@
+{
+  "action": {
+    "default_popup": "www/popup.html",
+    "default_title": "__MSG_name__"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "all_frames": false,
+      "css": [
+        "assets/content.css"
+      ],
+      "js": [
+        "content-script.js"
+      ],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ]
+    },
+    {
+      "js": [
+        "web-sync.js"
+      ],
+      "matches": [
+        "https://wablast.mikro.co.id/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  },
+  "default_locale": "id",
+  "description": "__MSG_description__",
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://wablast.mikro.co.id/*"
+  ],
+  "icons": {
+    "128": "icons/icon-128x128.png",
+    "16": "icons/icon-16x16.png",
+    "48": "icons/icon-48x48.png"
+  },
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus",
+    "alarms",
+    "identity"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://wablast.mikro.co.id/*"
+    ]
+  },
+  "short_name": "__MSG_short_name__",
+  "version": "1.0.0",
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "*://*/*"
+      ],
+      "resources": [
+        "*"
+      ]
+    }
+  ]
+}

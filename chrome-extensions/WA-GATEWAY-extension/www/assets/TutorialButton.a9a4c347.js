@@ -1,0 +1,2 @@
+import{_ as o,$ as n,o as r,n as a,a2 as e,a3 as s}from"./index.6526aa51.js";import{t as l}from"./index.e627f086.js";const _=o({__name:"TutorialButton",setup(i){const{tm:t}=n();return(c,m)=>(r(),a(s,{rounded:"",dense:"",color:"primary",label:e(t)("readtutorial"),"icon-right":e(l),href:"https://wablastpro.com/tutorial",target:"_blank",class:"q-mx-sm q-my-sm full-width"},null,8,["label","icon-right"]))}});export{_};
+//# sourceMappingURL=TutorialButton.a9a4c347.js.map
