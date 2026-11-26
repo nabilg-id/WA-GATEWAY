@@ -1,0 +1,415 @@
+<?php
+declare(strict_types=1);
+
+// Rute WA Blast & Live Feedback.
+// Dipanggil dari api.php lewat require; memakai $R dari sana.
+
+BlastMigration::ensureTables();
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/blast/campaigns - Daftar kampanye blast
+// ---------------------------------------------------------------------------
+$R->get('/api/v1/blast/campaigns', function (array $p): void {
+    Auth::require();
+    $q = Validate::query();
+    $limit  = Validate::limit($q, 20, 100);
+    $offset = max(0, Validate::int($q, 'offset', 0));
+
+    try {
+        $filter = BlastRepo::cleanCampaignFilters($q);
+    } catch (InvalidArgumentException $e) {
+        [$field, $msg] = explode(': ', $e->getMessage(), 2) + [null, null];
+        ApiResponse::validation(['fields' => [$field => $msg]]);
+    }
+
+    $res = BlastRepo::listCampaigns($limit, $offset, $filter, Auth::require());
+    ApiResponse::ok($res);
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/blast/campaigns - Buat kampanye blast baru
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/blast/campaigns', function (array $p): void {
+    $user = Auth::require();
+    $body = Validate::body();
+
+    $name            = Validate::str($body, 'name', 'Broadcast ' . date('d M Y H:i'));
+    $deviceCode      = Validate::str($body, 'device_code', '');
+    $message         = Validate::str($body, 'message', '');
+    // Batas atas = SMALLINT UNSIGNED di scheduled_messages.delay_*_sec.
+    $delayMinSec     = min(65535, max(5, Validate::int($body, 'delay_min_sec', 60)));
+    $delayMaxSec     = min(65535, max($delayMinSec, Validate::int($body, 'delay_max_sec', 120)));
+    $startAt         = Validate::str($body, 'start_at', '');
+    $recurrenceType  = Validate::str($body, 'recurrence_type', 'once');
+    $recurrenceDays  = Validate::str($body, 'recurrence_days', '');
+    $recipients      = is_array($body['recipients'] ?? null) ? $body['recipients'] : [];
+
+    if (!in_array($recurrenceType, ['once', 'daily', 'weekly', 'monthly'], true)) {
+        $recurrenceType = 'once';
+    }
+
+    if ($deviceCode === '') {
+        ApiResponse::validation(['fields' => ['device_code' => 'Device pengirim wajib dipilih.']]);
+    }
+    $senderDevice = Repo::devices()->findByCode($deviceCode);
+    if ($senderDevice === null || !Auth::bolehLihatPemilik($user, $senderDevice['created_by'] ?? null)) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+    if ($message === '') {
+        ApiResponse::validation(['fields' => ['message' => 'Pesan broadcast wajib diisi.']]);
+    }
+    if ($startAt !== '' && strtotime($startAt) === false) {
+        ApiResponse::validation(['fields' => ['start_at' => 'Format tanggal mulai tidak valid.']]);
+    }
+
+    $filtered = BlastRepo::filterRecipients($recipients, (int) Auth::require()['id']);
+    if (empty($filtered['items'])) {
+        ApiResponse::validation(['fields' => ['recipients' =>
+            'Tidak ada nomor tujuan yang sah (kosong, tidak valid, atau semuanya di blacklist).']]);
+    }
+
+    // Pembatasan Paket Free: Kuota pengiriman harian broadcast/schedule maksimal 10 pesan/hari (kontak tidak dibatasi)
+    if (!Auth::hasProAccess($user)) {
+        $count = count($filtered['items']);
+        $todaySent = (int) Db::fetchValue(
+            "SELECT COUNT(*) FROM message_queue WHERE created_by = ? AND source IN ('broadcast', 'schedule') AND DATE(created_at) = CURDATE()",
+            [(int) $user['id']]
+        );
+        if ($todaySent + $count > 10) {
+            $sisa = max(0, 10 - $todaySent);
+            ApiResponse::fail("Batas kuota broadcast harian Paket Free adalah 10 pesan/hari ({$sisa} pesan tersisa hari ini). Upgrade ke Paket Pro atau Lifetime untuk blast tanpa batas.", 403);
+        }
+    }
+
+    $campaign = CampaignDispatch::createCampaign([
+        'name'            => $name,
+        'device_code'     => $deviceCode,
+        'message'         => $message,
+        'delay_min_sec'   => $delayMinSec,
+        'delay_max_sec'   => $delayMaxSec,
+        'start_at'        => $startAt,
+        'recurrence_type' => $recurrenceType,
+        'recurrence_days' => $recurrenceDays,
+        'created_by'      => (int) $user['id'],
+    ], $recipients);
+
+    Audit::log('blast.campaign_created', 'broadcast_campaigns', (string) $campaign['id'], [
+        'name'           => $name,
+        'device_code'    => $deviceCode,
+        'total_contacts' => $campaign['total_contacts'],
+        'skipped'        => $campaign['skipped'],
+    ]);
+
+    ApiResponse::ok($campaign, null, 201);
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/blast/extension-report - Catat hasil blast dari Ekstensi Chrome
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/blast/extension-report', function (array $p): void {
+    $user = Auth::require();
+    $body = Validate::body();
+
+    $name          = Validate::str($body, 'name', 'Blast Ekstensi ' . date('d M Y H:i'));
+    $message       = Validate::str($body, 'message', '');
+    $totalContacts = max(1, Validate::int($body, 'total_contacts', 0));
+    $sentCount     = max(0, Validate::int($body, 'sent_count', 0));
+    $failedCount   = max(0, Validate::int($body, 'failed_count', 0));
+    $recipients    = is_array($body['recipients'] ?? null) ? $body['recipients'] : [];
+    $now           = date('Y-m-d H:i:s');
+
+    // 0. Pastikan device virtual Ekstensi Chrome terdaftar untuk user ini agar terdeteksi di menu Devices
+    $extDevCode = 'CHROME_EXT_' . (int) $user['id'];
+    try {
+        $existingDev = Db::fetchOne('SELECT id FROM devices WHERE device_code = ? LIMIT 1', [$extDevCode]);
+        if ($existingDev === null) {
+            Db::insert('devices', [
+                'device_code' => $extDevCode,
+                'name'        => 'WhatsApp Web (Ekstensi)',
+                'status'      => 'connected',
+                'created_by'  => (int) $user['id'],
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ]);
+        } else {
+            Db::update('devices', (int) $existingDev['id'], [
+                'status'     => 'connected',
+                'updated_at' => $now,
+            ]);
+        }
+    } catch (Throwable $e) {
+        // Jangan gagalkan laporan blast jika upsert device opsional gagal
+    }
+
+    // 1 & 2. Simpan kampanye, penerima, dan auto-upsert kontak secara atomik dalam transaksi DB
+    $campaignId = Db::transaction(static function () use ($name, $message, $totalContacts, $sentCount, $failedCount, $recipients, $now, $user): int {
+        $cid = (int) Db::insert('broadcast_campaigns', [
+            'name'            => $name,
+            'device_code'     => 'CHROME_EXT',
+            'message'         => $message,
+            'status'          => 'completed',
+            'total_contacts'  => $totalContacts,
+            'sent_count'      => $sentCount,
+            'failed_count'    => $failedCount,
+            'created_by'      => (int) $user['id'],
+            'created_at'      => $now,
+            'updated_at'      => $now,
+        ]);
+
+        foreach ($recipients as $r) {
+            if (!is_array($r)) continue;
+            $rawPhone = (string) ($r['phone_number'] ?? ($r['phone'] ?? ''));
+            $phone    = (string) Validate::normalizePhone($rawPhone);
+            if ($phone === '') continue;
+
+            $rName   = mb_substr(trim((string) ($r['recipient_name'] ?? ($r['name'] ?? ''))), 0, 128);
+            $status  = in_array($r['status'] ?? '', ['sent', 'failed'], true) ? $r['status'] : 'sent';
+            $sentAt  = !empty($r['sent_at']) ? date('Y-m-d H:i:s', strtotime((string) $r['sent_at']) ?: time()) : $now;
+
+            Db::insert('broadcast_recipients', [
+                'campaign_id' => $cid,
+                'phone'       => $phone,
+                'name'        => $rName !== '' ? $rName : null,
+                'status'      => $status,
+                'sent_at'     => $sentAt,
+                'created_at'  => $now,
+            ]);
+
+            $jid = $phone . '@s.whatsapp.net';
+            Repo::contacts()->importUpsert($phone, $jid, $rName, '', $now, (int) $user['id']);
+        }
+
+        return $cid;
+    });
+
+    Audit::log('blast.extension_synced', 'broadcast_campaigns', (string) $campaignId, [
+        'name'           => $name,
+        'total_contacts' => $totalContacts,
+        'sent_count'     => $sentCount,
+        'failed_count'   => $failedCount,
+    ]);
+
+    ApiResponse::ok([
+        'campaign_id'    => $campaignId,
+        'name'           => $name,
+        'total_contacts' => $totalContacts,
+        'sent_count'     => $sentCount,
+        'failed_count'   => $failedCount,
+    ], null, 201);
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/blast/stats - Terkirim / gagal / total pesan blast
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// POST /api/v1/blast/campaigns/{id}/cancel - Hentikan blast yang belum selesai
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/blast/campaigns/{id}/cancel', function (array $p): void {
+    $user = Auth::require();
+    $id   = (int) $p['id'];
+
+    $campaign = Db::fetchOne('SELECT id, name, created_by FROM broadcast_campaigns WHERE id = ? LIMIT 1', [$id]);
+    if ($campaign === null || !Auth::bolehUbahBaris($user, $campaign)) {
+        ApiResponse::notFound('Blast tidak ditemukan.');
+    }
+
+    $res = CampaignDispatch::cancelCampaign($id);
+    Audit::log('blast.campaign_cancelled', 'broadcast_campaigns', (string) $id, [
+        'name'      => $campaign['name'],
+        'cancelled' => $res['cancelled'],
+        'by'        => $user['username'] ?? null,
+    ]);
+
+    ApiResponse::ok([
+        'cancelled' => $res['cancelled'],
+        'message'   => $res['cancelled'] > 0
+            ? $res['cancelled'] . ' pesan yang belum terkirim dibatalkan.'
+            : 'Tidak ada pesan yang bisa dibatalkan - semuanya sudah terkirim atau sudah dihentikan.',
+    ]);
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/blast/ext-campaigns & DELETE /api/v1/blast/campaigns/{id}
+// Sinkronisasi dua arah kampanye antara Ekstensi Chrome, Web, dan Mobile.
+// ---------------------------------------------------------------------------
+$R->get('/api/v1/blast/ext-campaigns', function (array $p): void {
+    $user = Auth::require();
+    $res = BlastRepo::listCampaigns(50, 0, [], $user);
+    $items = $res['items'] ?? [];
+    if (!empty($items)) {
+        $cids = array_values(array_filter(array_map(static fn($r) => (int) ($r['id'] ?? 0), $items)));
+        $recMap = [];
+        if (!empty($cids)) {
+            $ph = implode(',', array_fill(0, count($cids), '?'));
+            $recs = Db::fetchAll(
+                "SELECT campaign_id, phone, name, status FROM broadcast_recipients WHERE campaign_id IN ({$ph}) ORDER BY id ASC",
+                $cids
+            );
+            foreach ($recs as $rc) {
+                $cid = (int) $rc['campaign_id'];
+                $recMap[$cid][] = [
+                    'phone'  => (string) $rc['phone'],
+                    'name'   => (string) ($rc['name'] ?? ''),
+                    'status' => (string) ($rc['status'] ?? 'sent'),
+                ];
+            }
+        }
+        foreach ($items as &$it) {
+            $cid = (int) ($it['id'] ?? 0);
+            $it['recipients'] = $recMap[$cid] ?? [];
+        }
+        unset($it);
+    }
+    ApiResponse::ok(['items' => $items, 'total' => $res['total'] ?? count($items)]);
+});
+
+$R->delete('/api/v1/blast/campaigns/{id}', function (array $p): void {
+    $user = Auth::require();
+    $id   = (int) $p['id'];
+
+    $campaign = Db::fetchOne('SELECT id, name, created_by FROM broadcast_campaigns WHERE id = ? LIMIT 1', [$id]);
+    if ($campaign === null || !Auth::bolehHapusBaris($user, $campaign)) {
+        ApiResponse::notFound('Kampanye tidak ditemukan.');
+    }
+
+    try {
+        CampaignDispatch::cancelCampaign($id);
+    } catch (Throwable $e) {}
+    Db::query('DELETE FROM broadcast_recipients WHERE campaign_id = ?', [$id]);
+    Db::query('DELETE FROM broadcast_campaigns WHERE id = ?', [$id]);
+    Audit::log('blast.campaign_deleted', 'broadcast_campaigns', (string) $id, ['name' => $campaign['name']]);
+    ApiResponse::ok(['deleted' => true]);
+});
+
+/**
+ * Nomor WA pemilik untuk teruskan balasan: daftar di OWNER_PHONES (dipisah
+ * koma), yang dipilih di OWNER_PHONE. Dipakai dari halaman Blast & Schedule
+ * oleh operator, jadi tidak lewat pengaturan (yang hanya admin).
+ */
+function blast_owner_keys(int $userId): array
+{
+    return ['OWNER_PHONES_U' . $userId, 'OWNER_PHONE_U' . $userId];
+}
+
+function blast_owner_payload(int $userId = 0): array
+{
+    [$kList, $kSel] = $userId > 0 ? blast_owner_keys($userId) : ['OWNER_PHONES', 'OWNER_PHONE'];
+    $list = [];
+    foreach (explode(',', (string) Settings::get($kList, '')) as $raw) {
+        $n = Validate::normalizePhone($raw);
+        if ($n !== null && $n !== '' && !in_array($n, $list, true)) {
+            $list[] = $n;
+        }
+    }
+    $selected = Validate::normalizePhone((string) Settings::get($kSel, ''));
+    if ($selected !== null && $selected !== '' && !in_array($selected, $list, true)) {
+        $list[] = $selected;
+    }
+    return ['items' => $list, 'selected' => $selected ?? ''];
+}
+
+$R->get('/api/v1/blast/owners', function (array $p): void {
+    $u = Auth::require();
+    ApiResponse::ok(blast_owner_payload((int) $u['id']));
+});
+
+$R->post('/api/v1/blast/owners', function (array $p): void {
+    $u = Auth::require();
+    $uid = (int) $u['id'];
+    [$kList, $kSel] = blast_owner_keys($uid);
+    $body = Validate::body();
+    $n = Validate::normalizePhone(Validate::str($body, 'phone', ''));
+    if ($n === null || $n === '') {
+        ApiResponse::validation(['fields' => ['phone' => 'Nomor tidak valid (minimal 9 angka).']]);
+    }
+
+    $payload = blast_owner_payload($uid);
+    if (!in_array($n, $payload['items'], true)) {
+        $payload['items'][] = $n;
+    }
+    Settings::set($kList, implode(',', $payload['items']));
+    Settings::set($kSel, $n);
+    Settings::set('FORWARD_FEEDBACK_ENABLED', '1');
+    Audit::log('blast.owner_added', 'settings', null, ['phone' => $n]);
+
+    ApiResponse::ok(blast_owner_payload());
+});
+
+$R->put('/api/v1/blast/owners/selected', function (array $p): void {
+    Auth::require();
+    $body = Validate::body();
+    $n = Validate::normalizePhone(Validate::str($body, 'phone', ''));
+    $payload = blast_owner_payload();
+    if ($n === null || !in_array($n, $payload['items'], true)) {
+        ApiResponse::validation(['fields' => ['phone' => 'Pilih nomor yang sudah ada di daftar.']]);
+    }
+
+    Settings::set('OWNER_PHONE', $n);
+    Settings::set('FORWARD_FEEDBACK_ENABLED', '1');
+    Audit::log('blast.owner_selected', 'settings', null, ['phone' => $n]);
+
+    ApiResponse::ok(blast_owner_payload());
+});
+
+$R->get('/api/v1/blast/stats', function (array $p): void {
+    Auth::require();
+    ApiResponse::ok(BlastRepo::stats(Auth::require()));
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/blast/campaigns/{id}/recipients - Daftar kontak dalam kampanye
+// ---------------------------------------------------------------------------
+$R->get('/api/v1/blast/campaigns/{id}/recipients', function (array $p): void {
+    Auth::require();
+    $cid = (int) $p['id'];
+    $q = Validate::query();
+    $status = Validate::str($q, 'status', '');
+    $limit  = Validate::limit($q, 50, 200);
+    $offset = max(0, Validate::int($q, 'offset', 0));
+
+    $res = BlastRepo::listRecipients($cid, $status, $limit, $offset, Auth::require());
+    ApiResponse::ok($res);
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/blast/feedbacks - Daftar SEMUA feedback / balasan kontak
+// ---------------------------------------------------------------------------
+$R->get('/api/v1/blast/feedbacks', function (array $p): void {
+    Auth::require();
+    $q = Validate::query();
+    $limit  = Validate::limit($q, 50, 200);
+    $offset = max(0, Validate::int($q, 'offset', 0));
+
+    $res = BlastRepo::listAllFeedbacks($limit, $offset, Auth::require());
+    ApiResponse::ok($res);
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/blast/feedbacks/{id}/forward - Meneruskan feedback ke nomor pemilik
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/blast/feedbacks/{id}/forward', function (array $p): void {
+    $user  = Auth::require();
+    $recId = (int) $p['id'];
+    $body  = Validate::body();
+
+    $penerima = Db::fetchOne(
+        'SELECT r.id, c.created_by FROM broadcast_recipients r JOIN broadcast_campaigns c ON c.id = r.campaign_id WHERE r.id = ?',
+        [$recId]
+    );
+    if ($penerima === null || !Auth::bolehAksesBaris($user, $penerima)) {
+        ApiResponse::notFound('Data penerima broadcast tidak ditemukan.');
+    }
+
+    $ownerPhone = Validate::normalizePhone(Validate::str($body, 'owner_phone', (string) Settings::get('OWNER_PHONE', '')));
+    if ($ownerPhone === null || $ownerPhone === '') {
+        ApiResponse::validation(['fields' => ['owner_phone' => 'Nomor WA Pemilik belum ditentukan.']]);
+    }
+
+    $queueId = BlastRepo::forwardFeedback($recId, $ownerPhone);
+
+    ApiResponse::ok([
+        'success'      => true,
+        'queue_id'     => $queueId,
+        'forwarded_to' => $ownerPhone,
+    ]);
+});

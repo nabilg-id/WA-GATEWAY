@@ -1,0 +1,378 @@
+<?php
+declare(strict_types=1);
+
+// Rute Billing & Payment Gateway Paywuz.
+// Dipanggil dari api.php lewat require; memakai $R dari sana.
+
+/**
+ * 1. Webhook Callback dari Paywuz (Publik, tanpa session)
+ * Header: X-Paywuz-Signature, X-Paywuz-Event
+ */
+$R->post('/api/v1/billing/webhook', function (array $p): void {
+    $rawBody = (string) file_get_contents('php://input');
+    $sigHeader = $_SERVER['HTTP_X_PAYWUZ_SIGNATURE'] ?? null;
+    $event = (string) ($_SERVER['HTTP_X_PAYWUZ_EVENT'] ?? '');
+
+    // Verifikasi tanda tangan HMAC-SHA256
+    if (!Paywuz::verifyWebhookSignature($rawBody, $sigHeader)) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Invalid webhook signature']);
+        return;
+    }
+
+    $json = json_decode($rawBody, true);
+    if (!is_array($json)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid JSON payload']);
+        return;
+    }
+
+    $data = $json['data'] ?? $json;
+    $orderId = (string) ($data['orderId'] ?? $data['order_id'] ?? '');
+    $status = strtoupper((string) ($data['status'] ?? ''));
+
+    if ($orderId === '') {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Missing orderId']);
+        return;
+    }
+
+    // Ambil invoice terkait
+    $inv = Db::fetchOne('SELECT * FROM invoices WHERE order_id = ?', [$orderId]);
+    if (!$inv) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Invoice not found']);
+        return;
+    }
+
+    // Jika invoice sudah paid, tidak perlu diproses ulang
+    if ($inv['status'] === 'paid') {
+        ApiResponse::ok(['received' => true, 'already_paid' => true]);
+        return;
+    }
+
+    $isPaid = ($status === 'PAID' || $status === 'SETTLED' || $status === 'SETTLEMENT' || $status === 'SUCCESS' || $event === 'transaction.paid');
+    $isFailed = ($status === 'FAILED' || $status === 'EXPIRED' || $status === 'CANCELLED');
+
+    if ($isPaid) {
+        Db::transaction(function (PDO $pdo) use ($inv, $rawBody, $orderId, $status) {
+            Db::query(
+                'UPDATE invoices SET status = "paid", paid_at = NOW(), raw_response = ? WHERE id = ?',
+                [$rawBody, $inv['id']]
+            );
+
+            // Perpanjang masa aktif user
+            $userId = (int) $inv['user_id'];
+            $plan = (string) $inv['plan'];
+            $days = ($plan === 'yearly') ? 365 : 30;
+            $tier = ($plan === 'lifetime') ? 'lifetime' : 'pro';
+
+            $maxDev = ($tier === 'pro' || $tier === 'lifetime') ? 5 : 1;
+            $maxUsr = ($tier === 'pro' || $tier === 'lifetime') ? 10 : 1;
+
+            if ($tier === 'lifetime') {
+                Db::query(
+                    'UPDATE users 
+                     SET subscription_tier = ?,
+                         subscription_until = NULL,
+                         subscription_max_devices = GREATEST(subscription_max_devices, ?),
+                         subscription_max_users = GREATEST(subscription_max_users, ?)
+                     WHERE id = ?',
+                    [$tier, $maxDev, $maxUsr, $userId]
+                );
+            } else {
+                Db::query(
+                    'UPDATE users 
+                     SET subscription_tier = ?,
+                         subscription_until = DATE_ADD(COALESCE(GREATEST(subscription_until, NOW()), NOW()), INTERVAL ? DAY),
+                         subscription_max_devices = GREATEST(subscription_max_devices, ?),
+                         subscription_max_users = GREATEST(subscription_max_users, ?)
+                     WHERE id = ?',
+                    [$tier, $days, $maxDev, $maxUsr, $userId]
+                );
+            }
+
+            Audit::log('billing.invoice_paid', 'invoices', (string) $inv['id'], ['order_id' => $orderId, 'plan' => $plan]);
+        });
+    } elseif ($isFailed) {
+        $newStatus = ($status === 'EXPIRED') ? 'expired' : 'failed';
+        Db::query('UPDATE invoices SET status = ?, raw_response = ? WHERE id = ?', [$newStatus, $rawBody, $inv['id']]);
+    }
+
+    ApiResponse::ok(['received' => true]);
+});
+
+/**
+ * 2. Cek Konfigurasi & Metode Pembayaran yang Didukung (User Dashboard & Landing)
+ */
+$R->get('/api/v1/billing/config', function (array $p): void {
+    $user = Auth::user(); // Publik / opsional login agar tidak melempar 401
+    $configured = Paywuz::isConfigured();
+    $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'BCAVA');
+    $qrisStatus = (string) Settings::get('PAYWUZ_QRIS_STATUS', 'normal');
+    $qrisEnabled = (string) Settings::get('PAYWUZ_QRIS_ENABLED', '1') !== '0';
+    $monthlyPrice = Settings::getInt('PLAN_PRICE_MONTHLY', 49999);
+    $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
+
+    ApiResponse::ok([
+        'configured'     => $configured,
+        'default_method' => $defaultMethod,
+        'qris_status'    => $qrisStatus,
+        'qris_enabled'   => $qrisEnabled,
+        'plans' => [
+            'monthly' => [
+                'id'       => 'monthly',
+                'name'     => 'Paket Bulanan',
+                'amount'   => $monthlyPrice,
+                'period'   => '1 Bulan',
+                'features' => ['5 Device WhatsApp', '10 Operator CS', 'Auto Reply & AI Bot', 'WA Blast Tanpa Batas']
+            ],
+            'yearly' => [
+                'id'       => 'yearly',
+                'name'     => 'Paket Tahunan (Hemat)',
+                'amount'   => $yearlyPrice,
+                'period'   => '1 Tahun (12 Bulan)',
+                'features' => ['Semua fitur Bulanan', '5 Device WhatsApp & 10 Operator CS', 'Hemat langganan tahunan', 'Prioritas Dukungan Teknis']
+            ]
+        ]
+    ]);
+});
+
+/**
+ * 3. Buat Invoice Pembayaran Baru
+ */
+$R->post('/api/v1/billing/create', function (array $p): void {
+    $user = Auth::require();
+    $userId = (int) $user['id'];
+
+    if (!Paywuz::isConfigured()) {
+        ApiResponse::fail('Payment Gateway Paywuz belum dikonfigurasi. Hubungi Superadmin.', 400);
+    }
+
+    $body = Validate::body();
+    $plan = (string) ($body['plan'] ?? 'monthly');
+    $method = strtoupper(trim((string) ($body['payment_method'] ?? 'QRIS')));
+
+    // Hitung nominal berdasarkan paket dari Settings dinamis
+    $monthlyPrice = Settings::getInt('PLAN_PRICE_MONTHLY', 49999);
+    $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
+    $amount = ($plan === 'yearly') ? $yearlyPrice : $monthlyPrice;
+
+    // Generate Order ID Unik (Contoh: WAGW-202611-1234ABCD)
+    $orderId = 'WAGW-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
+
+    // Siapkan data customer dari user akun untuk Paywuz API v2
+    $custName = trim((string) ($user['name'] ?? $user['username'] ?? 'Pelanggan WA-Blast'));
+    $custEmail = trim((string) ($user['email'] ?? ''));
+    if ($custEmail === '' || !filter_var($custEmail, FILTER_VALIDATE_EMAIL)) {
+        $custEmail = ($user['username'] ?? 'user') . '@wa-blast.com';
+    }
+    
+    // Cari nomor telepon dari profile user atau fallback nomor device WhatsApp miliknya
+    $custPhone = trim((string) ($user['phone'] ?? $user['phone_number'] ?? ''));
+    if ($custPhone === '') {
+        $devPhone = Db::fetchValue('SELECT phone_number FROM devices WHERE created_by = ? AND phone_number IS NOT NULL AND phone_number != "" LIMIT 1', [$userId]);
+        if (!empty($devPhone)) {
+            $custPhone = (string) $devPhone;
+        }
+    }
+    if ($custPhone === '') {
+        $custPhone = '081234567890';
+    }
+
+    $customer = [
+        'name'  => $custName,
+        'email' => $custEmail,
+        'phone' => $custPhone,
+    ];
+
+    // Request ke Paywuz API v2
+    $pwRes = Paywuz::createTransaction($orderId, $amount, $method, 60, null, $customer);
+
+    if (!$pwRes['ok']) {
+        ApiResponse::fail('Gagal membuat transaksi Paywuz: ' . ($pwRes['error'] ?: 'Unknown error'), 502);
+    }
+
+    $data = $pwRes['data'];
+    $paywuzTxId = (string) ($data['id'] ?? $data['transactionId'] ?? '');
+    
+    // Ekstraksi data pembayaran dari respons Paywuz v2 (data.payment) atau v1 fallback
+    $paymentObj = is_array($data['payment'] ?? null) ? $data['payment'] : [];
+    $qrString = (string) ($paymentObj['qrString'] ?? $paymentObj['qr_string'] ?? $data['qrString'] ?? $data['qr_string'] ?? '');
+    $vaNumber = (string) ($paymentObj['vaNumber'] ?? $paymentObj['va_number'] ?? $paymentObj['retailCode'] ?? $data['vaNumber'] ?? $data['va_number'] ?? '');
+    $checkoutUrl = (string) ($paymentObj['url'] ?? $data['checkoutUrl'] ?? $data['redirectUrl'] ?? $data['paymentUrl'] ?? '');
+
+    // Simpan ke tabel invoices
+    $invoiceId = Db::insert('invoices', [
+        'user_id'        => $userId,
+        'order_id'       => $orderId,
+        'plan'           => $plan,
+        'amount'         => $amount,
+        'payment_method' => $method,
+        'paywuz_tx_id'   => $paywuzTxId ?: null,
+        'qr_string'      => $qrString ?: null,
+        'va_number'      => $vaNumber ?: null,
+        'checkout_url'   => $checkoutUrl ?: null,
+        'status'         => 'pending',
+        'raw_response'   => json_encode($data),
+    ]);
+
+    // Ambil fee dan total pembayaran riil dari Paywuz v2
+    $feeData = $data['fee'] ?? [];
+    $feeAmount = (int) ($feeData['amount'] ?? $feeData['totalIdr'] ?? $feeData['total_idr'] ?? $feeData['baseIdr'] ?? 0);
+    $totalPayment = (int) ($data['totalPayment'] ?? $data['total_payment'] ?? ($amount + $feeAmount));
+
+    Audit::log('billing.invoice_created', 'invoices', (string) $invoiceId, ['order_id' => $orderId, 'amount' => $amount, 'total_payment' => $totalPayment]);
+
+    ApiResponse::ok([
+        'order_id'       => $orderId,
+        'plan'           => $plan,
+        'amount'         => $amount,
+        'fee'            => $feeAmount,
+        'total_payment'  => $totalPayment,
+        'payment_method' => $method,
+        'qr_string'      => $qrString,
+        'va_number'      => $vaNumber,
+        'checkout_url'   => $checkoutUrl,
+        'expires_in'     => 3600
+    ]);
+});
+
+/**
+ * 4. Cek Status Invoice (Dipakai frontend polling saat modal pembayaran terbuka)
+ */
+$R->get('/api/v1/billing/status/{orderId}', function (array $p): void {
+    $user = Auth::require();
+    $orderId = (string) ($p['orderId'] ?? '');
+
+    $inv = Db::fetchOne('SELECT * FROM invoices WHERE order_id = ?', [$orderId]);
+    if (!$inv) {
+        ApiResponse::fail('Invoice tidak ditemukan', 404);
+    }
+
+    // Hanya pemilik invoice atau superadmin yang boleh cek status
+    $isOwner = (int) $inv['user_id'] === (int) $user['id'];
+    $isSuper = ($user['role'] ?? '') === 'superadmin';
+    if (!$isOwner && !$isSuper) {
+        ApiResponse::forbidden('Bukan invoice milik akun Anda');
+    }
+
+    // Jika di database status masih pending, coba sinkronkan langsung ke Paywuz (berguna saat test di localhost tanpa webhook)
+    if ($inv['status'] === 'pending' && !empty($inv['order_id'])) {
+        $pwCheck = Paywuz::getTransaction($inv['order_id']);
+        if ($pwCheck['ok'] && !empty($pwCheck['data']['status'])) {
+            $pwStat = strtoupper((string) $pwCheck['data']['status']);
+            if ($pwStat === 'PAID' || $pwStat === 'SETTLED' || $pwStat === 'SETTLEMENT' || $pwStat === 'SUCCESS') {
+                Db::transaction(function (PDO $pdo) use ($inv, $pwCheck) {
+                    Db::query(
+                        'UPDATE invoices SET status = "paid", paid_at = NOW(), raw_response = ? WHERE id = ?',
+                        [json_encode($pwCheck['data']), $inv['id']]
+                    );
+                    $days = ($inv['plan'] === 'yearly') ? 365 : 30;
+                    $tier = ($inv['plan'] === 'lifetime') ? 'lifetime' : 'pro';
+                    $maxDev = ($tier === 'pro' || $tier === 'lifetime') ? 5 : 1;
+                    $maxUsr = ($tier === 'pro' || $tier === 'lifetime') ? 10 : 1;
+                    if ($tier === 'lifetime') {
+                        Db::query(
+                            'UPDATE users SET subscription_tier = ?, subscription_until = NULL, subscription_max_devices = GREATEST(subscription_max_devices, ?), subscription_max_users = GREATEST(subscription_max_users, ?) WHERE id = ?',
+                            [$tier, $maxDev, $maxUsr, (int) $inv['user_id']]
+                        );
+                    } else {
+                        Db::query(
+                            'UPDATE users SET subscription_tier = ?, subscription_until = DATE_ADD(COALESCE(GREATEST(subscription_until, NOW()), NOW()), INTERVAL ? DAY), subscription_max_devices = GREATEST(subscription_max_devices, ?), subscription_max_users = GREATEST(subscription_max_users, ?) WHERE id = ?',
+                            [$tier, $days, $maxDev, $maxUsr, (int) $inv['user_id']]
+                        );
+                    }
+                    Audit::log('billing.invoice_paid', 'invoices', (string) $inv['id'], ['order_id' => $inv['order_id'], 'source' => 'polling_sync']);
+                });
+                $inv['status'] = 'paid';
+                $inv['paid_at'] = date('Y-m-d H:i:s');
+            }
+        }
+    }
+
+    // Ambil data user terkini jika status paid
+    $userCurrent = null;
+    if ($inv['status'] === 'paid') {
+        $userCurrent = Db::fetchOne(
+            'SELECT id, username, subscription_tier, subscription_until, subscription_max_devices, subscription_max_users FROM users WHERE id = ?',
+            [(int) $inv['user_id']]
+        );
+    }
+
+    ApiResponse::ok([
+        'order_id'    => $inv['order_id'],
+        'status'      => $inv['status'],
+        'paid_at'     => $inv['paid_at'],
+        'amount'      => (int) $inv['amount'],
+        'user'        => $userCurrent
+    ]);
+});
+
+/**
+ * 5. Riwayat Invoice Akun
+ */
+$R->get('/api/v1/billing/history', function (array $p): void {
+    $user = Auth::require();
+    $userId = (int) $user['id'];
+    $isSuper = ($user['role'] ?? '') === 'superadmin';
+
+    if ($isSuper) {
+        $rows = Db::fetchAll(
+            'SELECT i.*, u.username, u.full_name 
+             FROM invoices i 
+             LEFT JOIN users u ON u.id = i.user_id 
+             ORDER BY i.id DESC LIMIT 100'
+        );
+    } else {
+        $rows = Db::fetchAll(
+            'SELECT * FROM invoices WHERE user_id = ? ORDER BY id DESC LIMIT 50',
+            [$userId]
+        );
+    }
+
+    ApiResponse::ok($rows);
+});
+
+/**
+ * 6. Batalkan Transaksi Invoice (Ganti Metode Lain / Dibatalkan User)
+ */
+$R->post('/api/v1/billing/cancel/{orderId}', function (array $p): void {
+    $user = Auth::require();
+    $orderId = trim((string) ($p['orderId'] ?? ''));
+
+    if ($orderId === '') {
+        ApiResponse::fail('Parameter order_id wajib diisi', 400);
+    }
+
+    $inv = Db::fetchOne('SELECT * FROM invoices WHERE order_id = ?', [$orderId]);
+    if (!$inv) {
+        ApiResponse::fail('Invoice tidak ditemukan', 404);
+    }
+
+    // Hanya pemilik invoice atau superadmin yang boleh membatalkan
+    if ((int) $inv['user_id'] !== (int) $user['id'] && ($user['role'] ?? '') !== 'superadmin') {
+        ApiResponse::forbidden('Bukan invoice milik akun Anda');
+    }
+
+    // Jika sudah status pending, panggil Paywuz cancel API dan ubah status lokal
+    if ($inv['status'] === 'pending') {
+        // Panggil Paywuz cancel API jika sudah terkonfigurasi
+        if (Paywuz::isConfigured()) {
+            Paywuz::cancelTransaction($orderId);
+        }
+
+        Db::query('UPDATE invoices SET status = "cancelled" WHERE id = ?', [$inv['id']]);
+        Audit::log('billing.invoice_cancelled', 'invoices', (string) $inv['id'], [
+            'order_id' => $orderId,
+            'source'   => 'user_cancelled_method_change'
+        ]);
+    }
+
+    ApiResponse::ok([
+        'order_id' => $orderId,
+        'status'   => 'cancelled'
+    ]);
+});
+
+

@@ -1,0 +1,29 @@
+# ===========================================================================
+# WA-Gateway Uploads Directory Hardening
+# Matikan eksekusi kode server-side / PHP di folder uploads
+# ===========================================================================
+
+# 1. Tolak semua file ber-ekstensi skrip
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|phps|phar|inc|cgi|pl|py|sh|bash)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# 2. Matikan engine PHP jika modul PHP aktif
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+# 3. Matikan CGI / script handlers dan direktori listing
+Options -ExecCGI -Indexes

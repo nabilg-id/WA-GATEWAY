@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan QR - WA Blast</title>
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  body { display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+  .qrpanel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 28px;
+    max-width: 420px; width: 100%;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  h1 { font-size: 1.25rem; margin-bottom: 6px; }
+  .sub { color: var(--text-2); font-size: .85rem; margin-bottom: 18px; }
+  .qrbox { background:#fff; border-radius: var(--r); padding:14px; display:inline-block; line-height:0; }
+  .qrbox img { display:block; width:268px; height:268px; image-rendering:pixelated; }
+  .countdown { font-size: 2rem; font-weight: 700; color: var(--accent); margin: 16px 0 6px; font-variant-numeric: tabular-nums; }
+  .status { font-size:.84rem; color: var(--text-2); min-height:1.3em; }
+  .steps { text-align:left; margin-top:20px; padding-top:18px; border-top:1px solid var(--border); font-size:.86rem; color:var(--text-2); }
+  .steps ol { margin: 8px 0 0 18px; }
+  .steps li { margin-bottom: 5px; }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; vertical-align:middle; }
+  .dot-ok { background: var(--accent); }
+  .dot-warn { background: var(--warn); }
+  .dot-bad { background: var(--danger); }
+  .errbox { background: var(--danger-dim); border:1px solid rgba(var(--danger-rgb),.25);
+            color:var(--danger); padding:12px; border-radius:var(--r-sm); font-size:.85rem; margin-bottom:16px; display:none; }
+</style>
+</head>
+<body>
+
+<div class="qrpanel">
+  <h1 id="title">Scan QR WhatsApp</h1>
+  <p class="sub" id="subtitle">Menyambungkan...</p>
+
+  <div class="errbox" id="errbox"></div>
+
+  <div id="qrbox"><div class="spinner"></div></div>
+
+  <div class="countdown" id="countdown">--</div>
+  <div class="status" id="status">Menunggu QR dari Node.js...</div>
+
+  <div class="steps">
+    <strong style="color:var(--text)">Cara scan:</strong>
+    <ol>
+      <li>Buka aplikasi <strong>WhatsApp</strong> di HP</li>
+      <li>Settings (⋮ atau ikon roda gigi) → <strong>Linked Devices</strong></li>
+      <li>Pilih <strong>Link a Device</strong></li>
+      <li>Arahkan kamera ke QR di layar ini</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var API = 'api.php/api/v1';
+  var box     = document.getElementById('qrbox');
+  var statusEl= document.getElementById('status');
+  var cdEl    = document.getElementById('countdown');
+  var subEl   = document.getElementById('subtitle');
+  var titleEl = document.getElementById('title');
+  var errbox  = document.getElementById('errbox');
+
+  var q = new URLSearchParams(location.search);
+  var code  = q.get('code')  || '';
+  var token = q.get('token') || '';
+
+  var qrShownAt = 0;
+  var lastQr    = null;
+  var QLIFE = 25;   // QR WhatsApp berlaku ~20 detik
+
+  function showErr(msg) {
+    errbox.textContent = msg;
+    errbox.style.display = 'block';
+  }
+
+  function render(state, qr) {
+    if (state === 'connected') {
+      titleEl.textContent = 'Berhasil terhubung!';
+      subEl.textContent = 'Nomor sudah tertaut ke gateway.';
+      box.innerHTML = '<div style="padding:44px 20px;color:var(--text);font-weight:700;font-size:1.05rem">'
+        + 'WhatsApp tertaut</div>';
+      statusEl.innerHTML = '<span class="dot dot-ok"></span>Terverifikasi. Halaman ini bisa ditutup.';
+      cdEl.textContent = 'OK';
+      return true;
+    }
+
+    if (qr && qr !== lastQr) {
+      // QR baru -> reset timer
+      lastQr = qr;
+      qrShownAt = Date.now();
+      box.innerHTML = '<div class="qrbox"><img src="' + qr + '" alt="QR Code"></div>';
+      statusEl.innerHTML = '<span class="dot dot-warn"></span>Scan sekarang - QR berlaku singkat.';
+      return false;
+    }
+
+    if (qrShownAt) {
+      var left = Math.max(0, QLIFE - Math.floor((Date.now() - qrShownAt) / 1000));
+      if (left === 0) {
+        box.innerHTML = '<div class="spinner"></div>';
+        statusEl.innerHTML = '<span class="dot dot-warn"></span>QR habis, menunggu QR baru...';
+        qrShownAt = 0;
+        lastQr = null;
+      }
+      return false;
+    }
+
+    box.innerHTML = '<div class="spinner"></div>';
+    statusEl.innerHTML = '<span class="dot dot-warn"></span>Menunggu Node.js mengirim QR...';
+    return false;
+  }
+
+  function tick() {
+    if (!qrShownAt) { cdEl.textContent = '--'; return; }
+    var left = Math.max(0, QLIFE - Math.floor((Date.now() - qrShownAt) / 1000));
+    cdEl.textContent = left > 0 ? left + 's' : '0s';
+  }
+
+  function poll() {
+    if (!code || !token) {
+      showErr('Link tidak lengkap. Buka halaman ini dari tombol "QR" di dashboard.');
+      statusEl.textContent = '';
+      return;
+    }
+
+    fetch(API + '/qr/' + encodeURIComponent(code) + '/' + encodeURIComponent(token), {
+      cache: 'no-store'
+    })
+      .then(function (r) { return r.json().then(function (j) { return { code: r.status, j: j }; }); })
+      .then(function (res) {
+        if (res.code === 401 || res.code === 403) {
+          showErr((res.j && res.j.error) || 'Token QR tidak valid. Minta link baru dari dashboard.');
+          statusEl.innerHTML = '<span class="dot dot-bad"></span>Akses ditolak.';
+          clearInterval(pollTimer);
+          return;
+        }
+        if (res.code === 404) {
+          showErr('Device tidak ditemukan.');
+          clearInterval(pollTimer);
+          return;
+        }
+        if (!res.j || !res.j.success) return;
+
+        var d = res.j.data || {};
+        var done = render(d.status, d.qr);
+        if (done) clearInterval(pollTimer);
+      })
+      .catch(function () {
+        statusEl.innerHTML = '<span class="dot dot-bad"></span>Menyambung ulang ke server...';
+      });
+  }
+
+  poll();
+  var pollTimer = setInterval(poll, 2000);
+  var tickTimer = setInterval(tick, 250);
+})();
+</script>
+
+</body>
+</html>

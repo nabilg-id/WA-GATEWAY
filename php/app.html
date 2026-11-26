@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WA Blast</title>
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap">
+<script>(function(){try{if(localStorage.getItem("wagw-theme")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}})();</script>
+<link rel="stylesheet" href="css/app.css?v=20261106_2">
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <!-- ============================ SIDEBAR KIRI ============================ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <div class="logo" style="display:flex;align-items:center;gap:10px;">
+        <img src="img/logo-icon.png" alt="Logo" style="width:28px;height:28px;object-fit:contain;border-radius:7px;">
+        <span>WA<span style="color:var(--accent);">·</span>Blast</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a class="nav-item" href="#/home" data-nav="/home">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        Home
+      </a>
+      <a class="nav-item" href="#/devices" data-nav="/devices">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+        Devices
+        <span class="nav-badge" id="deviceBadge" style="display:none">0</span>
+      </a>
+
+      <a class="nav-item" href="#/kirim" data-nav="/kirim">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        WA Sender
+      </a>
+      <a class="nav-item" href="#/blast" data-nav="/blast">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Blast & Schedule
+        <span class="nav-badge" id="scheduleBadge" style="display:none">0</span>
+      </a>
+      <a class="nav-item" href="#/bot" data-nav="/bot">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></svg>
+        Bot Auto Reply
+      </a>
+      <a class="nav-item" href="#/contacts" data-nav="/contacts">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Contact Management
+      </a>
+      <a class="nav-item" href="#/laporan" data-nav="/laporan">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        Laporan
+      </a>
+      <a class="nav-item superadmin-only" href="#/servers" data-nav="/servers" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+        Pengaturan Server
+      </a>
+      <a class="nav-item superadmin-only" href="#/app-customizer" data-nav="/app-customizer" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        Tampilan Mobile App
+      </a>
+      <a class="nav-item admin-only" href="#/users" data-nav="/users" id="navItemUsers" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span id="navTextUsers">Kelola CS</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-menu" id="userMenu" hidden>
+        <a class="nav-item" href="#/template" data-nav="/template">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+          Template Pesan
+          <span class="nav-badge" id="templateBadge" style="display:none">0</span>
+        </a>
+        <a class="nav-item" href="#/antrean" data-nav="/antrean">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+          Antrean
+          <span class="nav-badge" id="queueBadge" style="display:none">0</span>
+        </a>
+        <a class="nav-item" href="#/pengaturan" data-nav="/pengaturan">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Pengaturan
+        </a>
+</div>
+      <button class="user-chip" id="userMenuToggle" type="button" aria-expanded="false" aria-controls="userMenu">
+        <span class="avatar" id="userAvatar">?</span>
+        <span class="user-meta">
+          <span class="name" id="userName">Memuat...</span>
+          <span class="role" id="userRole"></span>
+        </span>
+        <svg class="user-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+      </button>
+      <button class="btn btn-sm" id="btnLogout" type="button" style="width:100%">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Keluar
+      </button>
+    </div>
+  </aside>
+
+  <div class="overlay-backdrop" id="sidebarBackdrop"></div>
+
+  <!-- ============================== KONTEN ================================ -->
+  <div class="main">
+    <!-- Strip promo di atas header: judul dan satu tombol. Penjelasan paket ada di modal, jadi tidak diulang di sini. -->
+    <div id="demoAlertBanner" class="demo-banner-box" style="display:none;">
+      <strong class="demo-banner-title">Mode Akun Demo (Uji Coba Fitur)</strong>
+      <button class="btn btn-sm btn-banner-upgrade" id="btnBannerUpgrade" type="button">Lihat Paket Diskon 70%<svg class="banner-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+    <header class="main-head">
+      <button class="btn btn-ghost btn-icon menu-toggle" id="menuToggle" type="button" aria-label="Menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <div>
+        <h2 id="pageTitle">Devices</h2>
+        <div class="head-sub" id="pageSub"></div>
+      </div>
+      <div class="head-actions" id="headActions"></div>      <button class="btn btn-ghost btn-icon" id="themeToggle" type="button" aria-label="Ganti ke mode gelap" title="Ganti ke mode gelap"></button>
+    </header>
+
+    <main class="content" id="outlet"></main>
+  </div>
+</div>
+
+<!-- =============================== MODAL ================================ -->
+
+<!-- Pengaturan Server (Multi-VPS Failover) -->
+<div class="modal-overlay" id="modalServer">
+  <div class="modal">
+    <div class="modal-head"><h3 id="srvModalTitle">Tambah Server VPS</h3></div>
+    <div class="modal-body">
+      <div class="alert alert-info">
+        Konfigurasi VPS WhatsApp Gateway engine. Anda dapat mengganti/mengalihkan server aktif ke VPS cadangan bila VPS utama bermasalah.
+      </div>
+      <div class="form-row">
+        <label for="srvName">Nama Server *</label>
+        <input type="text" id="srvName" placeholder="R1 - Server Utama" maxlength="128">
+      </div>
+      <div class="form-row">
+        <label for="srvHost">Alamat Host / IP *</label>
+        <input type="text" id="srvHost" placeholder="192.168.1.100 atau vps.domain.com" maxlength="255">
+      </div>
+      <div class="form-row">
+        <label for="srvPort">Port *</label>
+        <input type="number" id="srvPort" value="3000" min="1" max="65535">
+      </div>
+      <div class="form-row">
+        <label for="srvStatus">Status</label>
+        <select id="srvStatus">
+          <option value="active">Active (Server Utama)</option>
+          <option value="standby">Standby (Cadangan)</option>
+          <option value="maintenance">Maintenance (Perbaikan)</option>
+          <option value="offline">Offline</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="srvNotes">Catatan Tambahan</label>
+        <textarea id="srvNotes" rows="2" placeholder="Catatan spesifikasi atau lokasi datacenter..."></textarea>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 12px;background:var(--surface-2, rgba(0,0,0,0.03));border-radius:6px;">
+        <button class="btn btn-sm" type="button" id="btnTestConnModal" onclick="PageServers.testConnectionModal()">Cek Port Sekarang</button>
+        <span id="srvTestResult" style="font-size:0.85rem;font-weight:500;"></span>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalServer">Batal</button>
+      <button class="btn btn-primary" type="button" onclick="PageServers.saveServer()">Simpan</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Tambah device -->
+<div class="modal-overlay" id="modalAddDevice">
+  <div class="modal">
+    <div class="modal-head"><h3>Tambah Device</h3></div>
+    <div class="modal-body">
+      <div class="alert alert-info">
+        Device akan dibuat di dashboard, lalu sistem menyiapkan koneksi WhatsApp-nya.
+        Scan QR yang muncul untuk menautkan nomor.
+      </div>
+      <div class="form-row">
+        <label for="mAdName">Nama Tampilan *</label>
+        <input type="text" id="mAdName" placeholder="Toko Utama" maxlength="128">
+      </div>
+      <div class="form-row">
+        <label for="mAdPhone">Nomor HP (opsional)</label>
+        <input type="text" id="mAdPhone" placeholder="0812-3456-7890" maxlength="24">
+        <div class="help">Bisa diisi nanti dari halaman Devices.</div>
+      </div>
+      <!-- Device code dan ID dibuat otomatis saat pembuatan, dan bisa disesuaikan nanti lewat menu Edit Device -->
+      <input type="hidden" id="mAdCode">
+      <input type="hidden" id="mAdId">
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalAddDevice">Batal</button>
+      <button class="btn btn-primary" type="button" id="mAdSubmit">Buat Device</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit device -->
+<div class="modal-overlay" id="modalEditDevice">
+  <div class="modal">
+    <div class="modal-head"><h3>Edit Device</h3></div>
+    <div class="modal-body">
+      <div class="alert alert-warn">
+        Device code sesuai dengan nama folder di dalam folder session WhatsApp (contoh: device123).
+        Jika disesuaikan dengan folder session yang sudah ada, sesi WhatsApp langsung terhubung tanpa scan QR ulang.
+      </div>
+      <div class="form-row">
+        <label for="mEdCode">Device Code (Nama Folder Session)</label>
+        <input type="text" id="mEdCode" maxlength="64" placeholder="device123">
+        <div class="help">
+          Nama folder session WhatsApp. Huruf, angka, _ dan - saja.
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="mEdName">Nama Tampilan</label>
+        <input type="text" id="mEdName" maxlength="128">
+      </div>
+      <div class="form-row">
+        <label for="mEdPhone">Nomor HP</label>
+        <input type="text" id="mEdPhone" placeholder="0812-3456-7890" maxlength="24">
+        <div class="help">Kosongkan untuk menghapus nomor.</div>
+      </div>
+      <div class="form-row">
+        <label for="mEdNotes">Catatan</label>
+        <textarea id="mEdNotes" maxlength="2000" placeholder="Keteranganinternal..."></textarea>
+      </div>
+      <div class="form-row">
+        <label for="mEdOwner">Pemilik</label>
+        <select id="mEdOwner"></select>
+        <div class="help">Pemilik device memakai API key Gemini-nya sendiri, jadi kuota AI dibayar olehnya. Tanpa pemilik, WA Bot hanya memakai rule manual.</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalEditDevice">Batal</button>
+      <button class="btn btn-primary" type="button" id="mEdSubmit">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail device: semua info yang di tabel terpotong -->
+<div class="modal-overlay" id="modalDeviceDetail">
+  <div class="modal">
+    <div class="modal-head"><h3 id="devDetailTitle">Detail Device</h3></div>
+    <div class="modal-body" id="devDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalDeviceDetail">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- QR & Pairing device -->
+<div class="modal-overlay" id="modalQr">
+  <div class="modal narrow">
+    <div class="modal-head">
+      <h3 id="modalQrTitle">Tautkan WhatsApp</h3>
+    </div>
+    <!-- Tabs Nav: Scan QR (Utama) & Link With Number -->
+    <div style="padding: 10px 16px 0 16px; border-bottom: 1px solid var(--border, #e2e8f0); display: flex; gap: 8px;">
+      <button id="tabBtnQr" class="btn btn-sm btn-primary" type="button" style="flex:1;">Scan QR Code (Utama)</button>
+      <button id="tabBtnPairing" class="btn btn-sm" type="button" style="flex:1;">Tautkan dengan Nomor</button>
+    </div>
+
+    <!-- Tab 1: QR -->
+    <div id="tabContentQr">
+      <div class="modal-body" id="qrBody"></div>
+      <div class="modal-foot" style="border-top:0;padding-top:0">
+        <div id="qrShareBox" style="width:100%"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" id="qrRefresh">Muat ulang</button>
+        <button class="btn btn-primary" type="button" data-close="modalQr">Tutup</button>
+      </div>
+    </div>
+
+    <!-- Tab 2: Pairing Code (Link with phone number instead) -->
+    <div id="tabContentPairing" style="display:none;">
+      <div class="modal-body">
+        <div class="alert alert-info" style="font-size:0.8rem; line-height:1.4; margin-bottom:12px;">
+          <strong>Cocok untuk 1 HP & 1 Nomor:</strong><br>
+          Gunakan opsi ini jika WhatsApp dan dashboard dibuka di HP yang sama (tanpa kamera kedua untuk scan QR). Cukup minta kode dan masukkan ke WhatsApp!
+        </div>
+
+        <div class="form-row">
+          <label for="pairingPhone">Nomor WhatsApp *</label>
+          <input type="text" id="pairingPhone" placeholder="Contoh: 628123456789 (dengan kode negara)" class="mono" style="font-size:0.85rem;">
+        </div>
+
+        <button class="btn btn-primary btn-block" type="button" id="btnRequestPairing">
+          Dapatkan Kode Pairing (8 Digit)
+        </button>
+
+        <div id="pairingCodeResult" style="display:none; margin-top:16px; text-align:center;">
+          <div class="cell-sub" style="font-weight:bold; letter-spacing:1px; margin-bottom:6px;">KODE PAIRING WHATSAPP:</div>
+          <div id="pairingCodeDisplay" style="font-size:2rem; font-weight:900; letter-spacing:4px; font-family:var(--mono, monospace); color:#10b981; padding:10px; background:rgba(16,185,129,0.08); border-radius:8px; border:1.5px dashed #10b981; user-select:all;">
+            ----
+          </div>
+          <button class="btn btn-sm" type="button" id="btnCopyPairingCode" style="margin-top:10px;">
+            Salin Kode
+          </button>
+        </div>
+
+        <div class="card" style="margin-top:14px; padding:10px; font-size:0.78rem; background:var(--bg-sub, #f8fafc); border:1px solid var(--border, #e2e8f0);">
+          <strong>Langkah di WhatsApp:</strong>
+          <ol style="margin:4px 0 0 16px; padding:0; line-height:1.4;">
+            <li>Buka WhatsApp di HP Anda.</li>
+            <li>Menu titik tiga (Android) / Pengaturan (iPhone) &rarr; Perangkat tertaut.</li>
+            <li>Pilih <strong>Tautkan perangkat</strong>.</li>
+            <li>Di bawah kamera scan QR, pilih <strong>"Tautkan dengan nomor telepon saja"</strong> (Link with phone number instead).</li>
+            <li>Masukkan kode 8 digit di atas.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" type="button" data-close="modalQr">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Kirim pesan -->
+<div class="modal-overlay" id="modalSend">
+  <div class="modal">
+    <div class="modal-head"><h3>Kirim Pesan</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="mSeDevice">Device *</label>
+        <select id="mSeDevice"></select>
+      </div>
+      <div class="form-row">
+        <label for="mSeTo">Nomor Tujuan *</label>
+        <input type="text" id="mSeTo" placeholder="0812-3456-7890">
+        <div class="help">Format 08xx, 62xx, atau +62xx. Otomatis jadi format 62xx.</div>
+      </div>
+      <div class="form-row">
+        <label for="mSeText">Isi Pesan *</label>
+        <textarea id="mSeText" placeholder="Tulis pesan..."></textarea>
+      </div>
+      <div class="alert alert-info" id="mSeInfo"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalSend">Batal</button>
+      <button class="btn btn-primary" type="button" id="mSeSubmit">Kirim</button>
+    </div>
+  </div>
+</div>
+
+<!-- Buat Pesan (WA Sender) -->
+<div class="modal-overlay" id="modalSendMessage">
+  <div class="modal">
+    <div class="modal-head"><h3>Buat Pesan</h3></div>
+    <div class="modal-body" id="sendMessageBody"></div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalSendMessage">Batal</button>
+      <button class="btn btn-primary" type="button" id="mSmSubmit" style="display:none">Kirim</button>
+    </div>
+  </div>
+</div>
+
+<!-- Buat Rule (Bot Auto Reply) -->
+<div class="modal-overlay" id="modalCreateRule">
+  <div class="modal">
+    <div class="modal-head"><h3>Rule</h3></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:10px;margin-bottom:16px">
+        <button class="btn" type="button" id="ruleTypeManual" style="flex:1">MANUAL</button>
+        <button class="btn" type="button" id="ruleTypeAi" style="flex:1">AI</button>
+      </div>
+      <div id="ruleManualFields">
+        <div class="form-row">
+          <label for="ruleKeyword">Keyword *</label>
+          <input type="text" id="ruleKeyword" maxlength="191" placeholder="contoh: harga">
+          <div class="help">Bot membalas kalau pesan masuk mengandung kata ini.</div>
+        </div>
+        <div class="form-row">
+          <label for="ruleReply">Balasan *</label>
+          <textarea id="ruleReply" placeholder="contoh: Harga mulai Rp10.000, info lengkap ketik KATALOG." style="min-height:90px"></textarea>
+        </div>
+      </div>
+      <div id="ruleAiFields" style="display:none">
+        <div class="alert alert-info" style="margin-bottom:12px;font-size:12.5px;line-height:1.5;">
+          <strong>💡 Tips Kunci AI:</strong> Fitur Rule AI membutuhkan API Key Gemini pada akun Anda.
+          <a href="#/pengaturan?modal=akun" target="_self" style="color:var(--primary);font-weight:600;text-decoration:underline;">
+            Cek / Isi Kunci Gemini di Akun
+          </a> atau dapatkan gratis di
+          <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:underline;">
+            Google AI Studio ↗
+          </a>.
+        </div>
+        <div class="form-row">
+          <label for="ruleAiText">Pesan Rule *</label>
+          <textarea id="ruleAiText" maxlength="4000" placeholder="contoh: Kalau ada yang menanyakan harga, jawab bahwa harga mulai Rp10.000 dan arahkan ke admin untuk pemesanan." style="min-height:120px"></textarea>
+          <div class="help">Tulis kapan AI menjawab dan apa isi jawabannya. Semua rule AI yang aktif dipakai bersama.</div>
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <button class="btn btn-sm" type="button" onclick="PageBot.openRuleList()">LIST RULE (Yg Pernah Dibuat)</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" id="ruleCancelBtn" data-close="modalCreateRule">Batal</button>
+      <button class="btn btn-primary" type="button" id="ruleSave">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- List Rule -->
+<div class="modal-overlay" id="modalRuleList">
+  <div class="modal wide">
+    <div class="modal-head"><h3>LIST RULE</h3></div>
+    <div class="modal-body">
+      <input type="search" id="ruleSearch" placeholder="Cari rule (isi, keyword, balasan, atau ketik ai / manual)"
+             aria-label="Cari rule" style="margin-bottom:12px">
+      <div id="ruleListContent"><div>Memuat...</div></div>
+      <div id="ruleListPager"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalRuleList">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Menu Flow (VIRA BCA / Veronika Style) -->
+<div class="modal-overlay" id="modalFlowBot">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;background:var(--accent-dim);color:var(--accent);font-size:16px;">☰</span>
+        <div>
+          <h3 style="margin:0;font-size:16px">Menu Flow Bot (VIRA Style)</h3>
+          <div class="sub" style="font-size:12px">Alur bot interaktif bertingkat &amp; breadcrumb otomatis</div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="flow-bot-preview">
+        <div class="flow-bot-preview-title">Format Alur Bot VIRA / Veronika:</div>
+        <div class="flow-bot-preview-desc">
+          Pengguna mengetik <strong>Menu</strong> atau <strong>Hai</strong>, bot langsung merespons dengan pesan pembuka ramah dan navigasi opsi:
+          <ul class="flow-bot-preview-list">
+            <li>1️⃣ <strong>Promo</strong> &bull; Info penawaran spesial &amp; diskon</li>
+            <li>2️⃣ <strong>Informasi</strong> &bull; Detail layanan, jam buka &amp; status</li>
+            <li>3️⃣ <strong>Pengajuan Layanan</strong> &bull; Submenu 3A (Pro), 3B (API), 3C (Mitra)</li>
+            <li>4️⃣ <strong>FAQ</strong> &bull; Jawaban instan pertanyaan umum</li>
+            <li>5️⃣ <strong>Bantuan CS</strong> &bull; Eskalasi ke admin</li>
+            <li>0️⃣ <strong>Menu Awal</strong> &bull; Breadcrumb kembali ke awal</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label for="flowBotName">Nama Asisten Bot *</label>
+        <input type="text" id="flowBotName" value="VIRA" placeholder="Contoh: VIRA / Veronika / CS Bot">
+        <div class="help">Nama sapaan bot di awal balasan chat.</div>
+      </div>
+
+      <div class="form-row">
+        <label for="flowOrgName">Nama Usaha / Layanan *</label>
+        <input type="text" id="flowOrgName" value="Layanan Mandiri" placeholder="Contoh: Bank BCA / Toko Saya / WA-Blast Pro">
+        <div class="help">Nama brand atau bisnis Anda.</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalFlowBot">Batal</button>
+      <button class="btn btn-primary" type="button" id="flowBotSubmit">PASANG MENU FLOW</button>
+    </div>
+  </div>
+</div>
+
+<!-- Buat Blast & Schedule. Isi form dirender blast.js setiap kali dibuka. -->
+<div class="modal-overlay" id="modalBlast">
+  <div class="modal wide">
+    <div class="modal-head"><h3>Buat Blast &amp; Schedule</h3></div>
+    <div class="modal-body" id="blastFormBody"></div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalBlast">Batal</button>
+      <button class="btn btn-primary" type="button" id="blastSubmit">MULAI SCHEDULE</button>
+    </div>
+  </div>
+</div>
+
+<!-- Template Pesan (dibuka dari modal Blast, jadi harus SETELAH modalBlast supaya tampil di atasnya) -->
+<div class="modal-overlay" id="modalBlastTemplate">
+  <div class="modal">
+    <div class="modal-head"><h3>TEMPLATE PESAN</h3></div>
+    <div class="modal-body" id="blastTemplateBody"></div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalBlastTemplate">Tutup</button>
+      <button class="btn btn-primary" type="button" id="blastTplUse">Gunakan</button>
+    </div>
+  </div>
+</div>
+
+<!-- List Kontak (tombol Kontak di Blast & Schedule). Data dari Contact
+     Management; harus SETELAH modalBlast supaya tampil di atasnya. -->
+<div class="modal-overlay" id="modalBlastContacts">
+  <div class="modal wide" style="max-height:85vh;max-height:85dvh;display:flex;flex-direction:column;overflow:hidden;">
+    <div class="modal-head" style="flex-shrink:0;">
+      <h3 style="margin:0;">List Kontak Penerima</h3>
+      <span class="cell-sub" id="bcHeaderTotal" style="font-size:12px;margin-left:auto;margin-right:12px;"></span>
+      <button class="btn btn-ghost btn-sm" type="button" data-close="modalBlastContacts" title="Tutup">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px;overflow:hidden;flex:1;min-height:0;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex-shrink:0;">
+        <input type="search" id="bcSearch" placeholder="Cari nama atau nomor kontak..."
+               aria-label="Cari kontak" style="flex:1;min-width:180px;margin:0;">
+        <select id="bcCategoryFilter" aria-label="Filter Kategori Grup Kontak" style="width:auto;min-width:140px;margin:0;">
+          <option value="">Semua Kategori</option>
+        </select>
+        <button class="btn btn-sm" type="button" id="bcBtnSelectAll" style="flex-shrink:0;">
+          Pilih Semua
+        </button>
+        <button class="btn btn-sm btn-ghost" type="button" id="bcBtnClearAll" style="flex-shrink:0;">
+          Kosongkan
+        </button>
+      </div>
+      <div id="bcList" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;border:1px solid var(--border-2);border-radius:var(--r);background:var(--bg-1);"></div>
+    </div>
+    <div class="modal-foot" style="flex-shrink:0;border-top:1px solid var(--border);padding:14px 20px;">
+      <span class="cell-sub" id="bcCount" style="margin-right:auto;font-weight:600;color:var(--text);"></span>
+      <button class="btn" type="button" data-close="modalBlastContacts">Batal</button>
+      <button class="btn btn-primary" type="button" id="bcSave">SIMPAN PILIHAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail satu Blast & Schedule: status kirim + balasan + forward -->
+<div class="modal-overlay" id="modalBlastDetail">
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="blastDetailTitle">Detail</h3></div>
+    <div class="modal-body" id="blastDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalBlastDetail">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail satu balasan bot (Riwayat Balasan). Isi diisi bot.js setiap kali dibuka. -->
+<div class="modal-overlay" id="modalRuleDetail">
+  <div class="modal">
+    <div class="modal-head"><h3>Detail Rule</h3></div>
+    <div class="modal-body" id="ruleDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalRuleDetail">Tutup</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modalBotDetail">
+  <div class="modal">
+    <div class="modal-head"><h3>Detail Balasan</h3></div>
+    <div class="modal-body" id="botDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-danger btn-sm" type="button" id="botDetailDelete">Hapus Permanen</button>
+      <button class="btn btn-primary" type="button" data-close="modalBotDetail">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Filter Tanggal Mobile (Bottom Sheet style) -->
+<div class="modal-overlay" id="modalDateFilter">
+  <div class="modal" style="max-width:400px;">
+    <div class="modal-head">
+      <h3 id="mdfTitle">Filter Tanggal</h3>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="mdfFrom">Dari Tanggal</label>
+        <input type="date" id="mdfFrom" style="font-size:16px;">
+      </div>
+      <div class="form-row">
+        <label for="mdfTo">Sampai Tanggal</label>
+        <input type="date" id="mdfTo" style="font-size:16px;">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-sm btn-ghost" type="button" id="mdfResetBtn" style="margin-right:auto">Reset</button>
+      <button class="btn btn-sm" type="button" data-close="modalDateFilter">Batal</button>
+      <button class="btn btn-primary btn-sm" type="button" id="mdfApplyBtn">Terapkan</button>
+    </div>
+  </div>
+</div>
+<!-- /modalDateFilter -->
+
+<!-- Template Pesan: buat / ubah -->
+<div class="modal-overlay" id="modalTemplate">
+  <div class="modal">
+    <div class="modal-head"><h3 id="tplModalTitle">Template Pesan</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="tplName">Nama Template *</label>
+        <input type="text" id="tplName" maxlength="64" placeholder="Promo Ramadan">
+      </div>
+      <div class="form-row">
+        <label for="tplBody">Pesan *</label>
+        <textarea id="tplBody" style="min-height:130px" placeholder="Halo {nama}, ada promo spesial untukmu!"></textarea>
+        <div class="help">{nama} diganti nama kontak, {nomor} diganti nomornya.</div>
+      </div>
+      <div style="display:flex;justify-content:flex-end">
+        <button class="btn btn-sm" type="button" id="tplResetBtn">Bersihkan</button>
+      </div>
+      <div id="tplPreview" style="margin-top:12px"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" id="tplPreviewBtn" style="margin-right:auto">Pratinjau</button>
+      <button class="btn btn-primary" type="button" id="tplSaveBtn">SIMPAN</button>
+    </div>
+  </div>
+</div>
+<!-- /modalTemplate -->
+
+<!-- Contact Management: buat / ubah kontak -->
+<div class="modal-overlay" id="modalContact">
+  <div class="modal">
+    <div class="modal-head"><h3 id="cModalTitle">Buat Kontak</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="cPhone">Nomor WhatsApp *</label>
+        <input type="text" id="cPhone" placeholder="0812-3456-7890" maxlength="24">
+        <div class="help">Otomatis diubah ke format 62xx. Nomor kontak lama tidak bisa diubah.</div>
+      </div>
+      <div class="form-row">
+        <label for="cName">Nama</label>
+        <input type="text" id="cName" placeholder="Kosongkan = No Name" maxlength="191">
+      </div>
+      <div class="form-row">
+        <label for="cCategoryPick">Kategori</label>
+        <div class="inline-field">
+          <input type="hidden" id="cCategory">
+          <button class="btn" type="button" id="cCategoryPick" style="flex:1;justify-content:flex-start">Tanpa kategori</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <label class="check-row" for="cBlacklist">
+          <input type="checkbox" id="cBlacklist">
+          <span>Blacklist - jangan dikirimi Blast &amp; Schedule atau WA Sender</span>
+        </label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalContact">Batal</button>
+      <button class="btn btn-primary" type="button" id="cSave">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ganti password -->
+<div class="modal-overlay" id="modalPassword">
+  <div class="modal narrow">
+    <div class="modal-head"><h3>Ganti Password</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="mPwOld">Password Lama *</label>
+        <input type="password" id="mPwOld" autocomplete="current-password">
+      </div>
+      <div class="form-row">
+        <label for="mPwNew">Password Baru *</label>
+        <input type="password" id="mPwNew" autocomplete="new-password">
+        <div class="help">Minimal 8 karakter.</div>
+      </div>
+      <div class="form-row">
+        <label for="mPwConf">Ulangi Password Baru *</label>
+        <input type="password" id="mPwConf" autocomplete="new-password">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalPassword">Batal</button>
+      <button class="btn btn-primary" type="button" id="mPwSubmit">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pembayaran Paywuz (QRIS / VA) -->
+<div class="modal-overlay" id="modalPaywuzPayment">
+  <div class="modal narrow">
+    <div class="modal-head">
+      <h3 id="paywuzModalTitle">Pembayaran Langganan</h3>
+      <button class="btn btn-ghost btn-icon modal-x" type="button" data-close="modalPaywuzPayment" aria-label="Tutup">&times;</button>
+    </div>
+    <div class="modal-body" style="text-align:center;padding:20px;">
+      <div id="paywuzLoading" style="display:none;padding:30px 0;">
+        <div class="spinner" style="margin:0 auto 12px;"></div>
+        <div style="font-size:13px;color:var(--text-muted);">Menghubungkan ke Paywuz...</div>
+      </div>
+      <div id="paywuzContent">
+        <div style="font-size:13px;color:var(--text-muted);margin-bottom:4px;" id="paywuzPlanName">Paket Bulanan</div>
+        <div style="font-size:24px;font-weight:700;color:var(--text);margin-bottom:12px;" id="paywuzAmount">Rp 49.999</div>
+        <div style="display:inline-block;padding:4px 10px;background:var(--bg-subtle);border-radius:20px;font-size:12px;font-family:monospace;margin-bottom:16px;" id="paywuzOrderId">WAGW-xxxx</div>
+
+        <!-- Wadah QRIS -->
+        <div id="paywuzQrisBox" style="display:none;margin:0 auto 16px;max-width:260px;background:#fff;padding:16px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.06);border:1px solid #e2e8f0;">
+          <img id="paywuzQrImg" src="" alt="QRIS Paywuz" style="width:200px;height:200px;display:block;margin:0 auto;">
+          <div style="font-size:11px;color:#64748b;margin-top:8px;font-weight:500;">Pindai dengan GoPay, OVO, Dana, BCA, atau M-Banking</div>
+        </div>
+
+        <!-- Wadah Virtual Account -->
+        <div id="paywuzVaBox" style="display:none;margin-bottom:16px;background:var(--bg-subtle);padding:14px;border-radius:8px;border:1px solid var(--border);">
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">Nomor Virtual Account:</div>
+          <div style="font-size:18px;font-weight:700;letter-spacing:1px;font-family:monospace;" id="paywuzVaNumber">-</div>
+          <button class="btn btn-secondary btn-sm" type="button" id="btnCopyVa" style="margin-top:8px;">Salin No. VA</button>
+        </div>
+
+        <!-- Tombol Buka Checkout Eksternal (jika ada) -->
+        <div id="paywuzCheckoutLinkBox" style="display:none;margin-bottom:16px;">
+          <a class="btn btn-primary" id="paywuzCheckoutLink" href="#" target="_blank" rel="noopener">Lanjutkan ke Halaman Pembayaran</a>
+        </div>
+
+        <!-- Status Pembayaran Real-time -->
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;color:var(--text-muted);margin-top:8px;">
+          <span class="live-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;animation:pulse 1.5s infinite;"></span>
+          <span id="paywuzStatusText">Menunggu pembayaran Anda...</span>
+        </div>
+      </div>
+
+      <!-- Wadah Tampilan Sukses & Onboarding Fitur PRO -->
+      <div id="paywuzSuccessView" style="display:none;text-align:left;padding:10px 4px;">
+        <div style="text-align:center;margin-bottom:20px;">
+          <div style="display:inline-flex;align-items:center;justify-content:center;width:68px;height:68px;background:rgba(16,185,129,0.12);color:#10b981;border-radius:50%;font-size:36px;margin-bottom:12px;box-shadow:0 0 0 8px rgba(16,185,129,0.06);">
+            ✓
+          </div>
+          <h3 style="margin:0 0 6px;font-size:20px;font-weight:700;color:var(--text);">Selamat! Paket PRO Anda Aktif 🎉</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-muted);">Pembayaran berhasil diverifikasi. Akun Anda kini memiliki akses penuh fitur premium.</p>
+        </div>
+
+        <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:18px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--brand);margin-bottom:10px;">
+            ✨ Fitur Baru &amp; Kuota yang Terbuka
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--text);">
+            <div style="display:flex;align-items:flex-start;gap:10px;">
+              <span style="color:#10b981;font-weight:bold;">✔</span>
+              <div>
+                <strong>Kuota 5 Device WhatsApp</strong>
+                <div style="font-size:12px;color:var(--text-muted);">Tautkan hingga 5 nomor WhatsApp aktif secara bersamaan.</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;">
+              <span style="color:#10b981;font-weight:bold;">✔</span>
+              <div>
+                <strong>10 Staf / Operator CS</strong>
+                <div style="font-size:12px;color:var(--text-muted);">Ajak hingga 10 tim CS Anda untuk membalas pesan dan mengelola kampanye.</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;">
+              <span style="color:#10b981;font-weight:bold;">✔</span>
+              <div>
+                <strong>Bot Auto Reply &amp; AI Cerdas</strong>
+                <div style="font-size:12px;color:var(--text-muted);">Respons otomatis 24/7 dengan kata kunci atau kecerdasan AI.</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;">
+              <span style="color:#10b981;font-weight:bold;">✔</span>
+              <div>
+                <strong>Broadcast &amp; Penjadwalan Pesan Massal</strong>
+                <div style="font-size:12px;color:var(--text-muted);">Kirim pesan massal ke ribuan kontak tanpa batasan harian.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:8px;">
+          Mulai jelajahi menu baru Anda:
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+          <button class="btn btn-secondary btn-sm" type="button" id="btnNavDevices" style="justify-content:center;padding:10px 8px;">
+            📱 Menu Devices
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" id="btnNavBot" style="justify-content:center;padding:10px 8px;">
+            🤖 Menu Bot Auto Reply
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" id="btnNavBlast" style="justify-content:center;padding:10px 8px;">
+            ⚡ Buat Pesan Massal
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" id="btnNavContacts" style="justify-content:center;padding:10px 8px;">
+            👥 Kelola Kontak
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot" id="paywuzNormalFoot" style="justify-content:space-between;">
+      <button class="btn btn-ghost" type="button" data-close="modalPaywuzPayment">Tutup</button>
+      <button class="btn btn-secondary" type="button" id="btnCheckPaywuzManual">Cek Status Sekarang</button>
+    </div>
+    <div class="modal-foot" id="paywuzSuccessFoot" style="display:none;justify-content:flex-end;">
+      <button class="btn btn-primary" type="button" id="btnFinishPaywuzSuccess">Selesai &amp; Buka Dashboard</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/core/api.js"></script>
+<script src="js/core/helpers.js"></script>
+<script src="js/core/ui.js"></script>
+<script src="js/core/router.js"></script>
+<script src="js/core/state.js"></script>
+<script src="js/core/sheet.js"></script>
+<script src="js/core/paywuz_billing.js?v=20261110_1"></script>
+
+<script src="js/pages/home.js"></script>
+<script src="js/pages/devices.js"></script>
+<script src="js/pages/kirim.js"></script>
+<script src="js/pages/template.js"></script>
+<script src="js/pages/bot.js"></script>
+<script src="js/pages/contacts.js"></script>
+<script src="js/pages/blast.js"></script>
+<script src="js/pages/antrean.js"></script>
+<script src="js/pages/jadwal.js"></script>
+<script src="js/pages/pengaturan.js"></script>
+<script src="js/pages/users.js"></script>
+<script src="js/pages/servers.js"></script>
+<script src="js/pages/app_customizer.js?v=20261117_5"></script>
+<script src="js/pages/laporan.js"></script>
+
+<script>
+(function () {
+  var btn = document.getElementById("themeToggle");
+  if (!btn) return;
+  var MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  var SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  function sync() {
+    var dark = document.documentElement.getAttribute("data-theme") === "dark";
+    var label = dark ? "Ganti ke mode terang" : "Ganti ke mode gelap";
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.innerHTML = dark ? SUN : MOON;
+  }
+  btn.addEventListener("click", function () {
+    var dark = document.documentElement.getAttribute("data-theme") !== "dark";
+    if (dark) document.documentElement.setAttribute("data-theme", "dark");
+    else document.documentElement.removeAttribute("data-theme");
+    try { localStorage.setItem("wagw-theme", dark ? "dark" : "light"); } catch (e) {}
+    sync();
+  });
+  sync();
+})();
+</script>
+<script src="js/core/pemberitahuan.js?v=20261110_3"></script>
+<script src="js/app.js"></script>
+
+<div class="modal-overlay" id="modalKategori">
+  <div class="modal">
+    <div class="modal-head"><h3>Kategori Kontak</h3></div>
+    <div class="modal-body" id="kategoriBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary btn-sm" type="button" id="kategoriAdd">+ Kategori baru</button>
+      <button class="btn btn-sm" type="button" data-close="modalKategori">Tutup</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modalKategoriDetail">
+  <div class="modal">
+    <div class="modal-head"><h3>Detail Kategori</h3></div>
+    <div class="modal-body" id="kategoriDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="modalKategoriDetail">Tutup</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modalKategoriBaru">
+  <div class="modal">
+    <div class="modal-head"><h3>Kategori Baru</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="kbNama">Nama kategori</label>
+        <input type="text" id="kbNama" maxlength="32" placeholder="contoh: Mitra Utama" autocomplete="off">
+        <div class="help">Maksimal 32 karakter. Nama yang sudah ada tidak bisa ditambahkan lagi.</div>
+        <div class="kb-error" id="kbError" role="alert" hidden></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalKategoriBaru">Batal</button>
+      <button class="btn btn-primary" type="button" id="kbSimpan">SIMPAN</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modalUserAccount">
+  <div class="modal">
+    <div class="modal-head"><h3 id="uModalTitle">Tambah User</h3></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label for="uUsername">Username</label>
+        <input type="text" id="uUsername" maxlength="64" autocomplete="off">
+      </div>
+      <div class="form-row">
+        <label for="uFullName">Nama</label>
+        <input type="text" id="uFullName" maxlength="128" autocomplete="off">
+      </div>
+      <div class="form-row hanya-superadmin" id="uRoleRow">
+        <label for="uRole">Role</label>
+        <select id="uRole">
+          <option value="operator">Member / Staf Karyawan</option>
+          <option value="admin">Admin (Owner Bisnis)</option>
+          <option value="superadmin">Super Admin (Master SaaS)</option>
+        </select>
+      </div>
+      <div class="form-row" id="uStatusRow">
+        <label for="uStatus">Status</label>
+        <select id="uStatus">
+          <option value="active">Aktif</option>
+          <option value="disabled">Nonaktif</option>
+        </select>
+      </div>
+      <div class="form-row hanya-superadmin" id="uSubTierRow">
+        <label for="uSubTier">Paket Langganan</label>
+        <select id="uSubTier">
+          <option value="demo">Free</option>
+          <option value="pro">Pro (Berbayar)</option>
+          <option value="lifetime">Lifetime (Akses Selamanya)</option>
+        </select>
+      </div>
+      <div class="form-row hanya-superadmin" id="uSubUntilRow">
+        <label for="uSubUntil">Masa Aktif Berakhir (Expired)</label>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input type="datetime-local" id="uSubUntil" style="flex:1;">
+          <button type="button" class="btn btn-sm" id="btnPlus1Month" title="Tambah 1 Bulan dari sekarang">+1 Bulan</button>
+          <button type="button" class="btn btn-sm" id="btnPlus1Year" title="Tambah 1 Tahun dari sekarang">+1 Tahun</button>
+        </div>
+        <div class="help">Otomatis terisi 1 bulan saat beralih ke Pro. Kosongkan jika Lifetime / Tanpa Batas Waktu.</div>
+      </div>
+      <div class="form-row hanya-superadmin" id="uSubMaxDevRow">
+        <label for="uSubMaxDev">Batas Maksimal Perangkat (Nomor WA)</label>
+        <input type="number" id="uSubMaxDev" min="1" max="100" value="1">
+      </div>
+      <div class="form-row hanya-superadmin" id="uSubMaxUsersRow">
+        <label for="uSubMaxUsers">Batas Maksimal Staf Karyawan (Member)</label>
+        <input type="number" id="uSubMaxUsers" min="1" max="100" value="10">
+      </div>
+      <div class="form-row">
+        <label for="uPassword">Password</label>
+        <input type="password" id="uPassword" maxlength="200" autocomplete="new-password">
+      </div>
+      <div class="help" id="uSelfNote" hidden>Ini akun kamu sendiri - role dan status tidak bisa diubah dari sini.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" data-close="modalUserAccount">Batal</button>
+      <select id="uPindahKe" class="hanya-superadmin" style="display:none" aria-label="Admin tujuan pemindahan data"></select>
+      <button class="btn hanya-superadmin" type="button" id="uPindah" style="display:none">Pindah Data</button>
+      <button class="btn btn-danger" type="button" id="uDelete" style="display:none">Hapus User</button>
+      <button class="btn btn-primary" type="button" id="uSave">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Upgrade Paket Langganan (Pricing Card Promo 70%) -->
+<div class="modal-overlay" id="modalUpgrade">
+  <div class="modal pricing-modal">
+    <div class="modal-head pricing-modal-head">
+      <span class="pricing-badge-promo">Penawaran Spesial</span>
+      <h2 class="pricing-modal-title">Pilih Paket Langganan WA-Blast Pro</h2>
+      <p class="pricing-modal-desc">Tingkatkan efisiensi bisnis Anda dengan fitur broadcast tanpa batas, multi-perangkat, dan integrasi bot otomatis.</p>
+      <button class="btn btn-ghost btn-icon modal-x" type="button" data-close="modalUpgrade" style="position:absolute;top:16px;right:16px;" aria-label="Tutup">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:16px 24px 24px 24px;">
+      <div class="pricing-grid">
+        
+        <!-- Paket Bulanan -->
+        <div class="pricing-card">
+          <div>
+            <div class="pricing-header">
+              <h3 class="pricing-plan-name">Paket Bulanan</h3>
+              <span class="pricing-badge-discount">Hemat 70%</span>
+            </div>
+            <div style="margin-bottom:16px;">
+              <div class="pricing-original-price">Rp 85.000 / bulan</div>
+              <div class="pricing-current-price">
+                <span class="pricing-amount">Rp 49.999</span>
+                <span class="pricing-period">/ bulan</span>
+              </div>
+            </div>
+            <hr class="pricing-divider">
+            <ul class="pricing-features-list">
+              <li><span class="check-icon">✓</span> <span><strong>Broadcast / Blast Tak Terbatas</strong></span></li>
+              <li><span class="check-icon">✓</span> <span><strong>5 Nomor WhatsApp Aktif</strong></span></li>
+              <li><span class="check-icon">✓</span> <span><strong>10 Staf Operator CS</strong></span></li>
+              <li><span class="check-icon">✓</span> <span><strong>Integrasi Gemini AI Bot</strong> (1 Kunci Sendiri)</span></li>
+              <li><span class="check-icon">✓</span> <span>Auto-Reply Flow &amp; Interactive Menu Bot</span></li>
+              <li><span class="check-icon">✓</span> <span>Anti-Ban Protection &amp; Auto Jeda Pesan</span></li>
+              <li><span class="check-icon">✓</span> <span>Export Excel &amp; Laporan Pengiriman</span></li>
+              <li><span class="check-icon">✓</span> <span>Akses API &amp; Webhook Lengkap</span></li>
+            </ul>
+          </div>
+          <a class="btn btn-primary pricing-cta-btn" id="btnOrderMonthly" href="https://wa.me/?text=Halo%20Admin,%20saya%20ingin%20upgrade%20ke%20Paket%20Bulanan%20WA-Blast%20(Rp%2049.999)" target="_blank">Pilih Paket Bulanan</a>
+        </div>
+
+        <!-- Paket Tahunan (Recommended) -->
+        <div class="pricing-card featured">
+          <div class="pricing-badge-featured">⭐ Paling Hemat</div>
+          <div>
+            <div class="pricing-header">
+              <h3 class="pricing-plan-name">Paket Tahunan</h3>
+              <span class="pricing-badge-discount accent">Diskon 70%</span>
+            </div>
+            <div style="margin-bottom:16px;">
+              <div class="pricing-original-price">Rp 850.000 / tahun</div>
+              <div class="pricing-current-price">
+                <span class="pricing-amount">Rp 499.999</span>
+                <span class="pricing-period">/ tahun</span>
+              </div>
+              <div class="pricing-saving-note">Setara hanya ~Rp 41.600 / bulan (Hemat 2 bulan ekstra)</div>
+            </div>
+            <hr class="pricing-divider">
+            <ul class="pricing-features-list">
+              <li><span class="check-icon">✓</span> <span><strong>Semua Fitur Paket Bulanan</strong></span></li>
+              <li><span class="check-icon">✓</span> <span><strong>Aktif Penuh Selama 12 Bulan</strong></span></li>
+              <li><span class="check-icon">✓</span> <span><strong>5 Nomor WhatsApp Aktif &amp; 10 Operator CS</strong></span></li>
+              <li><span class="check-icon">✓</span> <span>Multi-Device Session Backup &amp; Failover</span></li>
+              <li><span class="check-icon">✓</span> <span>Prioritas Antrean Engine Pesan Cepat</span></li>
+              <li><span class="check-icon">✓</span> <span>Prioritas Bantuan &amp; Technical Support</span></li>
+            </ul>
+          </div>
+          <a class="btn btn-primary pricing-cta-btn" id="btnOrderYearly" href="https://wa.me/?text=Halo%20Admin,%20saya%20ingin%20upgrade%20ke%20Paket%20Tahunan%20WA-Blast%20(Rp%20499.999)" target="_blank" style="background:#ea580c;border-color:#ea580c;">Pilih Paket Tahunan</a>
+        </div>
+
+      </div>
+
+      <div style="margin-top:22px;padding:12px;background:rgba(0,0,0,0.02);border-radius:10px;text-align:center;font-size:12.5px;color:#64748b;">
+        🔒 Transaksi aman & langsung diaktifkan oleh admin. Ada pertanyaan? Hubungi Customer Support kami.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Welcome Onboarding: Executive Bento Grid (SaaS Grade) -->
+<div class="modal-overlay" id="modalWelcomeFree">
+  <div class="modal welcome-modal">
+    <div class="modal-head welcome-modal-head">
+      <span class="welcome-badge-status">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        Free
+      </span>
+      <h2 class="welcome-modal-title">Ruang Kerja WhatsApp Siap Digunakan</h2>
+      <p class="welcome-modal-desc">Akun Anda telah aktif. Tautkan nomor WhatsApp Anda untuk memulai pengiriman pesan, broadcast, dan otomasi cerdas.</p>
+      <button class="btn btn-ghost btn-icon modal-x" type="button" data-close="modalWelcomeFree" style="position:absolute;top:16px;right:16px;" aria-label="Tutup">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:22px 24px;">
+      
+      <!-- Bento Grid 2 Kolom (4 Kartu Simetris) -->
+      <div class="welcome-grid-cards">
+        
+        <!-- Tile 1: WA Device -->
+        <div class="welcome-card-item">
+          <div class="welcome-card-top">
+            <div class="welcome-card-title-wrap">
+              <div class="welcome-card-icon emerald">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              </div>
+              <div class="welcome-card-name">Device WhatsApp</div>
+            </div>
+            <span class="welcome-pill-badge green">1 Device Aktif</span>
+          </div>
+          <p class="welcome-card-desc">Tautkan 1 nomor WhatsApp bisnis Anda lewat scan QR code resmi Baileys.</p>
+        </div>
+
+        <!-- Tile 2: WA Sender Satuan -->
+        <div class="welcome-card-item">
+          <div class="welcome-card-top">
+            <div class="welcome-card-title-wrap">
+              <div class="welcome-card-icon blue">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </div>
+              <div class="welcome-card-name">WA Sender Satuan</div>
+            </div>
+            <span class="welcome-pill-badge blue">Tanpa Batas</span>
+          </div>
+          <p class="welcome-card-desc">Kirim chat satuan, dokumen penawaran, dan gambar ke pelanggan tanpa batas kuota.</p>
+        </div>
+
+        <!-- Tile 3: Broadcast & Penjadwalan -->
+        <div class="welcome-card-item">
+          <div class="welcome-card-top">
+            <div class="welcome-card-title-wrap">
+              <div class="welcome-card-icon amber">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34L1.93 7.8A1 1 0 0 0 2.6 9.5H6v9a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-9h2.3a1 1 0 0 0 .7-.3l4.07-4.27z"/></svg>
+              </div>
+              <div class="welcome-card-name">Broadcast &amp; Jadwal</div>
+            </div>
+            <span class="welcome-pill-badge amber">10 Pesan / Hari</span>
+          </div>
+          <p class="welcome-card-desc">Kirim blast promosi dan pesan terjadwal otomatis hingga 10 pesan setiap hari.</p>
+        </div>
+
+        <!-- Tile 4: Bot AI & Staf CS -->
+        <div class="welcome-card-item">
+          <div class="welcome-card-top">
+            <div class="welcome-card-title-wrap">
+              <div class="welcome-card-icon purple">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="4" y="6" width="16" height="12" rx="2"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><path d="M9 16h6"/></svg>
+              </div>
+              <div class="welcome-card-name">Bot AI &amp; Staf CS</div>
+            </div>
+            <span class="welcome-pill-badge purple">AI + 1 Staf</span>
+          </div>
+          <p class="welcome-card-desc">Auto-reply cerdas Gemini AI 24 jam dan 1 akses operator Customer Service.</p>
+        </div>
+
+      </div>
+
+      <!-- Call to Action Utama: Langkah 1 Tautkan WhatsApp -->
+      <div class="welcome-primary-action-box">
+        <div class="welcome-action-info">
+          <h4>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color:#10b981;"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>Langkah 1: Hubungkan WhatsApp</span>
+          </h4>
+          <p>Scan QR code di menu Devices agar sistem dapat mulai mengirim dan menerima pesan.</p>
+        </div>
+        <a href="#/devices" class="welcome-step-btn" onclick="Modal.close('modalWelcomeFree');">
+          <span>Tautkan Sekarang</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </a>
+      </div>
+
+      <!-- Strip Kompak Upgrade Pro -->
+      <div class="welcome-pro-strip">
+        <div>
+          <strong>Butuh kirim ribuan pesan blast tanpa limit harian?</strong>
+          <span style="color:var(--text-muted);">Tersedia Paket Pro (5 Perangkat WA, 10 Operator CS, Unlimited Broadcast).</span>
+        </div>
+        <button type="button" class="welcome-pro-link" id="btnWelcomeUpgrade">
+          <span>Lihat Paket Pro</span>
+          <span>➔</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+</div>
+</body>
+</html>

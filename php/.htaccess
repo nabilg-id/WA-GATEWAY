@@ -1,0 +1,109 @@
+# ===========================================================================
+# WA-Gateway Control Plane - Apache hardening
+# Letakkan di folder yang sama dengan api.php / install.php
+# ===========================================================================
+
+# --- Proteksi file sensitif -------------------------------------------------
+# config.php berisi kredensial database dan token cron.
+# WAJIB ditolak termasuk lewat symlink / path traversal.
+<FilesMatch "^(config\.php|config\.local\.php|composer\.(json|lock)|.*\.sql|.*\.bak|.*\.log|.*\.md|phpunit\.xml|\.env.*|.*\.key|.*\.pem)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Blokir akses ke folder internal dari browser (lib, install, vendor, tests, routes)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Pastikan header Authorization & X-Extension-Key diteruskan ke PHP di LiteSpeed/FastCGI
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteRule .* - [E=HTTP_X_EXTENSION_KEY:%{HTTP:X-Extension-Key}]
+  # Clean URL untuk Privacy Policy (tanpa .php)
+  RewriteRule ^privacy/?$ privacy.php [L,QSA]
+  RewriteRule ^(lib|install|vendor|tests|routes)/ - [F,L]
+</IfModule>
+
+<IfModule mod_env.c>
+  SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+  SetEnvIf X-Extension-Key "(.*)" HTTP_X_EXTENSION_KEY=$1
+</IfModule>
+
+# --- Direktori tanpa listing, prioritaskan index.html atau app.html ---------
+Options -Indexes
+
+<IfModule mod_dir.c>
+  DirectoryIndex app.html index.html index.php
+</IfModule>
+
+# --- URL Rewriting: Bersihkan app.html dari URL -----------------------------
+# <IfModule mod_rewrite.c>
+#   RewriteEngine On
+# 
+#   # Jika user mengetik app.html secara langsung, redirect ke root direktori /
+#   RewriteCond %{THE_REQUEST} /app\.html [NC]
+#   RewriteRule ^app\.html$ ./ [R=301,L]
+# </IfModule>
+
+# --- Header keamanan -------------------------------------------------------
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # Jangan bocorkan versi PHP lewat header
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
+</IfModule>
+
+# --- Matikan directory traversal ke luar document root ---------------------
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Tolak path yang mengandung ".."
+  RewriteCond %{REQUEST_URI} \.\. [OR]
+  RewriteCond %{REQUEST_URI} \.\./
+  RewriteRule ^ - [F,L]
+
+  # Tolak file sensitif yang mungkin lolos FilesMatch
+  RewriteRule ^(lib|install|vendor|tests|routes)/ - [F,L]
+  RewriteRule ^config\.php$ - [F,L]
+</IfModule>
+
+# --- Batas ukuran upload (aman untuk shared hosting) -----------------------
+<IfModule mod_php.c>
+  php_value upload_max_filesize 8M
+  php_value post_max_size 10M
+  php_flag display_errors off
+</IfModule>
+
+# --- Kompresi (hemat bandwidth, tidak wajib) -------------------------------
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript
+  AddOutputFilterByType DEFLATE application/json application/xml
+</IfModule>
+
+# --- Cache aset statis ------------------------------------------------------
+# PENTING: HTML harus selalu divalidasi ulang, kalau tidak kamu akan melihat
+# versi JS lama setelah mengedit file. Aset boleh cache tapi wajib revalidate
+# supaya Edge/Chrome mengecek ke server lewat ETag/Last-Modified.
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/html                 "access plus 0 seconds"
+  ExpiresByType application/javascript   "access plus 10 minutes"
+  ExpiresByType text/css                 "access plus 10 minutes"
+  ExpiresByType image/png                "access plus 7 days"
+  ExpiresByType image/jpeg               "access plus 7 days"
+  ExpiresByType image/svg+xml            "access plus 7 days"
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.(png|jpe?g|svg|ico|woff2?)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+</IfModule>

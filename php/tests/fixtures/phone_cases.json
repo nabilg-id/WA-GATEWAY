@@ -1,0 +1,27 @@
+{
+  "_ket": "Paritas normalisasi nomor kolom CSV/TSV. Dibaca PHP (Schedule::normalizePhoneCell) dan browser (Sheet.normalizePhoneCell). Ubah di sini, jangan di salah satu sisi saja. Nilai 'out' = null berarti nomor ditolak.",
+  "cases": [
+    { "in": "081234567890",       "out": "6281234567890" },
+    { "in": "81234567890",        "out": "6281234567890" },
+    { "in": "+6281234567890",     "out": "6281234567890" },
+    { "in": "6281234567890",      "out": "6281234567890" },
+    { "in": "0812-3456-789",      "out": "628123456789" },
+    { "in": "8.12346E+10",        "out": "6281234600000" },
+    { "in": "8,12E+11",           "out": "6281200000000000" },
+    { "in": "0",                  "out": null },
+    { "in": "12345",              "out": null },
+    { "in": "0012345678",         "out": null },
+    { "in": "62",                 "out": null },
+    { "in": "6208123456",         "out": null },
+    { "in": "0812345678901234",   "out": null },
+    { "in": "628123456789012",    "out": "628123456789012" },
+    { "in": "+62 812 3456 7890",  "out": "6281234567890" },
+    { "in": "0 812 345 678",      "out": "62812345678" },
+    { "in": "abc",                "out": null },
+    { "in": "",                   "out": null },
+    { "in": "  0812  ",           "out": null },
+    { "in": "62081234567",        "out": null },
+    { "in": "8012345678",         "out": "628012345678" },
+    { "in": "0.0812345678",       "out": null }
+  ]
+}
