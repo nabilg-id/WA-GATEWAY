@@ -257,3 +257,66 @@ test('shouldDelayAfter konsisten dengan jumlah pesan yang dikirim', () => {
       `total=${total} harusnya ${Math.max(0, total - 1)} jeda`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Regresi: jalur produksi harus lewat runBatch
+// ---------------------------------------------------------------------------
+//
+// Test di atas semuanya memanggil runBatch() secara langsung. Kalau
+// produksi punya loop kirim sendiri yang tidak memanggil runBatch(),
+// semua test itu tetap hijau padahal jeda tidak pernah dijalankan.
+//
+// Versi lama persis seperti itu: tick() punya loop
+//     for (const q of items) await sendOne(q, {})
+// tanpa jeda, sementara runBatch() (yang ada jeda-nya) hanya dipanggil
+// test. Jadi test ini memanggil tick() - jalur yang dipakai index.js
+// lewat Worker.start() - dan membuktikan jeda benar-benar terjadi.
+
+test('tick() - jalur produksi - menjalankan jeda di antara pesan', async () => {
+  const sock = fakeSock();
+  const gw = fakeGateway([q(1, 'satu'), q(2, 'dua'), q(3, 'tiga')]);
+  const delays = [];
+
+  await worker.tick({
+    gateway: gw,
+    sock,
+    hasSock: true,
+    deviceCode: 'nabil',
+    delayRange: { min: 3000, max: 7000 },
+    onDelay: (ms) => { delays.push(ms); },
+    sleepFn: async () => {},
+  });
+
+  assert.equal(sock.sent.length, 3, 'tick() harus mengirim semua pesan');
+  assert.equal(delays.length, 2,
+    'tick() harus menjeda 2x di antara 3 pesan. 0 = bug loop tanpa jeda.');
+
+  for (const ms of delays) {
+    assert.ok(ms >= 3000 && ms <= 7000,
+      `jeda ${ms}ms di luar rentang 3000-7000`);
+  }
+});
+
+test('tick() dan runBatch() mengirim pesan dalam urutan sama', async () => {
+  const sockA = fakeSock();
+  await worker.tick({
+    gateway: fakeGateway([q(1, 'a'), q(2, 'b'), q(3, 'c'), q(4, 'd')]),
+    sock: sockA, hasSock: true, deviceCode: 'nabil',
+    delayRange: { min: 3000, max: 7000 },
+    onDelay: () => {}, sleepFn: async () => {},
+  });
+
+  const sockB = fakeSock();
+  await worker.runBatch({
+    gateway: fakeGateway([q(1, 'a'), q(2, 'b'), q(3, 'c'), q(4, 'd')]),
+    sock: sockB, hasSock: true, deviceCode: 'nabil',
+    delayRange: { min: 3000, max: 7000 },
+    onDelay: () => {}, sleepFn: async () => {},
+  });
+
+  assert.deepEqual(
+    sockA.sent.map((m) => m.text),
+    sockB.sent.map((m) => m.text),
+    'tick() tidak boleh punya jalur kirim yang berbeda dari runBatch()'
+  );
+});
