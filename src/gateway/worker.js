@@ -19,9 +19,10 @@
  * setting itu tidak pernah dipakai sama sekali meskipun tampil di UI.
  */
 
-const { Gateway: RealGateway, ApiError } = require('./client');
+const { Gateway: RealGateway } = require('./client');
 const { SessionManager: RealSessionManager } = require('../whatsapp/sessionManager');
 const { pickDelayMs, resolveDelayRange } = require('./antiBan');
+const bridgeHealth = require('./bridgeHealth');
 
 const POLL_FAST_MS = 700;    // ada antrean -> poll cepat
 const POLL_SLOW_MS = 3000;   // antrean kosong -> poll lambat
@@ -74,9 +75,10 @@ function schedule(ms) {
 /**
  * Satu putaran: klaim antrean lalu kirim.
  *
- * Fungsi ini yang diuji. tick() hanya lapisan tipis di atasnya (timer
- * dan lifecycle), supaya logika kirimnya bisa diuji tanpa menunggu
- * dan tanpa WhatsApp sungguhan.
+ * Fungsi ini yang dipakai produksi dan test alike: tick() memanggilnya,
+ * jadi tidak ada jalur kirim lain yang bisa melewatkan jeda. tick()
+ * cuma lapisan tipis di atasnya (timer dan lifecycle), supaya logika
+ * kirimnya bisa diuji tanpa menunggu dan tanpa WhatsApp sungguhan.
  *
  * @param {object} opts
  * @param {object} opts.gateway  klien API (fake-able)
@@ -135,12 +137,15 @@ function shouldDelay(index, total) {
   return index < total - 1;
 }
 
-async function tick() {
+async function tick(opts) {
   if (stopped || running) return;
   running = true;
 
+  // opts hanya diisi test. Produksi memanggil tick() tanpa argumen.
+  const o = opts || {};
+
   try {
-    // Refresh jeda dari settings sekali per putaran. Kalau settings
+    // refresh jeda dari settings sekali per putaran. kalau settings
     // berubah di dashboard, tidak perlu restart Node.
     try {
       const settings = await gateway.getAllSettings();
@@ -149,28 +154,36 @@ async function tick() {
       }
     } catch (e) { /* pakai cache terakhir */ }
 
-    const items = await gateway.claimQueue(10);
-
-    if (items && items.length) {
-      for (const q of items) {
-        if (stopped) break;
-        await sendOne(q, {});
-      }
-      pollMs = POLL_FAST_MS;
-    } else {
-      pollMs = POLL_SLOW_MS;
-    }
+    // WAJIB lewat runBatch(), bukan loop sendiri di sini.
+    //
+    // Versi sebelumnya punya loop `for (const q of items) await sendOne(q)`
+    // yang mengirim seluruh batch rapat-rapat tanpa jeda. runBatch() yang
+    // punya jeda hanya dipakai test - jadi Setting "delay 3-7 detik"
+    // tampil di dashboard tapi tidak pernah benar-benar dijalankan di
+    // produksi. 34/34 test tetap hijau karena yang diuji runBatch(),
+    // sedangkan produksi menjalankan loop lain.
+    const stats = await runBatch(o);
+    pollMs = (stats && stats.total) ? POLL_FAST_MS : POLL_SLOW_MS;
+    bridgeHealth.recordSuccess(function (msg) { console.log(msg); });
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      console.error('[worker] FATAL: token bridge tidak valid.');
-      stop();
-      return;
-    }
-    console.warn('[worker] gagal klaim antrean:', e.message);
-    pollMs = POLL_SLOW_MS;
+    // 401 dulu berarti.call stop() dan mati permanen. Itu salah: token
+    // salah adalah kondisi yang bisa diperbaiki, dan yangankedepan bukan
+    // worker-nya mati tapi tidak ada yang memberi tahu.
+    //
+    // Device tetap `connected` dan last_seen_at tetap segar (jalur event
+    // WhatsApp terpisah dari worker), jadi dashboard terlihat sehat
+    // sementara pesan menumpuk di antrean tanpa pernah keluar.
+    //
+    // Sekarang: catat, beri tahu sekali, lalu coba lagi dengan jeda
+    // bertingkat. Pulih sendiri begitu token dikembalikan.
+    bridgeHealth.recordFailure(e, function (msg) { console.error(msg); });
+    pollMs = bridgeHealth.nextDelayMs();
   } finally {
     running = false;
-    schedule(pollMs);
+    // Tick yang dipanggil tanpa argumen = produksi, jadwalkan putaran
+    // berikutnya. Tick dengan opts = test, jangan PASANG timer (nanti
+    // test tidak berhenti dan poll-nya jalan sendiri).
+    if (!opts) schedule(pollMs);
   }
 }
 
@@ -268,8 +281,18 @@ async function deferOffline(q, gw) {
 module.exports = {
   start,
   stop,
+  // Dipakai produksi: start() -> schedule() -> tick() -> runBatch().
+  tick,
   // Dipakai test: menjalankan satu batch tanpa timer.
   runBatch,
   setDeps,
   getDelayRange: function () { return delayRange; },
+  // Untuk /health dan test: apakah worker masih hidup, dan kondisi bridge.
+  getHealth: function () {
+    return {
+      running: !stopped,
+      stopped: stopped,
+      bridge: bridgeHealth.snapshot(),
+    };
+  },
 };

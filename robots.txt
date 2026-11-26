@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /index.html
+Allow: /assets/
+Disallow: /app/
+Disallow: /api.php
+Disallow: /lib/
+Disallow: /routes/
+Disallow: /config.php
+Disallow: /install/
+
+Sitemap: https://wablast.mikro.co.id/sitemap.xml
+

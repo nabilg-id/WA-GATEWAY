@@ -66,7 +66,8 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
   const sock = makeWASocket({
     auth: state,
     logger: pino({ level: cfg.baileysLogLevel }),
-    browser: Browsers.macOS('Desktop'),
+    browser: Browsers.ubuntu('Chrome'),
+    printQRInTerminal: false,
     version,
 
     // WAJIB. Default Baileys adalah `true`, dan itu membuat Baileys
@@ -127,6 +128,12 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
       const phone = sock.user && sock.user.id ? sock.user.id.split(':')[0] : null;
       await reportStatusSafe(deviceCode, 'connected', 'Tersambung', phone);
       console.log(`[${deviceCode}] tersambung sebagai ${sock.user ? sock.user.id : '?'}`);
+
+      // Nama grup dikirim di latar belakang: kegagalan di sini tidak boleh
+      // menggagalkan status "connected" yang sudah dilaporkan di atas.
+      syncGroupNames(deviceCode, sock).catch(function (e) {
+        console.warn(`[${deviceCode}] gagal sinkron nama grup:`, e.message);
+      });
     }
 
     if (connection === 'close') {
@@ -150,6 +157,17 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
         && !isIntentional;
 
       if (shouldReconnect) {
+        // Error 515 (restartRequired): Sinyal WhatsApp bahwa pairing code berhasil diverifikasi
+        // dan socket wajib segera reconnect sekarang juga untuk menyelesaikan handshake!
+        if (statusCode === DisconnectReason.restartRequired || statusCode === 515) {
+          console.log(`[${deviceCode}] Kode 515 (restartRequired). Pairing code diterima WhatsApp, menghubungkan ulang instan...`);
+          entry.status = 'connecting';
+          _startInternal(deviceCode, sessionPath, displayName).catch(function (e) {
+            console.error(`[${deviceCode}] sambung ulang 515 gagal:`, e.message);
+          });
+          return;
+        }
+
         // 428 "Connection Terminated" BUKAN error jaringan biasa: itu
         // throttle WhatsApp. Yang paling memperburuk throttle adalah
         // mencoba lagi - setiap percobaan baru memperpanjang penundaan.
@@ -272,6 +290,40 @@ async function rename(deviceCode, newName) {
   console.log(`[${deviceCode}] rename -> ${newName} (metadata lokal, tidak ada API WA)`);
 }
 
+/** Minta kode pairing WhatsApp resmi dari Baileys socket. */
+async function requestPairingCode(deviceCode, phoneNumber) {
+  let entry = sessions.get(deviceCode);
+  if (!entry || !entry.sock) {
+    await start(deviceCode, deviceCode);
+    await sleep(3500); // beri jeda lebih agar socket dan websocket benar-benar siap
+    entry = sessions.get(deviceCode);
+  }
+
+  if (!entry || !entry.sock) {
+    throw new Error('Sesi WhatsApp belum siap untuk device: ' + deviceCode);
+  }
+
+  // Jika socket baru saja dibuat, tunggu 2 detik agar WS handshake stabil
+  await sleep(2000);
+
+  // Bersihkan format nomor ke digit internasional murni (contoh: 628123456789)
+  let cleanPhone = String(phoneNumber || '').replace(/\D/g, '');
+  if (cleanPhone.startsWith('0')) {
+    cleanPhone = '62' + cleanPhone.slice(1);
+  }
+  if (!cleanPhone || cleanPhone.length < 9) {
+    throw new Error('Nomor telepon tidak valid untuk pairing: ' + phoneNumber);
+  }
+
+  console.log(`[${deviceCode}] meminta kode pairing untuk nomor: ${cleanPhone}`);
+  const code = await entry.sock.requestPairingCode(cleanPhone);
+  console.log(`[${deviceCode}] kode pairing didapatkan: ${code}`);
+
+  // Laporkan pairing code ke api.php agar bisa ditarik oleh Flutter app
+  await Gateway.reportPairingCode(deviceCode, code, cleanPhone).catch(function () { });
+  return code;
+}
+
 /** Paksa ambil QR ulang. */
 async function requestQr(deviceCode) {
   const entry = sessions.get(deviceCode);
@@ -317,12 +369,32 @@ function cancelTimers(entry) {
   }
 }
 
-async function reportStatusSafe(deviceCode, status, note, phone) {  try {
+async function reportStatusSafe(deviceCode, status, note, phone) {
+  try {
     await Gateway.reportStatus(deviceCode, status, note, phone);
   } catch (e) {
     // Status gagal dilaporkan tidak boleh menjatuhkan koneksi.
     console.warn(`[${deviceCode}] gagal report status ${status}:`, e.message);
   }
+}
+
+/**
+ * Ambil nama semua grup yang diikuti akun, lalu kirim ke api.php. Dengan ini
+ * grup lama langsung punya nama, tidak menunggu pesan baru masuk.
+ */
+async function syncGroupNames(deviceCode, sock) {
+  if (typeof sock.groupFetchAllParticipating !== 'function') return;
+
+  const groups = (await sock.groupFetchAllParticipating()) || {};
+  const chats = Object.keys(groups)
+    .map(function (jid) {
+      return { jid: jid, name: groups[jid] && groups[jid].subject ? groups[jid].subject : null };
+    })
+    .filter(function (c) { return c.name; });
+
+  if (!chats.length) return;
+  await Gateway.reportChats(deviceCode, chats);
+  console.log(`[${deviceCode}] nama ${chats.length} grup dikirim ke dashboard`);
 }
 
 /**
@@ -354,7 +426,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
  *   const { SessionManager } = require('../whatsapp/sessionManager')
  */
 const SessionManager = {
-  start, stop, restart, rename, requestQr, sendDirect,
+  start, stop, restart, rename, requestQr, requestPairingCode, sendDirect,
   get, isConnected,
 
   listConnected: function () {

@@ -189,9 +189,22 @@ const Gateway = {
     }, { retries: 3 });
   },
 
+  reportPairingCode(deviceCode, code, phone) {
+    return request('POST', '/gateway/events/pairing-code', {
+      device_code: deviceCode, code: code, phone: phone
+    }, { retries: 3 });
+  },
+
   reportMessage(deviceCode, payload) {
     const body = Object.assign({ device_code: deviceCode }, payload);
     return request('POST', '/gateway/events/message', body, { retries: 3 });
+  },
+
+  // Daftar nama grup [{ jid, name }]. Dikirim sekali per sambungan.
+  reportChats(deviceCode, chats) {
+    return request('POST', '/gateway/events/chats', {
+      device_code: deviceCode, chats: chats,
+    }, { retries: 2 });
   },
 
   // ---- device & queue ------------------------------------------------
@@ -226,11 +239,29 @@ const Gateway = {
       { delay_ms: Math.round(delayMs), reason: reason || '' },
       { retries: 3 });
   },
-
   // ---- rule bot (Node ambil saat pesan masuk) -------------------------
+
   getReplies(deviceCode) {
     return request('GET', '/gateway/replies/' + encodeURIComponent(deviceCode), null, { retries: 2 })
       .catch(function () { return []; });
+  },
+
+  // ---- WA SCHEDULE ---------------------------------------------------
+
+  /**
+   * Minta api.php memindahkan jadwal yang sudah waktunya tiba ke antrean
+   * kirim. Endpoint itu yang memutuskan pesan mana yang due dan menghitung
+   * jarak antar pesannya - Node tidak punya akses tulis ke MySQL, dan juga
+   * tidak boleh, karena itu bisa ter-kirim dua kali (lihat scheduleDispatcher.js).
+   *
+   * retries: 1. Kalau hosting lambat, putaran berikutnya (15 detik lagi)
+   * akan mengambilnya - retry berlapis di sini cuma menambah beban saat
+   * hosting sedang bermasalah.
+   */
+  dispatchSchedules(limit) {
+    return request('POST', '/gateway/schedules/dispatch', {
+      limit: limit || 50,
+    }, { retries: 1, timeoutMs: 20000 });
   },
 
   // ---- settings (Node baca konfigurasi dinamis) -----------------------
@@ -250,6 +281,41 @@ const Gateway = {
   getAllSettings() {
     return request('GET', '/settings', null, { retries: 2 })
       .catch(function () { return null; });
+  },
+
+  // ---- WA BOT AI -----------------------------------------------------------
+
+  /**
+   * Konfigurasi AI + kunci Gemini untuk satu device.
+   *
+   * Responsnya {enabled, instruction, model, api_key, reason}. Field reason
+   * hanya diisi kalau AI tidak bisa jalan (no_owner, no_api_key, dan
+   * seterusnya) supaya Node tidak perlu menebak.
+   *
+   * Timeout sengaja pendek (5 detik, bukan 8 seperti ke Gemini): endpoint
+   * ini hanya baca database, dan selama dia lambat pemesan sudah menunggu
+   * sebelum AI sempat menjawab. Retry 1 supaya satu kegagalan sesaat tidak
+   * langsung mematikan AI untuk satu pesan.
+   *
+   * Kembalikan null kalau gagal. null berarti "AI tidak bisa dipakai",
+   * dan pemanggil harus fell back ke rule manual - bukan melempar error.
+   */
+  getAiBot(deviceCode) {
+    return request('GET', '/gateway/ai-bot/' + encodeURIComponent(deviceCode), null, {
+      retries: 1, timeoutMs: 5000,
+    }).catch(function () { return null; });
+  },
+
+  /**
+   * Catat satu balasan AI yang benar-benar terkirim.
+   *
+   * Sengaja tidak melempar error: gagalnya penghitungan tidak boleh
+   * mengubah apa yang terjadi pada pengirim pesan.
+   */
+  noteAiHit(deviceCode) {
+    return request('POST', '/gateway/ai-bot/' + encodeURIComponent(deviceCode) + '/hit', null, {
+      retries: 0, timeoutMs: 5000,
+    }).catch(function () { return null; });
   },
 };
 
