@@ -870,7 +870,7 @@
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1 4-10z"/></svg>
             <span>Web App</span>
           </a>
-          <a href="https://play.google.com" target="_blank" class="wablast-footer-link-btn" title="${isEn ? "Download on Google Play Store" : "Download di Google Play Store"}">
+          <a href="https://play.google.com/store/apps/details?id=id.co.mikro.wablast&hl=en_US" target="_blank" class="wablast-footer-link-btn" title="${isEn ? "Download on Google Play Store" : "Download di Google Play Store"}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/><line x1="19" y1="12" x2="5" y2="12"/></svg>
             <span>Play Store</span>
           </a>
