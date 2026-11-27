@@ -39,14 +39,31 @@ Options -Indexes
   DirectoryIndex app.html index.html index.php
 </IfModule>
 
-# --- URL Rewriting: Bersihkan app.html dari URL -----------------------------
-# <IfModule mod_rewrite.c>
-#   RewriteEngine On
-# 
-#   # Jika user mengetik app.html secara langsung, redirect ke root direktori /
-#   RewriteCond %{THE_REQUEST} /app\.html [NC]
-#   RewriteRule ^app\.html$ ./ [R=301,L]
-# </IfModule>
+# --- URL Rewriting: Clean URL untuk /app/ (hapus index.html, app.html, .php) ---
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Redirect /app/index.html atau /app/app.html ke /app/
+  RewriteCond %{THE_REQUEST} \s/+app/(index|app)\.html[\s?] [NC]
+  RewriteRule ^(index|app)\.html$ /app/ [R=301,L]
+
+  # Redirect GET/HEAD *.php ke Clean URL (tanpa .php), kecuali api.php
+  RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+  RewriteCond %{THE_REQUEST} \s/+app/(.+?)\.php[\s?] [NC]
+  RewriteCond %{REQUEST_URI} !/api\.php$ [NC]
+  RewriteRule ^(.+)\.php$ /app/$1 [R=301,L]
+
+  # Internal rewrite tanpa .php / .html
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME}\.php -f
+  RewriteRule ^(.+?)/?$ $1.php [L,QSA]
+
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME}\.html -f
+  RewriteRule ^(.+?)/?$ $1.html [L,QSA]
+</IfModule>
 
 # --- Header keamanan -------------------------------------------------------
 <IfModule mod_headers.c>
