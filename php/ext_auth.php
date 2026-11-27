@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+define('APP_SECURE', true);
+
 /**
  * WA Blast Enterprise - Dedicated Extension Auth Bridge
  * Menghubungkan Ekstensi Chrome ke WA Blast Cloud dengan Google GIS & Native Auth.

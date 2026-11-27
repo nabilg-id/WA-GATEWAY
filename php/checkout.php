@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+define('APP_SECURE', true);
+
 /**
  * Halaman Checkout & Pembayaran Mandiri Kustom (Paywuz Gateway)
  * File: checkout.php
