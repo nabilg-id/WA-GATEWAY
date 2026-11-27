@@ -35,7 +35,7 @@ if ($plan !== 'yearly') {
 }
 
 if (!$user) {
-    header('Location: index.html?plan=' . urlencode($plan) . '&notice=login_required');
+    header('Location: ./?plan=' . urlencode($plan) . '&notice=login_required');
     exit;
 }
 
