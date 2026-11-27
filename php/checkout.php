@@ -125,7 +125,7 @@ $availableMethods = [];
 if ($qrisEnabled) {
     $availableMethods[] = [
         'category_id' => 'qris',
-        'category' => '⚡ QRIS Instan (Semua E-Wallet & Mobile Banking)',
+        'category' => 'QRIS Instan (Semua E-Wallet & Mobile Banking)',
         'items' => [
             [
                 'code' => 'QRIS',
@@ -1168,20 +1168,19 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
       <!-- STEP 1: Pilih Metode Pembayaran -->
       <div class="card" id="stepMethodSelect">
         <h2 class="card-title">Pilih Metode Pembayaran</h2>
-        <p class="card-subtitle">Pilih metode transfer pembayaran yang Anda inginkan melalui Payment Gateway resmi.</p>
 
         <!-- Kategori Tabs Filter -->
         <div class="category-tabs" id="categoryTabs">
           <button type="button" class="cat-tab active" data-filter="all">
-            <span>✨ Semua</span>
+            <span>Semua</span>
             <span class="badge-count">11</span>
           </button>
           <button type="button" class="cat-tab" data-filter="va">
-            <span>🏦 Virtual Account</span>
+            <span>Virtual Account</span>
             <span class="badge-count">10</span>
           </button>
           <button type="button" class="cat-tab" data-filter="qris">
-            <span>⚡ QRIS / E-Wallet</span>
+            <span>QRIS / E-Wallet</span>
             <span class="badge-count">1</span>
           </button>
         </div>
@@ -1308,7 +1307,7 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
           <div class="success-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
           </div>
-          <h2 style="font-size:22px;font-weight:800;color:var(--text);margin-bottom:6px;">Selamat! Paket PRO Anda Aktif 🎉</h2>
+          <h2 style="font-size:22px;font-weight:800;color:var(--text);margin-bottom:6px;">Paket PRO Anda Aktif</h2>
           <p style="font-size:14px;color:var(--text-muted);margin:0;">
             Pembayaran berhasil diverifikasi. Akun Anda kini memiliki akses penuh fitur premium.
           </p>
@@ -1328,7 +1327,7 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
 
         <div style="background:#f8fafc;border:1px solid var(--card-border);border-radius:12px;padding:16px;margin-bottom:20px;text-align:left;">
           <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--brand);margin-bottom:12px;">
-            ✨ Fitur Baru &amp; Kuota yang Terbuka
+            Fitur &amp; Kuota yang Terbuka
           </div>
           <div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;color:var(--text);">
             <div style="display:flex;align-items:flex-start;gap:10px;">
@@ -1367,21 +1366,21 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px;">
           <a href="./#/devices" class="back-btn" style="justify-content:center;padding:12px 8px;text-decoration:none;">
-            📱 Menu Devices
+            Menu Devices
           </a>
           <a href="./#/bot" class="back-btn" style="justify-content:center;padding:12px 8px;text-decoration:none;">
-            🤖 Menu Bot Auto Reply
+            Menu Bot Auto Reply
           </a>
           <a href="./#/blast" class="back-btn" style="justify-content:center;padding:12px 8px;text-decoration:none;">
-            ⚡ Buat Pesan Massal
+            Buat Pesan Massal
           </a>
           <a href="./#/contacts" class="back-btn" style="justify-content:center;padding:12px 8px;text-decoration:none;">
-            👥 Kelola Kontak
+            Kelola Kontak
           </a>
         </div>
 
         <a href="./" class="btn-pay" id="btnGoDashboard" style="text-decoration:none;">
-          Buka Dashboard Sekarang (5s) ➔
+          Buka Dashboard Sekarang (5s)
         </a>
       </div>
 
@@ -1396,7 +1395,6 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
             <?= htmlspecialchars($planSavings) ?>
           </span>
           <h3 class="plan-title"><?= htmlspecialchars($planName) ?></h3>
-          <p class="plan-desc">Akses penuh seluruh fitur otomasi WhatsApp premium tanpa batas.</p>
         </div>
 
         <!-- Breakdown Rincian Harga & Biaya Layanan -->

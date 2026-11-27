@@ -133,7 +133,7 @@ const PageBot = {
                 style: 'display:inline-flex;align-items:center;gap:6px;text-decoration:none;'
               }, [
                 icon('settings', 13),
-                'Isi Kunci Gemini di Pengaturan Akun ➔'
+                'Isi Kunci Gemini di Pengaturan Akun'
               ]),
               el('a', {
                 href: 'https://aistudio.google.com/app/apikey',

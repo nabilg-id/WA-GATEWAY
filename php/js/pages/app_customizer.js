@@ -166,7 +166,7 @@ const PageAppCustomizer = {
               placeholder: 'Contoh: 1.0.1',
               style: 'width:100%; font-weight:600; font-size:1rem;'
             }),
-            el('div', { style: 'font-size:0.75rem; color:var(--text-3); margin-top:6px; line-height:1.4;', text: '💡 Masukkan versi build terbaru aplikasi (contoh: 1.0.1). Pengguna versi lama akan ditawari update dengan tombol "Update" dan "Nanti Saja".' })
+            el('div', { style: 'font-size:0.75rem; color:var(--text-3); margin-top:6px; line-height:1.4;', text: 'Masukkan versi build terbaru aplikasi (contoh: 1.0.1). Pengguna versi lama akan ditawari update dengan tombol "Update" dan "Nanti Saja".' })
           ]),
 
           // Versi Minimum (Force Update)
@@ -284,7 +284,7 @@ const PageAppCustomizer = {
         el('div', {
           style: 'background:var(--surface-2); border-left:4px solid #8b5cf6; padding:0.85rem 1rem; border-radius:8px; margin-bottom:1.5rem; font-size:0.825rem; color:var(--text-3); line-height:1.5;'
         }, [
-          el('span', { style: 'color:var(--text); font-weight:600;', text: '💡 Fitur Smart Frequency Tracking: ' }),
+          el('span', { style: 'color:var(--text); font-weight:600;', text: 'Fitur Smart Frequency Tracking: ' }),
           'Pengguna hanya akan melihat pop-up ini sebanyak ',
           el('strong', { style: 'color:var(--text);', text: '1 kali saja' }),
           ' per materi pengumuman agar tidak mengganggu kenyamanan. Setiap kali Anda menekan "Simpan Pengaturan Pop-up" dengan judul/gambar baru, sistem otomatis menyiarkannya kembali ke semua pengguna.'

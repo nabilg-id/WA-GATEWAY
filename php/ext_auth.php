@@ -336,7 +336,7 @@ if ($user !== null) {
         <p style="font-size:14px;margin-bottom:18px;color:var(--text-sub);"><?= $isEn ? 'Welcome,' : 'Selamat datang,' ?> <strong style="color:var(--text);"><?= htmlspecialchars($user['full_name'] ?: $user['username']) ?></strong>. <?= $isEn ? 'You are ready to use WA Blast.' : 'Anda siap menggunakan WA Blast.' ?></p>
 
         <a href="https://web.whatsapp.com/#wablast_token=<?= urlencode($authPayload['token']) ?>" id="btn-open-wa" class="btn-submit" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;">
-          ⚡ <?= $isEn ? 'Back to WhatsApp Web' : 'Kembali ke WhatsApp Web' ?>
+          <?= $isEn ? 'Back to WhatsApp Web' : 'Kembali ke WhatsApp Web' ?>
         </a>
       </div>
     <?php else: ?>
@@ -418,7 +418,7 @@ if ($user !== null) {
         <div class="status-badge">✓ <?= $isEn ? 'Signed In' : 'Berhasil Masuk' ?></div>
         <p style="font-size:14px;margin-bottom:18px;color:var(--text-sub);" id="success-user-text"></p>
         <a href="https://web.whatsapp.com/" id="btn-success-open-wa" class="btn-submit" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;">
-          ⚡ <?= $isEn ? 'Open WhatsApp Web' : 'Buka WhatsApp Web' ?>
+          <?= $isEn ? 'Open WhatsApp Web' : 'Buka WhatsApp Web' ?>
         </a>
       </div>
     <?php endif; ?>

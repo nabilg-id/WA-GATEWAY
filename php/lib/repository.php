@@ -50,7 +50,7 @@ final class Repo
 
     public static function servers(): ServerRepo
     {
-        if (self::$cache === null) 
+        if (self::$cache === null) {
             self::$cache = [];
         }
         if (!isset(self::$cache['servers'])) {
