@@ -43,9 +43,9 @@ Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Redirect /app/index.html atau /app/app.html ke /app/
-  RewriteCond %{THE_REQUEST} \s/+app/(index|app)\.html[\s?] [NC]
-  RewriteRule ^(index|app)\.html$ /app/ [R=301,L]
+  # Redirect /app/app.html ke /app/ (jangan redirect index.html agar tidak loop dengan app.js)
+  RewriteCond %{THE_REQUEST} \s/+app/app\.html[\s?] [NC]
+  RewriteRule ^app\.html$ /app/ [R=301,L]
 
   # Redirect GET/HEAD *.html (selain index/app/404) ke /app/<nama>
   RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
@@ -71,9 +71,9 @@ Options -Indexes
   RewriteRule ^(.+?)/?$ $1.html [L,QSA]
 </IfModule>
 
-  # Redirect /app/index.html atau /app/app.html ke /app/
-  RewriteCond %{THE_REQUEST} \s/+app/(index|app)\.html[\s?] [NC]
-  RewriteRule ^(index|app)\.html$ /app/ [R=301,L]
+  # Redirect /app/app.html ke /app/ (jangan redirect index.html agar tidak loop dengan app.js)
+  RewriteCond %{THE_REQUEST} \s/+app/app\.html[\s?] [NC]
+  RewriteRule ^app\.html$ /app/ [R=301,L]
 
   # Redirect GET/HEAD *.html (selain index/app/404) ke /app/<nama>
   RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
