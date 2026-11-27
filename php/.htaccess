@@ -43,9 +43,11 @@ Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Redirect /app/index.html atau /app/app.html ke /app/
-  RewriteCond %{THE_REQUEST} \s/+app/(index|app)\.html[\s?] [NC]
-  RewriteRule ^(index|app)\.html$ /app/ [R=301,L]
+  # Redirect GET/HEAD *.html (selain index/app/404) ke /app/<nama>
+  RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
+  RewriteCond %{THE_REQUEST} \s/+app/(.+?)\.html[\s?] [NC]
+  RewriteCond %{REQUEST_URI} !/(index|app|404)\.html$ [NC]
+  RewriteRule ^(.+)\.html$ /app/$1 [R=301,L]
 
   # Redirect GET/HEAD *.php ke Clean URL (tanpa .php), kecuali api.php
   RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
