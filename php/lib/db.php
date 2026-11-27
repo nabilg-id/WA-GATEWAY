@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+if (!defined('APP_SECURE') && PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 /**
  * PDO singleton + helper query. Tanpa dependency eksternal (tanpa Composer).
  * Semua query WAJIB lewat prepared statement - jangan pernah concat input user.
