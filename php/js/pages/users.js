@@ -172,10 +172,15 @@ function userTable(list) {
             text: expiredText
           })
         ]),
-        el('td', { class: 'hanya-superadmin', 'data-label': 'Limit WA', text: u.role === 'superadmin' ? 'Unlimited' : ((u.subscription_max_devices || 1) + ' Device') }),
-        el('td', { class: 'hanya-superadmin', 'data-label': 'Limit Staf', text: u.role === 'superadmin' ? 'Unlimited' : ((u.subscription_max_users || 1) + ' User') }),
+        el('td', { class: 'hanya-superadmin', 'data-label': 'Limit WA', text: u.role === 'superadmin' ? 'Unlimited' : (u.role === 'admin' ? ((u.subscription_max_devices || 1) + ' Device') : '-') }),
+        el('td', { class: 'hanya-superadmin', 'data-label': 'Limit Staf', text: u.role === 'superadmin' ? 'Unlimited' : (u.role === 'admin' ? ((u.subscription_max_users || 1) + ' User') : '-') }),
         el('td', { 'data-label': 'Status' }, userStatusBadge(u.status)),
-        el('td', { 'data-label': 'Dibuat', text: u.created_at ? fmtDateTime(u.created_at) : '-' }),
+        el('td', { 'data-label': 'Dibuat' }, [
+          el('div', { text: u.created_at ? fmtDateTime(u.created_at) : '-' }),
+          u.registered_from
+            ? el('div', { class: 'cell-sub', style: 'font-size:11px;color:var(--text-3);', text: 'via ' + u.registered_from })
+            : null
+        ]),
         el('td', { class: 'actions', 'data-label': 'Aksi' }, [
           el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openUserModal(u); } }, 'Edit'),
           !diriSendiri ? el('button', {

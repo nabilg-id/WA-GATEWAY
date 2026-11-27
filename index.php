@@ -231,6 +231,7 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/wa-blast-wa-massal-ter
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
+      overflow-x: hidden;
     }
     a { color: inherit; text-decoration: none; }
 
@@ -593,6 +594,28 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/wa-blast-wa-massal-ter
     @media (max-width: 820px) {
       .lp-links { display: none; }
       .lp-grid-2, .lp-grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .lp-wrap { padding: 0 16px; }
+      .lp-nav-inner { height: 60px; gap: 8px; }
+      .lp-brand { gap: 8px; font-size: 1rem; white-space: nowrap; }
+      .lp-brand img { width: 28px; height: 28px; }
+      .lp-nav-actions { gap: 6px; }
+      .lp-icon-btn { height: 34px; min-width: 34px; padding: 0 8px; font-size: 0.78rem; }
+      .lp-nav-actions .lp-btn { padding: 8px 12px; font-size: 0.82rem; white-space: nowrap; }
+      .lp-hero { padding: 36px 0 32px; }
+      .lp-hero-grid { gap: 24px; }
+      .lp-hero h1 { font-size: 1.85rem; }
+      .lp-hero p { font-size: 0.98rem; }
+      .lp-hero-cta { flex-direction: column; align-items: stretch; }
+      .lp-hero-cta .lp-btn { width: 100%; }
+      .lp-section { padding: 48px 0; }
+      .lp-price-card { padding: 22px 18px; }
+      .lp-footer-inner { flex-direction: column; align-items: flex-start; }
+    }
+    @media (max-width: 480px) {
+      .lp-brand span { font-size: 0.94rem; }
+      .lp-nav-actions .lp-btn-outline { display: none; }
     }
   </style>
 </head>

@@ -433,6 +433,31 @@ $R->delete('/api/v1/devices/{id}', function (array $p): void {
     ApiResponse::ok(['message' => 'Device dihapus.']);
 });
 
+$R->get('/api/v1/devices/{id}/messages', function (array $p): void {
+    Auth::requireSuperAdmin();
+    $device = Repo::devices()->findById($p['id']);
+    if ($device === null) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+    $limit  = max(1, min(100, (int) ($_GET['limit'] ?? 30)));
+    $offset = max(0, (int) ($_GET['offset'] ?? 0));
+    $total  = (int) Db::fetchValue("SELECT COUNT(*) FROM messages WHERE device_id = ? AND direction = 'out'", [(int) $device['id']]);
+    $rows   = Db::fetchAll(
+        "SELECT *
+           FROM messages
+          WHERE device_id = ? AND direction = 'out'
+          ORDER BY id DESC
+          " . Db::limit($limit, $offset),
+        [(int) $device['id']]
+    );
+    ApiResponse::ok([
+        'items'  => $rows,
+        'total'  => $total,
+        'limit'  => $limit,
+        'offset' => $offset,
+    ]);
+});
+
 // Buat token singkat untuk halaman QR tanpa login.
 //
 // Dashboard memanggil ini untuk mendapat link yang bisa dibuka di HP:

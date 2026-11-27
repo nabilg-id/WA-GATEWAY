@@ -46,6 +46,26 @@ $R->post('/api/v1/auth/login', function (array $p): void {
     ]);
 });
 
+function detect_register_platform(): string
+{
+    $hdr = strtolower(trim((string) ($_SERVER['HTTP_X_APP_PLATFORM'] ?? '')));
+    if ($hdr === 'android' || $hdr === 'flutter') {
+        return 'Android';
+    }
+    if ($hdr === 'extension' || $hdr === 'chrome-extension') {
+        return 'Chrome Ext';
+    }
+    $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    if (stripos($ua, 'Dart/') !== false) {
+        return 'Android';
+    }
+    $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+    if (strpos($origin, 'chrome-extension://') === 0 || !empty($_SERVER['HTTP_X_EXTENSION_KEY'])) {
+        return 'Chrome Ext';
+    }
+    return 'Website';
+}
+
 $R->post('/api/v1/auth/register', function (array $p): void {
     $body = Validate::body();
 
@@ -86,6 +106,7 @@ $R->post('/api/v1/auth/register', function (array $p): void {
         'role'     => $res['role'],
         'ip'       => $ip,
         'first'    => $res['role'] === 'admin',
+        'platform' => detect_register_platform(),
     ]);
 
     // Password dan hash TIDAK ikut dibalas. Role dibalas supaya UI bisa
@@ -191,6 +212,15 @@ $R->post('/api/v1/auth/google', function (array $p): void {
     }
 
     $userId = (int) $login['user']['id'];
+    if ($action === 'register' || !empty($login['registered'])) {
+        Audit::log('register.success', 'users', (string) $userId, [
+            'username' => $login['user']['username'] ?? '',
+            'role'     => $login['user']['role'] ?? 'admin',
+            'ip'       => $ip,
+            'platform' => detect_register_platform(),
+            'method'   => 'google',
+        ]);
+    }
     $uRow = Db::fetchOne('SELECT api_token, phone, subscription_tier, subscription_until, role, status FROM users WHERE id = ? LIMIT 1', [$userId]);
     $apiToken = !empty($uRow['api_token']) ? (string) $uRow['api_token'] : ApiToken::rotate($userId);
 
@@ -505,7 +535,27 @@ $R->get('/api/v1/users', function (array $p): void {
 /** Semua user, apa pun statusnya - beda dari /users di atas (hanya active). */
 $R->get('/api/v1/accounts', function (array $p): void {
     $viewer = Auth::requireAdmin();
-    ApiResponse::ok(Auth::daftarAkunUntuk($viewer));
+    $list = Auth::daftarAkunUntuk($viewer);
+    $platformMap = [];
+    try {
+        $regRows = Db::fetchAll(
+            "SELECT * FROM audit_logs WHERE action = 'register.success'"
+        );
+        foreach ($regRows as $rr) {
+            $eid = (string) ($rr['entity_id'] ?? $rr['target_id'] ?? '');
+            $raw = (string) ($rr['details'] ?? $rr['detail'] ?? $rr['meta'] ?? '');
+            $det = json_decode($raw, true);
+            if ($eid !== '' && is_array($det) && !empty($det['platform'])) {
+                $platformMap[$eid] = (string) $det['platform'];
+            }
+        }
+    } catch (\Throwable $e) {
+    }
+    foreach ($list as &$item) {
+        $item['registered_from'] = $platformMap[(string) ($item['id'] ?? '')] ?? null;
+    }
+    unset($item);
+    ApiResponse::ok($list);
 });
 
 $R->post('/api/v1/accounts', function (array $p): void {

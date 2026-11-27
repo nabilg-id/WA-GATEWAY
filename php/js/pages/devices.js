@@ -398,8 +398,18 @@ function deviceRow(d) {
         : null
     ]),
     el('td', { class: 'nowrap', 'data-label': 'Aktivitas' },
-      el('div', { class: 'cell-sub',
-        text: fmtNum(d.active_replies || 0) + ' rule · ' + fmtNum(d.message_count || 0) + ' pesan' })),
+      el('div', { class: 'cell-sub' }, [
+        el('span', { text: fmtNum(d.active_replies || 0) + ' rule · ' }),
+        isSuper
+          ? el('button', {
+              class: 'link-btn',
+              type: 'button',
+              title: 'Lihat riwayat pesan keluar device (Super Admin)',
+              text: fmtNum(d.message_count || 0) + ' pesan keluar',
+              onclick: function () { showDeviceMessages(d); }
+            })
+          : el('span', { text: fmtNum(d.message_count || 0) + ' pesan keluar' })
+      ])),
     el('td', { class: 'actions', 'data-label': 'Aksi' },
       el('div', { class: 'device-actions' }, [
         // Belum terhubung = langkah berikutnya pasti scan QR, jadi tombolnya
@@ -1188,6 +1198,72 @@ function restartDevice(d) {
   });
 }
 
+function showDeviceMessages(d) {
+  let offset = 0;
+  const limit = 30;
+  const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' });
+  const pagerEl = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-top:12px;' });
+
+  function renderPage() {
+    listEl.innerHTML = '';
+    listEl.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
+    Api.get('/devices/' + encodeURIComponent(d.id) + '/messages?limit=' + limit + '&offset=' + offset)
+      .then(function (res) {
+        listEl.innerHTML = '';
+        pagerEl.innerHTML = '';
+        const items = (res && res.items) ? res.items : [];
+        const total = (res && res.total) ? res.total : 0;
+        if (!items.length) {
+          listEl.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan di device ini.' }));
+          return;
+        }
+        items.forEach(function (m) {
+          const dir = m.direction === 'in' ? 'Masuk' : 'Keluar';
+          const peer = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || '-';
+          const who = m.sender_name ? (m.sender_name + ' (' + peer + ')') : peer;
+          listEl.appendChild(el('div', {
+            style: 'padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-2);'
+          }, [
+            el('div', {
+              style: 'display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-3);margin-bottom:4px;'
+            }, [
+              el('span', { text: dir + ' · ' + who + (m.source ? ' · ' + m.source : '') }),
+              el('span', { text: (m.created_at || '') + (m.status ? ' · ' + m.status : '') })
+            ]),
+            el('div', {
+              style: 'font-size:13px;white-space:pre-wrap;word-break:break-word;',
+              text: m.body || m.message || m.text || m.message_text || '(kosong / media)'
+            })
+          ]));
+        });
+        pagerEl.appendChild(el('span', { class: 'cell-sub', text: (offset + 1) + '-' + Math.min(offset + items.length, total) + ' dari ' + fmtNum(total) }));
+        const btns = el('div', { style: 'display:flex;gap:6px;' });
+        if (offset > 0) {
+          btns.appendChild(el('button', {
+            class: 'btn btn-sm', type: 'button', text: 'Sebelumnya',
+            onclick: function () { offset = Math.max(0, offset - limit); renderPage(); }
+          }));
+        }
+        if (offset + items.length < total) {
+          btns.appendChild(el('button', {
+            class: 'btn btn-sm', type: 'button', text: 'Berikutnya',
+            onclick: function () { offset += limit; renderPage(); }
+          }));
+        }
+        pagerEl.appendChild(btns);
+      })
+      .catch(Toast.apiError);
+  }
+
+  confirmDialog({
+    title: 'Pesan Keluar: ' + (d.name || d.device_code || d.id),
+    wide: true,
+    body: el('div', {}, [listEl, pagerEl]),
+    okText: 'Tutup'
+  });
+  renderPage();
+}
+
 function deleteDevice(d) {
   confirmDialog({
     title: 'Hapus device "' + d.name + '"?',
@@ -1207,4 +1283,70 @@ function deleteDevice(d) {
       PageDevices.refresh();
     }).catch(Toast.apiError);
   });
+}
+
+function showDeviceMessages(d) {
+  let offset = 0;
+  const limit = 30;
+  const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' });
+  const pagerEl = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-top:12px;' });
+
+  function renderPage() {
+    listEl.innerHTML = '';
+    listEl.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
+    Api.get('/devices/' + encodeURIComponent(d.id) + '/messages?limit=' + limit + '&offset=' + offset)
+      .then(function (res) {
+        listEl.innerHTML = '';
+        pagerEl.innerHTML = '';
+        const items = (res && res.items) ? res.items : [];
+        const total = (res && res.total) ? res.total : 0;
+        if (!items.length) {
+          listEl.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan di device ini.' }));
+          return;
+        }
+        items.forEach(function (m) {
+          const dir = m.direction === 'in' ? 'Masuk' : 'Keluar';
+          const peer = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || '-';
+          const who = m.sender_name ? (m.sender_name + ' (' + peer + ')') : peer;
+          listEl.appendChild(el('div', {
+            style: 'padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-2);'
+          }, [
+            el('div', {
+              style: 'display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-3);margin-bottom:4px;'
+            }, [
+              el('span', { text: dir + ' · ' + who + (m.source ? ' · ' + m.source : '') }),
+              el('span', { text: (m.created_at || '') + (m.status ? ' · ' + m.status : '') })
+            ]),
+            el('div', {
+              style: 'font-size:13px;white-space:pre-wrap;word-break:break-word;',
+              text: m.body || m.message || m.text || m.message_text || '(kosong / media)'
+            })
+          ]));
+        });
+        pagerEl.appendChild(el('span', { class: 'cell-sub', text: (offset + 1) + '-' + Math.min(offset + items.length, total) + ' dari ' + fmtNum(total) }));
+        const btns = el('div', { style: 'display:flex;gap:6px;' });
+        if (offset > 0) {
+          btns.appendChild(el('button', {
+            class: 'btn btn-sm', type: 'button', text: 'Sebelumnya',
+            onclick: function () { offset = Math.max(0, offset - limit); renderPage(); }
+          }));
+        }
+        if (offset + items.length < total) {
+          btns.appendChild(el('button', {
+            class: 'btn btn-sm', type: 'button', text: 'Berikutnya',
+            onclick: function () { offset += limit; renderPage(); }
+          }));
+        }
+        pagerEl.appendChild(btns);
+      })
+      .catch(Toast.apiError);
+  }
+
+  confirmDialog({
+    title: 'Pesan Keluar: ' + (d.name || d.device_code || d.id),
+    wide: true,
+    body: el('div', {}, [listEl, pagerEl]),
+    okText: 'Tutup'
+  });
+  renderPage();
 }

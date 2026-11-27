@@ -185,8 +185,11 @@ function blastFilterBar() {
     el('select', { id: 'blastFilterYear', 'aria-label': 'Filter tahun dibuat', onchange: onBlastMonthYearChange },
       [el('option', { value: '', text: 'Semua tahun' })].concat(blastYearList(thisYear)
         .map(function (y) { return el('option', { value: String(y), text: String(y) }); }))),
-    blastDatePicker('blastFilterFrom', 'Dari', 'Dibuat dari tanggal', onBlastRangeChange),
-    blastDatePicker('blastFilterTo', 'Sampai', 'Dibuat sampai tanggal', onBlastRangeChange),
+    dateFilterGroup(
+      blastDatePicker('blastFilterFrom', 'Dari', 'Dibuat dari tanggal', onBlastRangeChange),
+      blastDatePicker('blastFilterTo', 'Sampai', 'Dibuat sampai tanggal', onBlastRangeChange),
+      onBlastRangeChange
+    ),
     el('button', { class: 'btn btn-sm', type: 'button', id: 'blastFilterReset', onclick: resetBlastFilters }, 'Reset')
   ]);
 }

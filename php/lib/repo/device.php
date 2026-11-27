@@ -124,7 +124,7 @@ final class DeviceRepo
                     u.full_name AS owner_name,
                     u.business_name AS owner_business,
                     (SELECT COUNT(*) FROM auto_replies r WHERE r.device_id = d.id AND r.is_active = 1) AS active_replies,
-                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id) AS message_count
+                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out') AS message_count
              FROM devices d
              LEFT JOIN users u ON u.id = d.created_by
              WHERE {$whereSql}

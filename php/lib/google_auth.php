@@ -121,6 +121,7 @@ final class GoogleAuth
         $allowedAuds = array_filter([
             $expectedAud,
             '836380532650-jr2u5anldnknf4m7e1qqqes57ovjd0b2.apps.googleusercontent.com', // Mobile App Client ID
+            '836380532650-540j1hugj02mhp0hin978v5u7i3ssvqc.apps.googleusercontent.com', // Play Store Client ID
             '836380532650-ft34nsglpqkqfi2i09qkvmick45m25li.apps.googleusercontent.com', // Web Client ID
         ]);
         if (!empty($allowedAuds) && !in_array($json['aud'] ?? '', $allowedAuds, true)) {
