@@ -1071,7 +1071,7 @@ final class Auth
         }
         self::ensureSchema();
         $paket = Db::fetchOne(
-            "SELECT subscription_tier, subscription_until, trial_claimed_at, subscription_max_devices, subscription_max_users
+            "SELECT subscription_tier, subscription_until, subscription_max_devices, subscription_max_users
              FROM users WHERE id = ? AND role = 'admin' AND status = 'active' LIMIT 1",
             [$owner]
         );

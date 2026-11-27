@@ -92,6 +92,11 @@ const PEMBERITAHUAN = {
     judul: 'Pengaturan Server',
     isi: 'Daftar server dan statusnya.',
     aksi: { label: 'Tambah Server', buka: 'servers' }
+  },
+  '/app-customizer': {
+    judul: 'Kustomisasi Aplikasi Mobile',
+    isi: 'Atur versi update, banner promosi, dan tampilan aplikasi Android.',
+    aksi: { label: 'Simpan Pengaturan', buka: 'app-customizer' }
   }
 };
 
