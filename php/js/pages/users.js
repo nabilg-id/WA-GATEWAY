@@ -60,9 +60,43 @@ const PageUsers = {
       list = list.filter(function (u) { return !curUser || u.id !== curUser.id; });
     }
 
+    let freeLimit = 10;
+    if (isSuper) {
+      try {
+        const fl = await Api.get('/settings/free-limit');
+        if (fl && typeof fl.limit === 'number') freeLimit = fl.limit;
+      } catch (_) {}
+    }
+
     return {
       node: el('div', {}, [
         isSuper ? el('div', { id: 'userStats', style: 'margin-bottom:14px;' }, userStatsCards(list)) : null,
+        isSuper ? el('div', { class: 'card', style: 'margin-bottom:14px;' }, [
+          el('div', { class: 'card-head' }, [
+            el('h3', { text: 'Limit Pesan Paket Free (Global)' }),
+            el('div', { class: 'card-tools' }, [
+              el('input', {
+                type: 'number',
+                id: 'freeMsgLimitInput',
+                min: '1',
+                max: '100000',
+                value: String(freeLimit),
+                style: 'width:95px;',
+                'aria-label': 'Limit total pesan paket Free'
+              }),
+              el('button', {
+                class: 'btn btn-sm btn-primary',
+                type: 'button',
+                onclick: function () {
+                  const v = parseInt($id('freeMsgLimitInput').value, 10) || 10;
+                  Api.post('/settings/free-limit', { limit: v }).then(function (r) {
+                    Toast.ok((r && r.message) || 'Limit pesan Free diperbarui.');
+                  }).catch(Toast.apiError);
+                }
+              }, 'Simpan Limit')
+            ])
+          ])
+        ]) : null,
         el('div', { class: 'card' }, [
           el('div', { class: 'card-head' }, [
             el('h3', { text: isSuper ? 'Daftar User' : 'Daftar Staf Karyawan' }),
@@ -170,9 +204,10 @@ function userTable(list) {
     });
   }
   items.sort(function (a, b) {
-    const ab = a.status === 'disabled' ? 1 : 0;
-    const bb = b.status === 'disabled' ? 1 : 0;
-    return ab - bb;
+    const ta = a.created_at ? new Date(String(a.created_at).replace(/-/g, '/')).getTime() : 0;
+    const tb = b.created_at ? new Date(String(b.created_at).replace(/-/g, '/')).getTime() : 0;
+    if (tb !== ta) return tb - ta;
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
   });
   if (!items.length) {
     return emptyState(
@@ -184,13 +219,11 @@ function userTable(list) {
   }
   return el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
     el('thead', {}, el('tr', {}, [
-      el('th', { text: 'Username' }),
-      el('th', { text: 'Nama' }),
+      el('th', { text: 'User' }),
       el('th', { class: 'hanya-superadmin', text: 'Role' }),
       el('th', { class: 'hanya-superadmin', text: 'Paket' }),
       el('th', { class: 'hanya-superadmin', text: 'Expired' }),
-      el('th', { class: 'hanya-superadmin', text: 'Limit WA' }),
-      el('th', { class: 'hanya-superadmin', text: 'Limit Staf' }),
+      el('th', { class: 'hanya-superadmin', text: 'Kuota' }),
       el('th', { text: 'Status' }),
       el('th', { text: 'Dibuat' }),
       el('th', { class: 'actions', text: 'Aksi' })
@@ -204,11 +237,13 @@ function userTable(list) {
         expiredText = fmtDateTime(u.subscription_until);
       }
       return el('tr', {}, [
-        el('td', { 'data-label': 'Username' }, [
-          el('span', { class: 'mono', text: u.username }),
-          diriSendiri ? el('span', { class: 'cell-sub', text: ' (kamu)' }) : null
+        el('td', { 'data-label': 'User' }, [
+          el('div', {}, [
+            el('span', { class: 'mono', text: u.username }),
+            diriSendiri ? el('span', { class: 'cell-sub', text: ' (kamu)' }) : null
+          ]),
+          u.full_name ? el('div', { class: 'cell-sub', text: u.full_name }) : null
         ]),
-        el('td', { 'data-label': 'Nama', text: u.full_name || '-' }),
         el('td', { class: 'hanya-superadmin', 'data-label': 'Role' }, userRoleBadge(u.role)),
         el('td', { class: 'hanya-superadmin', 'data-label': 'Paket' }, userTierBadge(u.subscription_tier)),
         el('td', { class: 'hanya-superadmin', 'data-label': 'Expired' }, [
@@ -217,8 +252,7 @@ function userTable(list) {
             text: expiredText
           })
         ]),
-        el('td', { class: 'hanya-superadmin', 'data-label': 'Limit WA', text: u.role === 'superadmin' ? 'Unlimited' : (u.role === 'admin' ? ((u.subscription_max_devices || 1) + ' Device') : '-') }),
-        el('td', { class: 'hanya-superadmin', 'data-label': 'Limit Staf', text: u.role === 'superadmin' ? 'Unlimited' : (u.role === 'admin' ? ((u.subscription_max_users || 1) + ' User') : '-') }),
+        el('td', { class: 'hanya-superadmin', 'data-label': 'Kuota', text: u.role === 'superadmin' ? 'Unlimited' : (u.role === 'admin' ? ((u.subscription_max_devices || 1) + ' WA / ' + (u.subscription_max_users || 1) + ' Staf') : '-') }),
         el('td', { 'data-label': 'Status' }, userStatusBadge(u.status)),
         el('td', { 'data-label': 'Dibuat' }, [
           el('div', { text: u.created_at ? fmtDateTime(u.created_at) : '-' }),

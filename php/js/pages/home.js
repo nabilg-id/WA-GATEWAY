@@ -10,6 +10,11 @@ const PageHome = {
   title: 'Home',
   sub: 'Ringkasan tiap menu. Diperbarui otomatis.',
   chartRange: 'day',
+  activeTab: 'overview',
+  saPage: 1,
+  saPerPage: 10,
+  saQuery: '',
+  saUsers: [],
 
   render: async function () {
     setHeadActions(null);
@@ -38,13 +43,37 @@ const PageHome = {
       };
     }
 
+    const isSuper = !!(typeof WagwStore !== 'undefined' && WagwStore.user && WagwStore.user.role === 'superadmin');
+
+    const tabBar = isSuper ? el('div', { style: 'display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;' }, [
+      el('button', {
+        id: 'homeTabOverview',
+        type: 'button',
+        class: PageHome.activeTab === 'overview' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
+        onclick: function () { PageHome.switchTab('overview'); }
+      }, 'Ringkasan Saya'),
+      el('button', {
+        id: 'homeTabSuperadmin',
+        type: 'button',
+        class: PageHome.activeTab === 'superadmin' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
+        onclick: function () { PageHome.switchTab('superadmin'); }
+      }, 'Dashboard Superadmin')
+    ]) : null;
+
     return {
       node: el('div', {}, [
-        el('div', { id: 'homeGrid' }, loadingState('Memuat ringkasan...')),
-        el('div', { id: 'homeBlastPerf', style: 'margin-top:16px;' }),
-        chartShell()
+        tabBar,
+        el('div', { id: 'homeOverviewPane', style: PageHome.activeTab === 'overview' ? '' : 'display:none;' }, [
+          el('div', { id: 'homeGrid' }, loadingState('Memuat ringkasan...')),
+          el('div', { id: 'homeBlastPerf', style: 'margin-top:16px;' }),
+          chartShell()
+        ]),
+        isSuper ? el('div', { id: 'homeSuperadminPane', style: PageHome.activeTab === 'superadmin' ? '' : 'display:none;' }, loadingState('Klik tab Dashboard Superadmin untuk memuat...')) : null
       ]),
       mount: function () {
+        if (isSuper && PageHome.activeTab === 'superadmin') {
+          PageHome.loadSuperadmin();
+        }
         PageHome.load();
         return startPolling(PageHome.load, 10000);
       }
@@ -310,3 +339,251 @@ function chartSvg(list, seri) {
   });
   return svg;
 }
+
+PageHome.switchTab = function (tab) {
+  PageHome.activeTab = tab;
+  const ov = $id('homeOverviewPane');
+  const sa = $id('homeSuperadminPane');
+  const bOv = $id('homeTabOverview');
+  const bSa = $id('homeTabSuperadmin');
+  if (ov) ov.style.display = tab === 'overview' ? '' : 'none';
+  if (sa) sa.style.display = tab === 'superadmin' ? '' : 'none';
+  if (bOv) bOv.className = tab === 'overview' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+  if (bSa) bSa.className = tab === 'superadmin' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+  if (tab === 'superadmin') {
+    PageHome.loadSuperadmin();
+  }
+};
+
+PageHome.loadSuperadmin = function () {
+  const pane = $id('homeSuperadminPane');
+  if (!pane) return;
+  renderInto(pane, loadingState('Memuat Dashboard Superadmin...'));
+  Promise.all([
+    Api.accounts(),
+    Api.get('/superadmin/overview').catch(function () { return null; })
+  ]).then(function (results) {
+    const list = results[0];
+    const ov = results[1];
+    const arr = Array.isArray(list) ? list.slice() : [];
+    arr.sort(function (a, b) {
+      const ta = a.created_at ? new Date(String(a.created_at).replace(/-/g, '/')).getTime() : 0;
+      const tb = b.created_at ? new Date(String(b.created_at).replace(/-/g, '/')).getTime() : 0;
+      if (tb !== ta) return tb - ta;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+    PageHome.saUsers = arr;
+    PageHome.saOverview = ov || { users_today: 0, messages_today: 0, devices_connected: 0, chart_7d: [] };
+    PageHome.saPage = 1;
+    PageHome.renderSuperadmin();
+  }).catch(function (err) {
+    renderInto(pane, errorState(err, PageHome.loadSuperadmin));
+  });
+};
+
+PageHome.renderSuperadmin = function () {
+  const pane = $id('homeSuperadminPane');
+  if (!pane) return;
+  const all = PageHome.saUsers || [];
+  const totalUsers = all.length;
+  const activeUsers = all.filter(function (u) { return u.status !== 'disabled'; }).length;
+  const proUsers = all.filter(function (u) {
+    const t = String(u.subscription_tier || '').toLowerCase();
+    return t === 'monthly' || t === 'yearly' || t === 'lifetime';
+  }).length;
+  const freeUsers = totalUsers - proUsers;
+
+  const q = (PageHome.saQuery || '').trim().toLowerCase();
+  const filtered = q ? all.filter(function (u) {
+    return String(u.username || '').toLowerCase().indexOf(q) !== -1
+      || String(u.full_name || '').toLowerCase().indexOf(q) !== -1
+      || String(u.subscription_tier || '').toLowerCase().indexOf(q) !== -1;
+  }) : all;
+
+  const perPage = PageHome.saPerPage || 10;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  if (PageHome.saPage > totalPages) PageHome.saPage = totalPages;
+  if (PageHome.saPage < 1) PageHome.saPage = 1;
+  const start = (PageHome.saPage - 1) * perPage;
+  const pageItems = filtered.slice(start, start + perPage);
+
+  const shortcuts = [
+    { label: 'Kelola User', title: 'Kelola User & Limit Pesan', page: function () { return typeof PageUsers !== 'undefined' ? PageUsers : null; } },
+    { label: 'Pelacakan User', title: 'Pelacakan User (IP, Lokasi & Perangkat)', page: function () { return typeof PageTracker !== 'undefined' ? PageTracker : null; } },
+    { label: 'Pembasmi Judol', title: 'Pembasmi Judol', page: function () { return typeof PageJudol !== 'undefined' ? PageJudol : null; } },
+    { label: 'Pengaturan Server', title: 'Pengaturan Server', page: function () { return typeof PageServers !== 'undefined' ? PageServers : null; } },
+    { label: 'Tampilan Mobile App', title: 'Tampilan Mobile App', page: function () { return typeof PageAppCustomizer !== 'undefined' ? PageAppCustomizer : null; } }
+  ];
+
+  renderInto(pane, el('div', {}, [
+    el('div', { class: 'card', style: 'margin-bottom:14px;padding:14px 18px;' }, [
+      el('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;' }, [
+        el('div', {}, [
+          el('strong', { text: 'Akses Cepat Menu Superadmin' }),
+          el('div', { class: 'sub', text: 'Pantau dan kelola seluruh sistem dari satu tempat' })
+        ]),
+        el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' }, shortcuts.map(function (s) {
+          return el('button', {
+            type: 'button',
+            class: 'btn btn-sm btn-secondary',
+            onclick: function () { PageHome.openSuperadminModal(s.title, s.page()); }
+          }, s.label);
+        }))
+      ])
+    ]),
+    el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px;' }, [
+      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Total User' }), el('strong', { style: 'font-size:20px;', text: String(totalUsers) })]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Daftar Hari Ini' }), el('strong', { style: 'font-size:20px;color:#16a34a;', text: String((PageHome.saOverview && PageHome.saOverview.users_today) || 0) })]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Pesan Hari Ini' }), el('strong', { style: 'font-size:20px;color:#2563eb;', text: String((PageHome.saOverview && PageHome.saOverview.messages_today) || 0) })]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Device Terhubung' }), el('strong', { style: 'font-size:20px;color:#059669;', text: String((PageHome.saOverview && PageHome.saOverview.devices_connected) || 0) })]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Paket Pro / Lifetime' }), el('strong', { style: 'font-size:20px;', text: String(proUsers) })]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Paket Free' }), el('strong', { style: 'font-size:20px;', text: String(freeUsers) })])
+    ]),
+    (function () {
+      const days = (PageHome.saOverview && Array.isArray(PageHome.saOverview.chart_7d)) ? PageHome.saOverview.chart_7d : [];
+      if (!days.length) return null;
+      const maxU = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.users || 0; })));
+      const maxM = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.messages || 0; })));
+      return el('div', { class: 'card', style: 'margin-bottom:14px;padding:14px 18px;' }, [
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;' }, [
+          el('strong', { text: 'Grafik 7 Hari Terakhir (User Daftar & Pesan Terkirim)' }),
+          el('div', { style: 'display:flex;gap:12px;font-size:12px;' }, [
+            el('span', { style: 'color:#16a34a;font-weight:600;', text: '■ User Daftar' }),
+            el('span', { style: 'color:#2563eb;font-weight:600;', text: '■ Pesan Terkirim' })
+          ])
+        ]),
+        el('div', { style: 'overflow-x:auto;-webkit-overflow-scrolling:touch;' },
+          el('div', { style: 'display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:8px;align-items:end;height:120px;padding-top:10px;min-width:340px;' }, days.map(function (d) {
+          const hU = Math.max(4, Math.round(((d.users || 0) / maxU) * 76));
+          const hM = Math.max(4, Math.round(((d.messages || 0) / maxM) * 76));
+          return el('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:4px;' }, [
+            el('div', { style: 'display:flex;align-items:flex-end;gap:4px;height:80px;' }, [
+              el('div', { title: 'User: ' + (d.users || 0), style: 'width:12px;background:#16a34a;border-radius:3px 3px 0 0;height:' + hU + 'px;' }),
+              el('div', { title: 'Pesan: ' + (d.messages || 0), style: 'width:12px;background:#2563eb;border-radius:3px 3px 0 0;height:' + hM + 'px;' })
+            ]),
+            el('div', { style: 'font-size:11px;color:var(--text-muted);', text: d.label }),
+            el('div', { style: 'font-size:10px;color:var(--text-muted);', text: (d.users || 0) + 'u / ' + (d.messages || 0) + 'p' })
+          ]);
+        }))
+        )
+      ]);
+    })(),
+    el('div', { class: 'card' }, [
+      el('div', { class: 'card-head' }, [
+        el('h3', { text: 'Daftar User Terdaftar (Terbaru)' }),
+        el('div', { class: 'card-tools' }, [
+          el('input', {
+            type: 'text',
+            placeholder: 'Cari username / nama / paket...',
+            value: PageHome.saQuery || '',
+            style: 'flex:1;min-width:150px;max-width:240px;',
+            oninput: function (e) {
+              PageHome.saQuery = e.target.value;
+              PageHome.saPage = 1;
+              PageHome.renderSuperadmin();
+            }
+          }),
+          el('button', {
+            type: 'button',
+            class: 'btn btn-sm btn-secondary',
+            onclick: PageHome.loadSuperadmin
+          }, 'Muat Ulang')
+        ])
+      ]),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', { text: 'User' }),
+          el('th', { text: 'Role' }),
+          el('th', { text: 'Paket' }),
+          el('th', { text: 'Status' }),
+          el('th', { text: 'Terdaftar' })
+        ])),
+        el('tbody', {}, pageItems.length ? pageItems.map(function (u) {
+          return el('tr', {}, [
+            el('td', { 'data-label': 'User' }, [
+              el('div', {}, el('span', { class: 'mono', text: u.username || '-' })),
+              u.full_name ? el('div', { class: 'cell-sub', text: u.full_name }) : null
+            ]),
+            el('td', { 'data-label': 'Role', text: u.role || '-' }),
+            el('td', { 'data-label': 'Paket', text: u.subscription_tier || 'free' }),
+            el('td', { 'data-label': 'Status', text: u.status === 'disabled' ? 'Diblokir' : 'Aktif' }),
+            el('td', { 'data-label': 'Terdaftar', text: u.created_at || '-' })
+          ]);
+        }) : [el('tr', {}, el('td', { colspan: '5', style: 'text-align:center;padding:18px;' }, 'Tidak ada user yang cocok.'))])
+      ])),
+      el('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid var(--border,#e5e7eb);flex-wrap:wrap;gap:8px;' }, [
+        el('span', { class: 'sub', text: 'Halaman ' + PageHome.saPage + ' dari ' + totalPages + ' (' + filtered.length + ' user)' }),
+        el('div', { style: 'display:flex;gap:6px;' }, [
+          el('button', {
+            type: 'button',
+            class: 'btn btn-sm btn-secondary',
+            disabled: PageHome.saPage <= 1,
+            onclick: function () { PageHome.saPage--; PageHome.renderSuperadmin(); }
+          }, 'Sebelumnya'),
+          el('button', {
+            type: 'button',
+            class: 'btn btn-sm btn-secondary',
+            disabled: PageHome.saPage >= totalPages,
+            onclick: function () { PageHome.saPage++; PageHome.renderSuperadmin(); }
+          }, 'Berikutnya')
+        ])
+      ])
+    ])
+  ]));
+};
+
+PageHome.openSuperadminModal = async function (title, pageObj) {
+  if (!pageObj || typeof pageObj.render !== 'function') {
+    if (typeof Toast !== 'undefined' && Toast.error) Toast.error('Halaman belum siap.');
+    return;
+  }
+  const existing = $id('saQuickModal');
+  if (existing) existing.remove();
+
+  let cleanup = null;
+  const closeModal = function () {
+    if (typeof cleanup === 'function') {
+      try { cleanup(); } catch (_) {}
+    }
+    const m = $id('saQuickModal');
+    if (m) m.remove();
+  };
+
+  const body = el('div', { style: 'padding:18px;overflow-y:auto;flex:1;' }, loadingState('Memuat ' + title + '...'));
+  const modal = el('div', {
+    id: 'saQuickModal',
+    style: 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:10px;',
+    onclick: function (e) { if (e.target && e.target.id === 'saQuickModal') closeModal(); }
+  }, [
+    el('div', {
+      style: 'background:var(--bg-card,#fff);color:var(--text,#111827);border-radius:14px;width:100%;max-width:1150px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.28);overflow:hidden;'
+    }, [
+      el('div', {
+        style: 'display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border,#e5e7eb);'
+      }, [
+        el('strong', { style: 'font-size:16px;', text: title }),
+        el('button', {
+          type: 'button',
+          class: 'btn btn-sm btn-secondary',
+          'aria-label': 'Tutup',
+          onclick: closeModal
+        }, '✕ Tutup')
+      ]),
+      body
+    ])
+  ]);
+  document.body.appendChild(modal);
+
+  try {
+    const res = await pageObj.render();
+    body.innerHTML = '';
+    if (res && res.node) {
+      body.appendChild(res.node);
+      if (typeof res.mount === 'function') {
+        cleanup = res.mount();
+      }
+    }
+  } catch (err) {
+    renderInto(body, errorState(err, function () { PageHome.openSuperadminModal(title, pageObj); }));
+  }
+};

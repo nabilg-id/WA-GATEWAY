@@ -118,3 +118,71 @@ $R->get('/api/v1/commands', function (array $p): void {
 
     ApiResponse::ok($res['items'], ['total' => $res['total']]);
 });
+
+$R->get('/api/v1/settings/free-limit', function (array $p): void {
+    Auth::requireSuperAdmin();
+    ApiResponse::ok([
+        'limit' => RateLimit::getFreeMessageLimit(),
+    ]);
+});
+
+$R->post('/api/v1/settings/free-limit', function (array $p): void {
+    Auth::requireSuperAdmin();
+    Auth::requireCsrf();
+    $body = Validate::body();
+    $limit = max(1, min(100000, (int) ($body['limit'] ?? 10)));
+    RateLimit::setFreeMessageLimit($limit);
+    Audit::log('settings.free_limit_updated', 'settings', null, ['limit' => $limit]);
+    ApiResponse::ok([
+        'limit'   => $limit,
+        'message' => "Limit pesan paket Free diperbarui menjadi {$limit} pesan.",
+    ]);
+});
+
+$R->get('/api/v1/superadmin/overview', function (array $p): void {
+    Auth::requireSuperAdmin();
+
+    $usersToday = (int) Db::fetchValue('SELECT COUNT(*) FROM users WHERE DATE(created_at) = CURDATE()');
+    $messagesToday = (int) Db::fetchValue("SELECT COUNT(*) FROM messages WHERE direction = 'out' AND DATE(created_at) = CURDATE()");
+    $devicesConnected = (int) Db::fetchValue("SELECT COUNT(*) FROM devices WHERE status = 'connected'");
+
+    $uRows = Db::fetchAll(
+        "SELECT DATE(created_at) AS d, COUNT(*) AS c
+           FROM users
+          WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+          GROUP BY DATE(created_at)"
+    );
+    $mRows = Db::fetchAll(
+        "SELECT DATE(created_at) AS d, COUNT(*) AS c
+           FROM messages
+          WHERE direction = 'out' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+          GROUP BY DATE(created_at)"
+    );
+
+    $uMap = [];
+    foreach ($uRows as $r) {
+        $uMap[(string) $r['d']] = (int) $r['c'];
+    }
+    $mMap = [];
+    foreach ($mRows as $r) {
+        $mMap[(string) $r['d']] = (int) $r['c'];
+    }
+
+    $days = [];
+    for ($i = 6; $i >= 0; $i--) {
+        $d = date('Y-m-d', strtotime("-{$i} days"));
+        $days[] = [
+            'date'     => $d,
+            'label'    => date('d/m', strtotime($d)),
+            'users'    => $uMap[$d] ?? 0,
+            'messages' => $mMap[$d] ?? 0,
+        ];
+    }
+
+    ApiResponse::ok([
+        'users_today'       => $usersToday,
+        'messages_today'    => $messagesToday,
+        'devices_connected' => $devicesConnected,
+        'chart_7d'          => $days,
+    ]);
+});

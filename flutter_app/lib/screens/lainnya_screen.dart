@@ -14,6 +14,7 @@ import '../core/widgets/folk_button.dart';
 import '../core/widgets/folk_theme_reveal.dart';
 import '../services/api_service.dart';
 import 'profile_screen.dart';
+import 'upgrade_screen.dart';
 
 /// Tab "Lainnya": profil, daftar menu, dan keluar. Menggantikan drawer.
 class LainnyaScreen extends StatelessWidget {
@@ -244,6 +245,32 @@ class LainnyaScreen extends StatelessWidget {
                 Icon(Icons.chevron_right, color: Colors.grey.shade400),
               ],
             ),
+          ),
+        ),
+        SizedBox(height: AppSpacing.md),
+        CustomCard(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.workspace_premium, color: Colors.amber, size: 22),
+            ),
+            title: const Text('Upgrade Paket Pro', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(
+              'Lihat paket Bulanan & Tahunan (Paling Hemat)',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+            ),
+            trailing: Icon(Icons.chevron_right, color: Colors.grey.shade400),
+            onTap: () {
+              AppHaptics.selectionClick();
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+              );
+            },
           ),
         ),
         SizedBox(height: AppSpacing.lg),

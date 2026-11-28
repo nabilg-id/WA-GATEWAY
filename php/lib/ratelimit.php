@@ -147,8 +147,22 @@ final class RateLimit
     /**
      * Kuota total pesan keluar (bukan per hari) untuk akun non-Pro / Free.
      */
-    public static function checkTotalQuota(array $user, int $limit = 100): array
+    public static function getFreeMessageLimit(): int
     {
+        return max(1, Settings::getInt('FREE_MESSAGE_LIMIT', 10));
+    }
+
+    public static function setFreeMessageLimit(int $limit): void
+    {
+        $limit = max(1, min(100000, $limit));
+        Settings::set('FREE_MESSAGE_LIMIT', (string) $limit);
+    }
+
+    public static function checkTotalQuota(array $user, ?int $limit = null): array
+    {
+        if ($limit === null) {
+            $limit = self::getFreeMessageLimit();
+        }
         if (($user['role'] ?? '') === 'superadmin') {
             return ['allowed' => true, 'reason' => null];
         }

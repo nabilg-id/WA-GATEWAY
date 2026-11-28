@@ -69,7 +69,10 @@ $R->post('/api/v1/send-message', function (array $p): void {
         ApiResponse::tooManyRequests($rq['reason'], $rq['retry_after']);
     }
 
-    // WA Sender satuan tidak dibatasi (unlimited untuk semua paket)
+    $totalQuota = RateLimit::checkTotalQuota($user);
+    if (!$totalQuota['allowed']) {
+        ApiResponse::fail($totalQuota['reason'], 403, ['upgrade_required' => true]);
+    }
 
     $source = Validate::str($body, 'source', 'manual');
     if (!in_array($source, ['manual', 'api', 'broadcast', 'schedule', 'bot'], true)) {
