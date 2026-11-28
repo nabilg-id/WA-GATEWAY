@@ -62,10 +62,28 @@ const PageUsers = {
 
     return {
       node: el('div', {}, [
+        isSuper ? el('div', { id: 'userStats', style: 'margin-bottom:14px;' }, userStatsCards(list)) : null,
         el('div', { class: 'card' }, [
           el('div', { class: 'card-head' }, [
             el('h3', { text: isSuper ? 'Daftar User' : 'Daftar Staf Karyawan' }),
             el('div', { class: 'card-tools' }, [
+              isSuper ? el('select', {
+                'aria-label': 'Filter status user',
+                onchange: function (e) { PageUsers.filterStatus = e.target.value; renderInto($id('userList'), userTable(PageUsers.semua || [])); }
+              }, [
+                el('option', { value: '', text: 'Semua Status' }),
+                el('option', { value: 'active', text: 'Aktif' }),
+                el('option', { value: 'disabled', text: 'Diblokir' })
+              ]) : null,
+              isSuper ? el('select', {
+                'aria-label': 'Filter platform user',
+                onchange: function (e) { PageUsers.filterPlatform = e.target.value; renderInto($id('userList'), userTable(PageUsers.semua || [])); }
+              }, [
+                el('option', { value: '', text: 'Semua Platform' }),
+                el('option', { value: 'website', text: 'Website' }),
+                el('option', { value: 'android', text: 'Android' }),
+                el('option', { value: 'chrome', text: 'Chrome Ext' })
+              ]) : null,
               el('button', { class: 'btn btn-sm', type: 'button', onclick: PageUsers.load }, [icon('refresh', 14), 'Refresh']),
               el('button', {
                 class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { openUserModal(); }
@@ -75,7 +93,15 @@ const PageUsers = {
           el('div', { id: 'userList' }, userTable(list))
         ])
       ]),
-      mount: function () { return function () {}; }
+      mount: function () {
+        if (!isSuper) return function () {};
+        const timer = setInterval(function () {
+          if (!$id('userList')) return;
+          if (document.querySelector('.modal-overlay.open')) return;
+          PageUsers.load();
+        }, 15000);
+        return function () { clearInterval(timer); };
+      }
     };
   },
 
@@ -89,6 +115,9 @@ const PageUsers = {
       let items = list;
       if (!isSuper && Array.isArray(items)) {
         items = items.filter(function (u) { return !curUser || u.id !== curUser.id; });
+      }
+      if (isSuper && $id('userStats')) {
+        renderInto($id('userStats'), userStatsCards(items));
       }
       renderInto(box, userTable(items));
     }).catch(function (err) {
@@ -128,7 +157,23 @@ function userStatusBadge(status) {
 }
 
 function userTable(list) {
-  const items = Array.isArray(list) ? list : [];
+  let items = Array.isArray(list) ? list.slice() : [];
+  if (PageUsers.filterStatus) {
+    items = items.filter(function (u) { return u.status === PageUsers.filterStatus; });
+  }
+  if (PageUsers.filterPlatform) {
+    items = items.filter(function (u) {
+      const p = (u.registered_from || u.last_platform || '').toLowerCase();
+      if (PageUsers.filterPlatform === 'android') return p.indexOf('android') !== -1;
+      if (PageUsers.filterPlatform === 'chrome') return p.indexOf('chrome') !== -1;
+      return p !== '' && p.indexOf('android') === -1 && p.indexOf('chrome') === -1;
+    });
+  }
+  items.sort(function (a, b) {
+    const ab = a.status === 'disabled' ? 1 : 0;
+    const bb = b.status === 'disabled' ? 1 : 0;
+    return ab - bb;
+  });
   if (!items.length) {
     return emptyState(
       'Belum ada staf',
@@ -178,11 +223,30 @@ function userTable(list) {
         el('td', { 'data-label': 'Dibuat' }, [
           el('div', { text: u.created_at ? fmtDateTime(u.created_at) : '-' }),
           u.registered_from
-            ? el('div', { class: 'cell-sub', style: 'font-size:11px;color:var(--text-3);', text: 'via ' + u.registered_from })
+            ? el('div', { class: 'cell-sub', style: 'font-size:11px;color:var(--text-3);', text: 'Daftar: ' + u.registered_from })
+            : null,
+          u.last_active_at
+            ? el('div', { class: 'cell-sub', style: 'font-size:11px;color:var(--accent);', text: 'Aktif: ' + (u.last_platform || 'Website') })
             : null
         ]),
         el('td', { class: 'actions', 'data-label': 'Aksi' }, [
           el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openUserModal(u); } }, 'Edit'),
+          (WagwStore.user && WagwStore.user.role === 'superadmin')
+            ? el('button', {
+                class: 'btn btn-sm',
+                type: 'button',
+                style: 'margin-left: 6px;',
+                onclick: function () { showUserActivity(u); }
+              }, 'Histori')
+            : null,
+          (!diriSendiri && u.role !== 'superadmin' && WagwStore.user && WagwStore.user.role === 'superadmin')
+            ? el('button', {
+                class: u.status === 'disabled' ? 'btn btn-sm btn-primary' : 'btn btn-sm',
+                type: 'button',
+                style: 'margin-left: 6px;',
+                onclick: function () { toggleBlockUser(u); }
+              }, u.status === 'disabled' ? 'Buka' : 'Blokir')
+            : null,
           !diriSendiri ? el('button', {
             class: 'btn btn-sm btn-danger',
             type: 'button',
@@ -238,6 +302,77 @@ function pindahDataUser() {
   });
 }
 
+function userStatsCards(list) {
+  const items = Array.isArray(list) ? list : [];
+  let web = 0, android = 0, ext = 0;
+  items.forEach(function (u) {
+    const p = (u.registered_from || u.last_platform || '').toLowerCase();
+    if (p.indexOf('android') !== -1) android++;
+    else if (p.indexOf('chrome') !== -1) ext++;
+    else if (p) web++;
+  });
+  return el('div', { class: 'grid-4' }, [
+    statCard('Total User', items.length, 'semua akun terdaftar', 'users', 'accent'),
+    statCard('Website', web, 'daftar/aktif via web', 'globe', ''),
+    statCard('Android', android, 'daftar/aktif via HP', 'device', 'accent'),
+    statCard('Chrome Ext', ext, 'daftar/aktif via ekstensi', 'layers', '')
+  ]);
+}
+
+function toggleBlockUser(u) {
+  const isBlocked = u.status === 'disabled';
+  confirmDialog({
+    title: (isBlocked ? 'Buka blokir ' : 'Blokir ') + (u.username || u.full_name) + '?',
+    body: isBlocked
+      ? 'User akan diaktifkan kembali dan bisa login.'
+      : 'User akan disuspend dan token API-nya dicabut.',
+    okText: isBlocked ? 'Buka Blokir' : 'Blokir'
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.post('/accounts/' + encodeURIComponent(u.id) + '/' + (isBlocked ? 'unblock' : 'block'), {})
+      .then(function (r) {
+        Toast.ok((r && r.message) || 'Status user diperbarui.');
+        PageUsers.load();
+      })
+      .catch(Toast.apiError);
+  });
+}
+
+function showUserActivity(u) {
+  const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' }, [
+    el('div', { class: 'cell-sub', text: 'Memuat riwayat aktivitas...' })
+  ]);
+  confirmDialog({
+    title: 'Histori Aktivitas: ' + (u.username || u.full_name),
+    wide: true,
+    body: listEl,
+    okText: 'Tutup'
+  });
+  Api.get('/accounts/' + encodeURIComponent(u.id) + '/activity')
+    .then(function (res) {
+      listEl.innerHTML = '';
+      const items = (res && res.items) ? res.items : [];
+      if (!items.length) {
+        listEl.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada riwayat aktivitas.' }));
+        return;
+      }
+      items.forEach(function (a) {
+        const ua = a.user_agent || '';
+        const plat = ua.indexOf('Dart/') !== -1 ? 'Android' : (ua.indexOf('chrome-extension') !== -1 ? 'Chrome Ext' : 'Website');
+        listEl.appendChild(el('div', {
+          style: 'padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-2);font-size:12.5px;'
+        }, [
+          el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:600;' }, [
+            el('span', { text: a.action || '-' }),
+            el('span', { class: 'cell-sub', text: a.created_at || '' })
+          ]),
+          el('div', { class: 'cell-sub', style: 'margin-top:2px;', text: plat + (a.ip_address ? ' · ' + a.ip_address : '') })
+        ]));
+      });
+    })
+    .catch(Toast.apiError);
+}
+
 /** Hapus user / staf CS dari dalam modal. */
 function deleteUserAccount() {
   const id = PageUsers.editingId;
@@ -257,6 +392,77 @@ function deleteUserAccount() {
   }).catch(Toast.apiError).then(function () {
     btn.disabled = false;
   });
+}
+
+function userStatsCards(list) {
+  const items = Array.isArray(list) ? list : [];
+  let web = 0, android = 0, ext = 0;
+  items.forEach(function (u) {
+    const p = (u.registered_from || u.last_platform || '').toLowerCase();
+    if (p.indexOf('android') !== -1) android++;
+    else if (p.indexOf('chrome') !== -1) ext++;
+    else if (p) web++;
+  });
+  return el('div', { class: 'grid-4' }, [
+    statCard('Total User', items.length, 'semua akun terdaftar', 'users', 'accent'),
+    statCard('Website', web, 'daftar/aktif via web', 'globe', ''),
+    statCard('Android', android, 'daftar/aktif via HP', 'device', 'accent'),
+    statCard('Chrome Ext', ext, 'daftar/aktif via ekstensi', 'layers', '')
+  ]);
+}
+
+function toggleBlockUser(u) {
+  const isBlocked = u.status === 'disabled';
+  confirmDialog({
+    title: (isBlocked ? 'Buka blokir ' : 'Blokir ') + (u.username || u.full_name) + '?',
+    body: isBlocked
+      ? 'User akan diaktifkan kembali dan bisa login.'
+      : 'User akan disuspend dan token API-nya dicabut.',
+    okText: isBlocked ? 'Buka Blokir' : 'Blokir'
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.post('/accounts/' + encodeURIComponent(u.id) + '/' + (isBlocked ? 'unblock' : 'block'), {})
+      .then(function (r) {
+        Toast.ok((r && r.message) || 'Status user diperbarui.');
+        PageUsers.load();
+      })
+      .catch(Toast.apiError);
+  });
+}
+
+function showUserActivity(u) {
+  const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' }, [
+    el('div', { class: 'cell-sub', text: 'Memuat riwayat aktivitas...' })
+  ]);
+  confirmDialog({
+    title: 'Histori Aktivitas: ' + (u.username || u.full_name),
+    wide: true,
+    body: listEl,
+    okText: 'Tutup'
+  });
+  Api.get('/accounts/' + encodeURIComponent(u.id) + '/activity')
+    .then(function (res) {
+      listEl.innerHTML = '';
+      const items = (res && res.items) ? res.items : [];
+      if (!items.length) {
+        listEl.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada riwayat aktivitas.' }));
+        return;
+      }
+      items.forEach(function (a) {
+        const ua = a.user_agent || '';
+        const plat = ua.indexOf('Dart/') !== -1 ? 'Android' : (ua.indexOf('chrome-extension') !== -1 ? 'Chrome Ext' : 'Website');
+        listEl.appendChild(el('div', {
+          style: 'padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-2);font-size:12.5px;'
+        }, [
+          el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:600;' }, [
+            el('span', { text: a.action || '-' }),
+            el('span', { class: 'cell-sub', text: a.created_at || '' })
+          ]),
+          el('div', { class: 'cell-sub', style: 'margin-top:2px;', text: plat + (a.ip_address ? ' · ' + a.ip_address : '') })
+        ]));
+      });
+    })
+    .catch(Toast.apiError);
 }
 
 /**
@@ -481,4 +687,75 @@ function saveUserAccount() {
   }).catch(Toast.apiError).then(function () {
     btn.disabled = false;
   });
+}
+
+function userStatsCards(list) {
+  const items = Array.isArray(list) ? list : [];
+  let web = 0, android = 0, ext = 0;
+  items.forEach(function (u) {
+    const p = (u.registered_from || u.last_platform || '').toLowerCase();
+    if (p.indexOf('android') !== -1) android++;
+    else if (p.indexOf('chrome') !== -1) ext++;
+    else if (p) web++;
+  });
+  return el('div', { class: 'grid-4' }, [
+    statCard('Total User', items.length, 'semua akun terdaftar', 'users', 'accent'),
+    statCard('Website', web, 'daftar/aktif via web', 'globe', ''),
+    statCard('Android', android, 'daftar/aktif via HP', 'device', 'accent'),
+    statCard('Chrome Ext', ext, 'daftar/aktif via ekstensi', 'layers', '')
+  ]);
+}
+
+function toggleBlockUser(u) {
+  const isBlocked = u.status === 'disabled';
+  confirmDialog({
+    title: (isBlocked ? 'Buka blokir ' : 'Blokir ') + (u.username || u.full_name) + '?',
+    body: isBlocked
+      ? 'User akan diaktifkan kembali dan bisa login.'
+      : 'User akan disuspend dan token API-nya dicabut.',
+    okText: isBlocked ? 'Buka Blokir' : 'Blokir'
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.post('/accounts/' + encodeURIComponent(u.id) + '/' + (isBlocked ? 'unblock' : 'block'), {})
+      .then(function (r) {
+        Toast.ok((r && r.message) || 'Status user diperbarui.');
+        PageUsers.load();
+      })
+      .catch(Toast.apiError);
+  });
+}
+
+function showUserActivity(u) {
+  const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' }, [
+    el('div', { class: 'cell-sub', text: 'Memuat riwayat aktivitas...' })
+  ]);
+  confirmDialog({
+    title: 'Histori Aktivitas: ' + (u.username || u.full_name),
+    wide: true,
+    body: listEl,
+    okText: 'Tutup'
+  });
+  Api.get('/accounts/' + encodeURIComponent(u.id) + '/activity')
+    .then(function (res) {
+      listEl.innerHTML = '';
+      const items = (res && res.items) ? res.items : [];
+      if (!items.length) {
+        listEl.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada riwayat aktivitas.' }));
+        return;
+      }
+      items.forEach(function (a) {
+        const ua = a.user_agent || '';
+        const plat = ua.indexOf('Dart/') !== -1 ? 'Android' : (ua.indexOf('chrome-extension') !== -1 ? 'Chrome Ext' : 'Website');
+        listEl.appendChild(el('div', {
+          style: 'padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-2);font-size:12.5px;'
+        }, [
+          el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:600;' }, [
+            el('span', { text: a.action || '-' }),
+            el('span', { class: 'cell-sub', text: a.created_at || '' })
+          ]),
+          el('div', { class: 'cell-sub', style: 'margin-top:2px;', text: plat + (a.ip_address ? ' · ' + a.ip_address : '') })
+        ]));
+      });
+    })
+    .catch(Toast.apiError);
 }

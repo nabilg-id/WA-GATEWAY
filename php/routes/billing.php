@@ -125,14 +125,14 @@ $R->get('/api/v1/billing/config', function (array $p): void {
                 'name'     => 'Paket Bulanan',
                 'amount'   => $monthlyPrice,
                 'period'   => '1 Bulan',
-                'features' => ['5 Device WhatsApp', '10 Operator CS', 'Auto Reply & AI Bot', 'WA Blast Tanpa Batas']
+                'features' => ['3 Device WhatsApp', '10 Operator CS', '10.000 Pesan / Bulan', 'Auto Reply & AI Unlimited (API Key Sendiri)']
             ],
             'yearly' => [
                 'id'       => 'yearly',
                 'name'     => 'Paket Tahunan (Hemat)',
                 'amount'   => $yearlyPrice,
                 'period'   => '1 Tahun (12 Bulan)',
-                'features' => ['Semua fitur Bulanan', '5 Device WhatsApp & 10 Operator CS', 'Hemat langganan tahunan', 'Prioritas Dukungan Teknis']
+                'features' => ['5 Device WhatsApp', '30 Operator CS', '25.000 Pesan / Bulan', 'Auto Reply & AI Unlimited (API Key Sendiri)']
             ]
         ]
     ]);

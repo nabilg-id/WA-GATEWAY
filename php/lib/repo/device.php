@@ -138,6 +138,14 @@ final class DeviceRepo
             $rows[$i]['pretty_phone'] = $r['phone_number'] !== null
                 ? Validate::prettyPhone((string) $r['phone_number'])
                 : null;
+            try {
+                $fb = (int) Db::fetchValue(
+                    "SELECT COUNT(*) FROM messages WHERE device_id = ? AND direction = 'out' AND text LIKE '%FEEDBACK BROADCAST MASUK%'",
+                    [(int) $r['id']]
+                );
+                $rows[$i]['message_count'] = max(0, (int) ($r['message_count'] ?? 0) - $fb);
+            } catch (\Throwable $e) {
+            }
         }
 
         return [

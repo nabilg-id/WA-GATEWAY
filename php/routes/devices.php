@@ -442,6 +442,14 @@ $R->get('/api/v1/devices/{id}/messages', function (array $p): void {
     $limit  = max(1, min(100, (int) ($_GET['limit'] ?? 30)));
     $offset = max(0, (int) ($_GET['offset'] ?? 0));
     $total  = (int) Db::fetchValue("SELECT COUNT(*) FROM messages WHERE device_id = ? AND direction = 'out'", [(int) $device['id']]);
+    try {
+        $fb = (int) Db::fetchValue(
+            "SELECT COUNT(*) FROM messages WHERE device_id = ? AND direction = 'out' AND text LIKE '%FEEDBACK BROADCAST MASUK%'",
+            [(int) $device['id']]
+        );
+        $total = max(0, $total - $fb);
+    } catch (\Throwable $e) {
+    }
     $rows   = Db::fetchAll(
         "SELECT *
            FROM messages
@@ -450,6 +458,10 @@ $R->get('/api/v1/devices/{id}/messages', function (array $p): void {
           " . Db::limit($limit, $offset),
         [(int) $device['id']]
     );
+    $rows = array_values(array_filter($rows, static function (array $m): bool {
+        $txt = (string) ($m['body'] ?? $m['message'] ?? $m['text'] ?? $m['message_text'] ?? '');
+        return strpos($txt, 'FEEDBACK BROADCAST MASUK') === false;
+    }));
     ApiResponse::ok([
         'items'  => $rows,
         'total'  => $total,

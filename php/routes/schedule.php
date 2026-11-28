@@ -220,6 +220,12 @@ $R->post('/api/v1/schedules', function (array $p): void {
     $device = sched_require_device($body);
 
     $jid = Validate::toJid((string) $body['to']);
+    require_once __DIR__ . '/../lib/content_guard.php';
+    ContentGuard::enforceOrBlock($user, (string) ($body['text'] ?? ''), 'schedule');
+    $totalQuota = RateLimit::checkTotalQuota($user);
+    if (!$totalQuota['allowed']) {
+        ApiResponse::forbidden($totalQuota['reason']);
+    }
     if ($jid === null) {
         ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
     }
@@ -311,6 +317,12 @@ $R->put('/api/v1/schedules/{id}', function (array $p): void {
 
     if (array_key_exists('to', $body)) {
         $jid = Validate::toJid((string) $body['to']);
+    require_once __DIR__ . '/../lib/content_guard.php';
+    ContentGuard::enforceOrBlock($user, (string) ($body['text'] ?? ''), 'schedule');
+    $totalQuota = RateLimit::checkTotalQuota($user);
+    if (!$totalQuota['allowed']) {
+        ApiResponse::forbidden($totalQuota['reason']);
+    }
         if ($jid === null) {
             ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
         }

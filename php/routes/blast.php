@@ -36,6 +36,12 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
     $name            = Validate::str($body, 'name', 'Broadcast ' . date('d M Y H:i'));
     $deviceCode      = Validate::str($body, 'device_code', '');
     $message         = Validate::str($body, 'message', '');
+    require_once __DIR__ . '/../lib/content_guard.php';
+    ContentGuard::enforceOrBlock($user, $name . ' ' . $message, 'blast-campaign');
+    $totalQuota = RateLimit::checkTotalQuota($user);
+    if (!$totalQuota['allowed']) {
+        ApiResponse::forbidden($totalQuota['reason']);
+    }
     // Batas atas = SMALLINT UNSIGNED di scheduled_messages.delay_*_sec.
     $delayMinSec     = min(65535, max(5, Validate::int($body, 'delay_min_sec', 60)));
     $delayMaxSec     = min(65535, max($delayMinSec, Validate::int($body, 'delay_max_sec', 120)));

@@ -1335,14 +1335,14 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
             <div style="display:flex;align-items:flex-start;gap:10px;">
               <span style="color:#10b981;font-weight:bold;font-size:16px;">✔</span>
               <div>
-                <strong>Kuota 5 Device WhatsApp</strong>
-                <div style="font-size:12px;color:var(--text-muted);">Tautkan hingga 5 nomor WhatsApp aktif secara bersamaan.</div>
+                <strong>Kuota <?= $plan === 'yearly' ? '5' : '3' ?> Device WhatsApp</strong>
+                <div style="font-size:12px;color:var(--text-muted);">Tautkan hingga <?= $plan === 'yearly' ? '5' : '3' ?> nomor WhatsApp aktif secara bersamaan.</div>
               </div>
             </div>
             <div style="display:flex;align-items:flex-start;gap:10px;">
               <span style="color:#10b981;font-weight:bold;font-size:16px;">✔</span>
               <div>
-                <strong>10 Staf / Operator CS</strong>
+                <strong><?= $plan === 'yearly' ? '30' : '10' ?> Staf / Operator CS</strong>
                 <div style="font-size:12px;color:var(--text-muted);">Ajak hingga 10 tim CS Anda untuk membalas pesan dan mengelola kampanye.</div>
               </div>
             </div>
@@ -1439,13 +1439,13 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
               <span class="features-icon-badge">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
               </span>
-              <span><strong>5 Device WhatsApp</strong> Aktif Bersamaan</span>
+              <span><strong><?= $plan === 'yearly' ? '5 Device WhatsApp' : '3 Device WhatsApp' ?></strong> Aktif Bersamaan</span>
             </li>
             <li>
               <span class="features-icon-badge">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
               </span>
-              <span><strong>10 Staf Operator CS</strong> Terintegrasi</span>
+              <span><strong><?= $plan === 'yearly' ? '30 Staf Operator CS' : '10 Staf Operator CS' ?></strong> Terintegrasi</span>
             </li>
             <li>
               <span class="features-icon-badge">

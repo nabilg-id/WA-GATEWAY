@@ -171,6 +171,8 @@ $R->post('/api/v1/devices/{id}/replies', function (array $p): void {
     }
 
     $body   = Validate::body();
+    require_once __DIR__ . '/../lib/content_guard.php';
+    ContentGuard::enforceOrBlock($user, (string) ($body['keyword'] ?? '') . ' ' . (string) ($body['reply_text'] ?? ''), 'auto-reply');
     $errors = Validate::rejectUnknown(
         $body,
         ['keyword', 'reply_text', 'match_type', 'is_active', 'time_start', 'time_end', 'priority'],
@@ -213,6 +215,8 @@ $R->post('/api/v1/devices/{id}/replies', function (array $p): void {
 $R->put('/api/v1/replies/{id}', function (array $p): void {
     Auth::requireAdmin();
     $body   = Validate::body();
+    require_once __DIR__ . '/../lib/content_guard.php';
+    ContentGuard::enforceOrBlock($user, (string) ($body['keyword'] ?? '') . ' ' . (string) ($body['reply_text'] ?? ''), 'auto-reply');
     $errors = Validate::rejectUnknown(
         $body,
         ['keyword', 'reply_text', 'match_type', 'is_active', 'time_start', 'time_end', 'priority']

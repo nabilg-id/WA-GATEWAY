@@ -33,6 +33,9 @@ $R->post('/api/v1/send-message', function (array $p): void {
         ApiResponse::validation(['fields' => ['to' => 'Nomor tujuan tidak valid.']]);
     }
 
+    require_once __DIR__ . '/../lib/content_guard.php';
+    ContentGuard::enforceOrBlock($user, (string) $body['text'], 'send-message');
+
     $text = trim((string) $body['text']);
     if ($text === '') {
         ApiResponse::validation(['fields' => ['text' => 'Pesan tidak boleh kosong.']]);
@@ -44,6 +47,12 @@ $R->post('/api/v1/send-message', function (array $p): void {
     // Blacklist contact
     if (Repo::contacts()->isBlacklisted($jid, (int) Auth::require()['id'])) {
         ApiResponse::forbidden('Nomor ini ada di blacklist kontak.');
+    }
+
+    // Kuota total paket Free (bukan per hari)
+    $totalQuota = RateLimit::checkTotalQuota($user);
+    if (!$totalQuota['allowed']) {
+        ApiResponse::forbidden($totalQuota['reason']);
     }
 
     // Kuota anti-ban

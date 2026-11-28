@@ -127,7 +127,9 @@ final class Auth
         }
 
         if (($user['status'] ?? '') !== 'active') {
-            $fail['error'] = 'Akun dinonaktifkan.';
+            $fail['error'] = ($user['status'] ?? '') === 'disabled'
+                ? 'AKUN DIBLOKIR (BANNED): Akun Anda telah diblokir oleh Admin karena melanggar ketentuan layanan.'
+                : 'Akun dinonaktifkan.';
             return $fail;
         }
 

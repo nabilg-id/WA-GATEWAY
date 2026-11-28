@@ -164,7 +164,7 @@ $copy = [
 $t = $copy[$lang];
 
 $playStoreUrl = 'https://play.google.com/store/apps/details?id=id.co.mikro.wablast&hl=en_US';
-$chromeExtUrl = 'https://chromewebstore.google.com/detail/wa-blast-wa-massal-terjad/ladjcfkfckghfmbbapahibgdpljciahm';
+$chromeExtUrl = 'https://chromewebstore.google.com/detail/ladjcfkfckghfmbbapahibgdpjjciahm?utm_source=item-share-cb';
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($lang) ?>">
@@ -665,13 +665,13 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/wa-blast-wa-massal-ter
                 <span>Google Play Store</span>
               </span>
             </a>
-            <span class="lp-store-btn lp-is-disabled" aria-disabled="true">
+            <a href="<?= htmlspecialchars($chromeExtUrl) ?>" target="_blank" rel="noopener noreferrer" class="lp-store-btn">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
               <span class="lp-store-meta">
-                <small><?= htmlspecialchars($t['chrome_small']) ?></small>
+                <small><?= htmlspecialchars($t['play_small']) ?></small>
                 <span>Chrome Web Store</span>
               </span>
-            </span>
+            </a>
           </div>
         </div>
 
@@ -755,7 +755,7 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/wa-blast-wa-massal-ter
             <h3><?= htmlspecialchars($t['p2_t']) ?></h3>
             <p><?= htmlspecialchars($t['p2_d']) ?></p>
             <div style="margin-top:16px;">
-              <span class="lp-btn lp-btn-outline lp-is-disabled" aria-disabled="true"><?= htmlspecialchars($t['p2_btn']) ?></span>
+              <a href="<?= htmlspecialchars($chromeExtUrl) ?>" target="_blank" rel="noopener noreferrer" class="lp-btn lp-btn-outline">Pasang di Chrome</a>
             </div>
           </div>
           <div class="lp-card">
@@ -782,24 +782,27 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/wa-blast-wa-massal-ter
               <div class="lp-price-val">Rp <?= number_format($monthlyPrice, 0, ',', '.') ?></div>
               <div class="lp-price-period"><?= htmlspecialchars($t['pm_per']) ?></div>
               <ul class="lp-list">
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_1']) ?></li>
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_2']) ?></li>
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_3']) ?></li>
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_4']) ?></li>
+                <li><span class="lp-check">&#10003;</span> Hingga 3 Device WhatsApp aktif</li>
+                <li><span class="lp-check">&#10003;</span> Hingga 10 Staf Operator CS</li>
+                <li><span class="lp-check">&#10003;</span> Kuota 10.000 pesan broadcast / bulan</li>
+                <li><span class="lp-check">&#10003;</span> Auto Reply AI Unlimited (gunakan API Key sendiri)</li>
+                <li><span class="lp-check">&#10003;</span> Sinkronisasi Chrome Extension &amp; Android</li>
               </ul>
             </div>
             <a href="app/checkout.php?plan=monthly" class="lp-btn lp-btn-outline"><?= htmlspecialchars($t['pm_btn']) ?></a>
           </div>
           <div class="lp-card lp-price-card featured">
             <div>
+              <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:var(--accent-dim);color:var(--accent);font-size:0.75rem;font-weight:700;margin-bottom:10px;">Paling Hemat &amp; Populer</div>
               <h3><?= htmlspecialchars($t['py_t']) ?></h3>
               <div class="lp-price-val">Rp <?= number_format($yearlyPrice, 0, ',', '.') ?></div>
               <div class="lp-price-period"><?= htmlspecialchars($t['py_per']) ?></div>
               <ul class="lp-list">
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_1']) ?></li>
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_2']) ?></li>
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_3']) ?></li>
-                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($t['pl_4']) ?></li>
+                <li><span class="lp-check">&#10003;</span> Hingga 5 Device WhatsApp aktif</li>
+                <li><span class="lp-check">&#10003;</span> Hingga 30 Staf Operator CS</li>
+                <li><span class="lp-check">&#10003;</span> Kuota 25.000 pesan broadcast / bulan</li>
+                <li><span class="lp-check">&#10003;</span> Auto Reply AI Unlimited (gunakan API Key sendiri)</li>
+                <li><span class="lp-check">&#10003;</span> Sinkronisasi Chrome Extension &amp; Android</li>
               </ul>
             </div>
             <a href="app/checkout.php?plan=yearly" class="lp-btn lp-btn-primary"><?= htmlspecialchars($t['py_btn']) ?></a>

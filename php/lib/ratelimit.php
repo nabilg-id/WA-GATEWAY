@@ -144,6 +144,47 @@ final class RateLimit
      *
      * @return array{allowed:bool,reason:string,retry_after:int}
      */
+    /**
+     * Kuota total pesan keluar (bukan per hari) untuk akun non-Pro / Free.
+     */
+    public static function checkTotalQuota(array $user, int $limit = 100): array
+    {
+        if (($user['role'] ?? '') === 'superadmin') {
+            return ['allowed' => true, 'reason' => null];
+        }
+        $uid = (int) ($user['id'] ?? 0);
+        if ($uid <= 0) {
+            return ['allowed' => true, 'reason' => null];
+        }
+        if (Auth::hasProAccess($user)) {
+            $tier = strtolower((string) ($user['subscription_tier'] ?? 'monthly'));
+            $proLimit = $tier === 'yearly' ? 25000 : 10000;
+            $monthStart = date('Y-m-01 00:00:00');
+            $monthly = (int) Db::fetchValue(
+                "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out' AND m.created_at >= ?",
+                [$uid, $monthStart]
+            );
+            if ($monthly >= $proLimit) {
+                return [
+                    'allowed' => false,
+                    'reason'  => "Kuota bulanan paket Pro (" . number_format($proLimit, 0, ',', '.') . " pesan/bulan) sudah habis.",
+                ];
+            }
+            return ['allowed' => true, 'reason' => null];
+        }
+        $total = (int) Db::fetchValue(
+            "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out'",
+            [$uid]
+        );
+        if ($total >= $limit) {
+            return [
+                'allowed' => false,
+                'reason'  => "Kuota total paket Free ({$limit} pesan) sudah habis. Upgrade ke Pro untuk kirim tanpa batas.",
+            ];
+        }
+        return ['allowed' => true, 'reason' => null];
+    }
+
     public static function checkSendQuota(string $deviceCode): array
     {
         $perMinute = Settings::getInt('MAX_MESSAGES_PER_MINUTE', 20);
