@@ -24,6 +24,11 @@ $R->post('/api/v1/auth/login', function (array $p): void {
     }
 
     Audit::log('login.success', 'users', (string) ($_SESSION['user_id'] ?? ''), ['username' => $username]);
+    try {
+        require_once __DIR__ . '/../lib/device_tracker.php';
+        DeviceTracker::record((int) ($_SESSION['user_id'] ?? 0), 'login');
+    } catch (\Throwable $e) {
+    }
 
     $user = Auth::user();
     $userId = (int) $user['id'];
@@ -108,6 +113,11 @@ $R->post('/api/v1/auth/register', function (array $p): void {
         'first'    => $res['role'] === 'admin',
         'platform' => detect_register_platform(),
     ]);
+    try {
+        require_once __DIR__ . '/../lib/device_tracker.php';
+        DeviceTracker::record((int) $res['id'], 'register');
+    } catch (\Throwable $e) {
+    }
 
     // Password dan hash TIDAK ikut dibalas. Role dibalas supaya UI bisa
     // memberi tahu user pertama bahwa dia jadi admin.
@@ -220,6 +230,12 @@ $R->post('/api/v1/auth/google', function (array $p): void {
             'platform' => detect_register_platform(),
             'method'   => 'google',
         ]);
+    }
+    try {
+        require_once __DIR__ . '/../lib/device_tracker.php';
+        $trackAction = ($action === 'register' || !empty($login['registered'])) ? 'register_google' : 'login_google';
+        DeviceTracker::record($userId, $trackAction);
+    } catch (\Throwable $e) {
     }
     $uRow = Db::fetchOne('SELECT api_token, phone, subscription_tier, subscription_until, role, status FROM users WHERE id = ? LIMIT 1', [$userId]);
     $apiToken = !empty($uRow['api_token']) ? (string) $uRow['api_token'] : ApiToken::rotate($userId);
@@ -533,29 +549,112 @@ $R->get('/api/v1/users', function (array $p): void {
 // ===========================================================================
 
 /** Semua user, apa pun statusnya - beda dari /users di atas (hanya active). */
+function detect_platform_from_ua(string $ua): string
+{
+    if ($ua === '') {
+        return 'Website';
+    }
+    if (stripos($ua, 'Dart/') !== false) {
+        return 'Android';
+    }
+    if (stripos($ua, 'chrome-extension') !== false) {
+        return 'Chrome Ext';
+    }
+    return 'Website';
+}
+
 $R->get('/api/v1/accounts', function (array $p): void {
     $viewer = Auth::requireAdmin();
     $list = Auth::daftarAkunUntuk($viewer);
     $platformMap = [];
+    $lastMap = [];
     try {
         $regRows = Db::fetchAll(
-            "SELECT * FROM audit_logs WHERE action = 'register.success'"
+            "SELECT * FROM audit_logs WHERE action IN ('register.success', 'register.google.success')"
         );
         foreach ($regRows as $rr) {
             $eid = (string) ($rr['entity_id'] ?? $rr['target_id'] ?? '');
-            $raw = (string) ($rr['details'] ?? $rr['detail'] ?? $rr['meta'] ?? '');
+            $raw = (string) ($rr['meta'] ?? $rr['details'] ?? $rr['detail'] ?? '');
             $det = json_decode($raw, true);
-            if ($eid !== '' && is_array($det) && !empty($det['platform'])) {
-                $platformMap[$eid] = (string) $det['platform'];
+            $plat = (is_array($det) && !empty($det['platform']))
+                ? (string) $det['platform']
+                : detect_platform_from_ua((string) ($rr['user_agent'] ?? ''));
+            if ($eid !== '') {
+                $platformMap[$eid] = $plat;
+            }
+        }
+        $actRows = Db::fetchAll(
+            "SELECT user_id, action, user_agent, created_at FROM audit_logs WHERE user_id IS NOT NULL ORDER BY id DESC LIMIT 500"
+        );
+        foreach ($actRows as $ar) {
+            $uid = (string) ($ar['user_id'] ?? '');
+            if ($uid !== '' && !isset($lastMap[$uid])) {
+                $lastMap[$uid] = [
+                    'last_action'    => (string) ($ar['action'] ?? ''),
+                    'last_platform'  => detect_platform_from_ua((string) ($ar['user_agent'] ?? '')),
+                    'last_active_at' => (string) ($ar['created_at'] ?? ''),
+                ];
             }
         }
     } catch (\Throwable $e) {
     }
     foreach ($list as &$item) {
-        $item['registered_from'] = $platformMap[(string) ($item['id'] ?? '')] ?? null;
+        $uid = (string) ($item['id'] ?? '');
+        $item['registered_from'] = $platformMap[$uid] ?? null;
+        $last = $lastMap[$uid] ?? null;
+        $item['last_action']    = $last['last_action'] ?? null;
+        $item['last_platform']  = $last['last_platform'] ?? null;
+        $item['last_active_at'] = $last['last_active_at'] ?? null;
     }
     unset($item);
     ApiResponse::ok($list);
+});
+
+$R->get('/api/v1/accounts/{id}/activity', function (array $p): void {
+    Auth::requireSuperAdmin();
+    $uid = (int) $p['id'];
+    $rows = Db::fetchAll(
+        'SELECT id, action, entity, entity_id, ip_address, user_agent, meta, created_at
+           FROM audit_logs
+          WHERE user_id = ?
+          ORDER BY id DESC
+          LIMIT 50',
+        [$uid]
+    );
+    ApiResponse::ok(['items' => $rows]);
+});
+
+$R->post('/api/v1/accounts/{id}/block', function (array $p): void {
+    $curUser = Auth::requireSuperAdmin();
+    Auth::requireCsrf();
+    $uid = (int) $p['id'];
+    if ($uid === (int) $curUser['id']) {
+        ApiResponse::fail('Tidak dapat memblokir akun sendiri.', 400);
+    }
+    $target = Db::fetchOne('SELECT id, username, role FROM users WHERE id = ? LIMIT 1', [$uid]);
+    if ($target === null) {
+        ApiResponse::notFound('User tidak ditemukan.');
+    }
+    if ($target['role'] === 'superadmin') {
+        ApiResponse::forbidden('Tidak dapat memblokir Super Admin.');
+    }
+    Db::query("UPDATE users SET status = 'disabled', api_token = NULL WHERE id = ?", [$uid]);
+    Db::query("UPDATE devices SET status = 'disconnected' WHERE created_by = ? AND deleted_at IS NULL", [$uid]);
+    Audit::log('user.blocked', 'users', (string) $uid, ['username' => $target['username']]);
+    ApiResponse::ok(['message' => 'User diblokir.', 'status' => 'disabled']);
+});
+
+$R->post('/api/v1/accounts/{id}/unblock', function (array $p): void {
+    Auth::requireSuperAdmin();
+    Auth::requireCsrf();
+    $uid = (int) $p['id'];
+    $target = Db::fetchOne('SELECT id, username FROM users WHERE id = ? LIMIT 1', [$uid]);
+    if ($target === null) {
+        ApiResponse::notFound('User tidak ditemukan.');
+    }
+    Db::query("UPDATE users SET status = 'active' WHERE id = ?", [$uid]);
+    Audit::log('user.unblocked', 'users', (string) $uid, ['username' => $target['username']]);
+    ApiResponse::ok(['message' => 'Blokir user dibuka.', 'status' => 'active']);
 });
 
 $R->post('/api/v1/accounts', function (array $p): void {
