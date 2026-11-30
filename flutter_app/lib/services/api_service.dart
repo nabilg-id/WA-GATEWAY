@@ -1487,4 +1487,89 @@ class ApiService {
     }
     return null;
   }
+
+  // --------------------------------------------------------------------------
+  // BILLING & PAYMENT GATEWAY (PAYWUZ)
+  // --------------------------------------------------------------------------
+  Future<Map<String, dynamic>> getBillingConfig() async {
+    final uri = Uri.parse(_apiUrl('/api/v1/billing/config'));
+    try {
+      final res = await http.get(uri, headers: _headers());
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data is Map && data['success'] == true && data['data'] is Map) {
+        return {'ok': true, 'data': Map<String, dynamic>.from(data['data'])};
+      }
+      return {'ok': false, 'error': _parseErrorMessage(data, 'Gagal memuat konfigurasi paket')};
+    } catch (e) {
+      return {'ok': false, 'error': 'Gagal terhubung ke server: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> createBillingInvoice({
+    required String plan,
+    required String paymentMethod,
+  }) async {
+    final uri = Uri.parse(_apiUrl('/api/v1/billing/create'));
+    try {
+      final res = await http.post(
+        uri,
+        headers: _headers(true),
+        body: jsonEncode({
+          'plan': plan,
+          'payment_method': paymentMethod,
+        }),
+      );
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data is Map && data['success'] == true && data['data'] is Map) {
+        return {'ok': true, 'data': Map<String, dynamic>.from(data['data'])};
+      }
+      return {'ok': false, 'error': _parseErrorMessage(data, 'Gagal membuat tagihan pembayaran')};
+    } catch (e) {
+      return {'ok': false, 'error': 'Gagal membuat tagihan: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> getBillingStatus(String orderId) async {
+    final uri = Uri.parse(_apiUrl('/api/v1/billing/status/${Uri.encodeComponent(orderId)}'));
+    try {
+      final res = await http.get(uri, headers: _headers());
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data is Map && data['success'] == true && data['data'] is Map) {
+        final d = Map<String, dynamic>.from(data['data']);
+        if (d['status'] == 'paid') {
+          await refreshCurrentUser();
+        }
+        return {'ok': true, 'data': d};
+      }
+      return {'ok': false, 'error': _parseErrorMessage(data, 'Gagal memeriksa status pembayaran')};
+    } catch (e) {
+      return {'ok': false, 'error': 'Gagal memeriksa status: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> cancelBillingInvoice(String orderId) async {
+    final uri = Uri.parse(_apiUrl('/api/v1/billing/cancel/${Uri.encodeComponent(orderId)}'));
+    try {
+      final res = await http.post(uri, headers: _headers(true), body: jsonEncode({}));
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data is Map && data['success'] == true) {
+        return {'ok': true};
+      }
+      return {'ok': false, 'error': _parseErrorMessage(data, 'Gagal membatalkan tagihan')};
+    } catch (e) {
+      return {'ok': false, 'error': 'Gagal membatalkan: $e'};
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getBillingHistory() async {
+    final uri = Uri.parse(_apiUrl('/api/v1/billing/history'));
+    try {
+      final res = await http.get(uri, headers: _headers());
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data is Map && data['success'] == true && data['data'] is List) {
+        return (data['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
 }

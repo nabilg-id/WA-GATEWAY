@@ -1382,7 +1382,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
           ),
           const SizedBox(height: 8),
 
-          // TAB BAR: SCAN QR (UTAMA) & LINK WITH NUMBER (OPSIONAL)
+          // TAB BAR: KODE PAIRING 8 DIGIT (UTAMA DI HP - CUKUP 1 HP) & SCAN QR (2 HP / LAPTOP)
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
@@ -1393,7 +1393,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
               controller: _tabController,
               indicatorSize: TabBarIndicatorSize.tab,
               indicator: BoxDecoration(
-                color: const Color(0xFF2563EB),
+                color: const Color(0xFF15803D),
                 borderRadius: BorderRadius.circular(10),
               ),
               labelColor: Colors.white,
@@ -1401,25 +1401,25 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
               labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               tabs: [
                 Tab(
-                  icon: const Icon(Icons.qr_code, size: 18),
-                  text: 'devices.scan_qr_tab'.tr(),
-                ),
-                Tab(
                   icon: const Icon(Icons.pin, size: 18),
                   text: 'devices.link_number_tab'.tr(),
+                ),
+                Tab(
+                  icon: const Icon(Icons.qr_code, size: 18),
+                  text: 'devices.scan_qr_tab'.tr(),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
 
-          // TAB CONTENT
+          // TAB CONTENT (Default Tab 0 = Pairing Code 1 HP, Tab 1 = Scan QR)
           Expanded(
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildQrTab(isDark),
                 _buildPairingCodeTab(isDark),
+                _buildQrTab(isDark),
               ],
             ),
           ),

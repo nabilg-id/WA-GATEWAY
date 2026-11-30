@@ -9,11 +9,13 @@ import '../core/widgets/auto_refresh_pill.dart';
 import '../core/widgets/folk_button.dart';
 import '../core/widgets/welcome_onboarding_modal.dart';
 import '../core/widgets/in_app_announcement_modal.dart';
+import '../core/widgets/guided_setup_card.dart';
 import '../core/utils/app_update_checker.dart';
 import '../providers/home_provider.dart';
 import '../providers/device_provider.dart';
 import '../services/api_service.dart';
 import 'maintenance_screen.dart';
+import 'upgrade_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -238,7 +240,68 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 16),
 
-          // 2. KOTAK "Fitur Utama Blast" (Menggantikan welcome, rahul persis seperti gambar 2)
+          // 1b. KARTU PANDUAN AKTIVASI 3 LANGKAH (Anti-Churn Onboarding Android)
+          if (user?.role != 'operator')
+            GuidedSetupCard(
+              totalDevices: deviceProv.totalCount,
+              onlineDevices: deviceProv.onlineCount,
+              hasSentMessage: (home.overview?.sender.sentToday ?? 0) > 0 ||
+                  (home.overview?.antrean.sentToday ?? 0) > 0 ||
+                  (home.overview?.blast.sent ?? 0) > 0,
+              hasBotOrBlast: (home.overview?.bot.rulesActive ?? 0) > 0 ||
+                  (home.overview?.blast.sent ?? 0) > 0 ||
+                  (home.overview?.blast.pending ?? 0) > 0,
+            ),
+
+          // 1c. BANNER CEPAT UPGRADE PRO (Khusus Akun Free / Demo agar mudah diakses dari Home)
+          if (user != null && user.hasProAccess != true && user.role != 'superadmin' && user.role != 'operator') ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () async {
+                AppHaptics.selectionClick();
+                await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+                );
+                if (mounted) home.silentRefresh();
+              },
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF065F46), Color(0xFF15803D)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.workspace_premium_rounded, color: Color(0xFFFCD34D), size: 24),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Upgrade ke WA-Blast Pro',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+                          ),
+                          Text(
+                            'Hingga 5 WA, 30 Staf CS & 25.000 Pesan/Bln (QRIS & VA Instan)',
+                            style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 15),
+                  ],
+                ),
+              ),
+            ),
+          ],
+
+          // 2. KOTAK "Fitur Utama Blast" + Tombol Buka Ulang Tutorial
           const _FiturUtamaBlastHeaderCard(),
 
           const SizedBox(height: 14),
@@ -542,17 +605,27 @@ class _FiturUtamaBlastHeaderCard extends StatelessWidget {
               ],
             ),
           ),
-          // Checklist terverifikasi hijau di pojok kanan seperti gambar ke-2
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.check_circle_rounded,
-              size: 20,
-              color: Color(0xFF10B981),
+          // Tombol buka ulang tutorial kapan saja
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => GuidedSetupCard.showInteractiveTour(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.help_outline_rounded, size: 15, color: Color(0xFF10B981)),
+                  SizedBox(width: 4),
+                  Text(
+                    'Panduan',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF10B981)),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

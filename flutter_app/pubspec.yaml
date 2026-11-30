@@ -48,6 +48,7 @@ dependencies:
   google_sign_in: 6.2.2
   url_launcher: ^6.3.3
   package_info_plus: ^10.2.2
+  qr: ^3.0.3
 
 dev_dependencies:
   flutter_test:
