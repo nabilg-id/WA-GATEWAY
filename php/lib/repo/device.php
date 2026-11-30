@@ -45,7 +45,7 @@ final class DeviceRepo
               WHERE deleted_at IS NULL
                 AND device_code NOT LIKE 'CHROME_EXT%'
                 AND status IN ('connected', 'connecting', 'waiting_scan', 'initializing', 'reconnecting')
-                AND (last_seen_at IS NULL OR last_seen_at < ?)",
+                AND COALESCE(last_seen_at, created_at) < ?",
             [$cut]
         )->rowCount();
 
@@ -56,7 +56,7 @@ final class DeviceRepo
               WHERE deleted_at IS NULL
                 AND device_code LIKE 'CHROME_EXT%'
                 AND status = 'connected'
-                AND (last_seen_at IS NULL OR last_seen_at < ?)",
+                AND COALESCE(last_seen_at, created_at) < ?",
             [$extCut]
         )->rowCount();
 

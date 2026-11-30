@@ -572,7 +572,7 @@ $R->get('/api/v1/devices/{id}/qr', function (array $p): void {
         $st = (string) ($device['status'] ?? 'disconnected');
         $staleConnecting = ($st === 'connecting' && !empty($device['updated_at']) && strtotime((string) $device['updated_at']) < (time() - 45));
         // Jika device belum ada QR, jangan timpa command create_session/refresh_qr/restart yang masih pending/processing atau baru berjalan (<45 detik)
-        if ($st === 'disconnected' || $st === 'initializing' || $staleConnecting) {
+        if ($st === 'disconnected' || $st === 'offline' || $st === 'initializing' || $staleConnecting) {
             $existing = Db::fetchValue(
                 "SELECT COUNT(*) FROM command_queue
                  WHERE device_code = ?
