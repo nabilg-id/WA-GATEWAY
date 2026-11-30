@@ -1630,7 +1630,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
           // Switch Hint
           TextButton.icon(
             onPressed: () {
-              _tabController.animateTo(1);
+              _tabController.animateTo(0);
             },
             icon: const Icon(Icons.phone_android, size: 16),
             label: Text('devices.same_phone_hint'.tr()),
@@ -1723,6 +1723,15 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
           ),
+
+          if (_isPairingLoading && _qrNote != null && _qrNote!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              _qrNote!,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, color: Colors.amber.shade700, fontWeight: FontWeight.w600),
+            ),
+          ],
 
           if (_pairingCode != null) ...[
             const SizedBox(height: 8),

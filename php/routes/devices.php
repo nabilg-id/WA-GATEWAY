@@ -570,11 +570,14 @@ $R->get('/api/v1/devices/{id}/qr', function (array $p): void {
 
     if (empty($device['qr_data_url'])) {
         $st = (string) ($device['status'] ?? 'disconnected');
-        $staleConnecting = ($st === 'connecting' && !empty($device['updated_at']) && strtotime((string) $device['updated_at']) < (time() - 20));
-        // Jika device belum ada session aktif / QR (atau nyangkut di connecting > 20s), jadwalkan restart_session
+        $staleConnecting = ($st === 'connecting' && !empty($device['updated_at']) && strtotime((string) $device['updated_at']) < (time() - 45));
+        // Jika device belum ada QR, jangan timpa command create_session/refresh_qr/restart yang masih pending/processing atau baru berjalan (<45 detik)
         if ($st === 'disconnected' || $st === 'initializing' || $staleConnecting) {
             $existing = Db::fetchValue(
-                "SELECT COUNT(*) FROM command_queue WHERE device_code = ? AND command IN ('restart_session', 'create_session') AND status = 'pending'",
+                "SELECT COUNT(*) FROM command_queue
+                 WHERE device_code = ?
+                   AND command IN ('restart_session', 'create_session', 'refresh_qr')
+                   AND (status IN ('pending', 'processing') OR created_at >= DATE_SUB(NOW(), INTERVAL 45 SECOND))",
                 [$device['device_code']]
             );
             if ((int) $existing === 0) {
