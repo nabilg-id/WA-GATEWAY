@@ -100,7 +100,6 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
         // detik lagi, dan QR yang sedang user scan jadi tidak berlaku -
         // user akan endless scan QR yang selalu kedaluwarsa.
         cancelTimers(entry);
-        entry.connecting = false;
         entry.status = 'waiting_scan';
         entry.attempts = 0;
         entry.throttled = 0;
@@ -294,13 +293,9 @@ async function rename(deviceCode, newName) {
 /** Minta kode pairing WhatsApp resmi dari Baileys socket. */
 async function requestPairingCode(deviceCode, phoneNumber) {
   let entry = sessions.get(deviceCode);
-  if (!entry || !entry.sock || entry.status === 'failed' || entry.status === 'disconnected' || entry.status === 'reconnecting') {
-    if (entry && entry.sock) {
-      await stop(deviceCode, { logout: false }).catch(function () {});
-      await sleep(800);
-    }
+  if (!entry || !entry.sock) {
     await start(deviceCode, deviceCode);
-    await sleep(3000);
+    await sleep(3500); // beri jeda lebih agar socket dan websocket benar-benar siap
     entry = sessions.get(deviceCode);
   }
 
@@ -308,12 +303,8 @@ async function requestPairingCode(deviceCode, phoneNumber) {
     throw new Error('Sesi WhatsApp belum siap untuk device: ' + deviceCode);
   }
 
-  if (entry.sock.authState && entry.sock.authState.creds && entry.sock.authState.creds.registered) {
-    throw new Error('Device sudah tertaut ke WhatsApp. Hapus/restart sesi jika ingin tautkan ulang.');
-  }
-
-  // Pastikan socket siap menerima pairing code request
-  await sleep(1500);
+  // Jika socket baru saja dibuat, tunggu 2 detik agar WS handshake stabil
+  await sleep(2000);
 
   // Bersihkan format nomor ke digit internasional murni (contoh: 628123456789)
   let cleanPhone = String(phoneNumber || '').replace(/\D/g, '');
@@ -325,14 +316,7 @@ async function requestPairingCode(deviceCode, phoneNumber) {
   }
 
   console.log(`[${deviceCode}] meminta kode pairing untuk nomor: ${cleanPhone}`);
-  const code = await Promise.race([
-    entry.sock.requestPairingCode(cleanPhone),
-    new Promise(function (_, reject) {
-      setTimeout(function () {
-        reject(new Error('Timeout requestPairingCode dari WhatsApp (pastikan gateway VPS bisa terhubung ke WA).'));
-      }, 25000);
-    })
-  ]);
+  const code = await entry.sock.requestPairingCode(cleanPhone);
   console.log(`[${deviceCode}] kode pairing didapatkan: ${code}`);
 
   // Laporkan pairing code ke api.php agar bisa ditarik oleh Flutter app
@@ -344,9 +328,8 @@ async function requestPairingCode(deviceCode, phoneNumber) {
 async function requestQr(deviceCode) {
   const entry = sessions.get(deviceCode);
   if (entry && entry.sock) {
+    // Tidak ada API langsusng; reconnect akan trigger QR baru.
     await restart(deviceCode);
-  } else {
-    await start(deviceCode, deviceCode);
   }
 }
 
