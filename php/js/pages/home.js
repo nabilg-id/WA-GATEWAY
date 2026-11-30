@@ -374,11 +374,13 @@ PageHome.switchTab = function (tab) {
   }
 };
 
-PageHome.loadSuperadmin = function () {
+PageHome.loadSuperadmin = function (silent) {
   const pane = $id('homeSuperadminPane');
-  if (!pane) return;
-  renderInto(pane, loadingState('Memuat Dashboard Superadmin...'));
-  Promise.all([
+  if (!pane) return Promise.resolve();
+  if (!silent) {
+    renderInto(pane, loadingState('Memuat Dashboard Superadmin...'));
+  }
+  return Promise.all([
     Api.accounts(),
     Api.get('/superadmin/overview').catch(function () { return null; })
   ]).then(function (results) {
@@ -393,10 +395,12 @@ PageHome.loadSuperadmin = function () {
     });
     PageHome.saUsers = arr;
     PageHome.saOverview = ov || { users_today: 0, messages_today: 0, devices_connected: 0, chart_7d: [] };
-    PageHome.saPage = 1;
+    if (!silent) PageHome.saPage = 1;
     PageHome.renderSuperadmin();
   }).catch(function (err) {
-    renderInto(pane, errorState(err, PageHome.loadSuperadmin));
+    if (!silent) {
+      renderInto(pane, errorState(err, PageHome.loadSuperadmin));
+    }
   });
 };
 

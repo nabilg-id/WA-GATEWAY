@@ -171,7 +171,7 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
                    sent_today DESC,
                    d.last_seen_at DESC,
                    d.id DESC
-          LIMIT 24"
+          LIMIT 100"
     );
     foreach ($devItems as $idx => $dv) {
         $devItems[$idx]['pretty_phone'] = !empty($dv['phone_number'])
