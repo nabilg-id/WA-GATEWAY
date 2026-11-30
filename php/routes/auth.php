@@ -102,7 +102,14 @@ $R->post('/api/v1/auth/register', function (array $p): void {
     $birthDate = isset($body['birth_date']) ? trim((string) $body['birth_date']) : null;
     $ip        = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 
-    $res = Auth::register($username, $password, $fullName, $gender, $birthDate, $phone);
+    try {
+        $res = Auth::register($username, $password, $fullName, $gender, $birthDate, $phone);
+    } catch (\Throwable $e) {
+        ApiResponse::fail('Terjadi kesalahan pada server.', 500, [
+            'debug' => $e->getMessage(),
+            'file'  => basename($e->getFile()) . ':' . $e->getLine(),
+        ]);
+    }
 
     if (!$res['ok']) {
         if ($res['fields'] !== []) {
