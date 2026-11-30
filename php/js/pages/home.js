@@ -76,10 +76,15 @@ const PageHome = {
       ]),
       mount: function () {
         if (isSuper && PageHome.activeTab === 'superadmin') {
-          PageHome.loadSuperadmin();
+          PageHome.loadSuperadmin(false);
         }
         PageHome.load();
-        return startPolling(PageHome.load, 10000);
+        return startPolling(function () {
+          if (isSuper && PageHome.activeTab === 'superadmin') {
+            return Promise.all([PageHome.load(), PageHome.loadSuperadmin(true)]);
+          }
+          return PageHome.load();
+        }, 10000);
       }
     };
   },
