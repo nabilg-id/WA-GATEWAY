@@ -805,6 +805,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void _openConnectModal(DeviceModel device) {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _ConnectDeviceSheet(
@@ -1156,6 +1157,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
   bool _isQrLoading = true;
   String? _qrImageBase64;
   String? _qrStatus;
+  String? _qrNote;
   String? _qrError;
 
   Timer? _pairingPollTimer;
@@ -1260,6 +1262,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
       setState(() {
         _qrImageBase64 = data['qr'];
         _qrStatus = newStatus;
+        _qrNote = data['note']?.toString();
         _qrError = null;
         _isQrLoading = false;
       });
@@ -1313,11 +1316,22 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
               _pairingCode = check['data']['code'].toString();
               _isPairingLoading = false;
             });
-          } else if (attempts >= 10) {
+          } else if (check['ok'] == true &&
+              check['data']?['error'] != null &&
+              check['data']['error'].toString().trim().isNotEmpty) {
             timer.cancel();
             setState(() {
               _isPairingLoading = false;
-              _pairingError = 'devices.pairing_timeout'.tr();
+              _pairingError = check['data']['error'].toString();
+            });
+          } else if (attempts >= 20) {
+            timer.cancel();
+            final note = check['data']?['note']?.toString();
+            setState(() {
+              _isPairingLoading = false;
+              _pairingError = (note != null && note.isNotEmpty)
+                  ? '${'devices.pairing_timeout'.tr()}\n($note)'
+                  : 'devices.pairing_timeout'.tr();
             });
           }
         });
@@ -1575,6 +1589,14 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
               ),
             ],
           ),
+          if (_qrNote != null && _qrNote!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              _qrNote!,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, color: Colors.amber.shade700, fontWeight: FontWeight.w600),
+            ),
+          ],
           const SizedBox(height: 16),
 
           // Panduan Scan di HP

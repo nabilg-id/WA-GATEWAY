@@ -569,8 +569,10 @@ $R->get('/api/v1/devices/{id}/qr', function (array $p): void {
     }
 
     if (empty($device['qr_data_url'])) {
-        // Jika device berstatus disconnected dan belum ada session aktif / QR, otomatis jadwalkan restart_session
-        if ($device['status'] === 'disconnected' || $device['status'] === 'initializing') {
+        $st = (string) ($device['status'] ?? 'disconnected');
+        $staleConnecting = ($st === 'connecting' && !empty($device['updated_at']) && strtotime((string) $device['updated_at']) < (time() - 20));
+        // Jika device belum ada session aktif / QR (atau nyangkut di connecting > 20s), jadwalkan restart_session
+        if ($st === 'disconnected' || $st === 'initializing' || $staleConnecting) {
             $existing = Db::fetchValue(
                 "SELECT COUNT(*) FROM command_queue WHERE device_code = ? AND command IN ('restart_session', 'create_session') AND status = 'pending'",
                 [$device['device_code']]
@@ -581,10 +583,14 @@ $R->get('/api/v1/devices/{id}/qr', function (array $p): void {
         }
 
         ApiResponse::ok([
-            'device_id' => (int) $device['id'],
-            'qr'        => null,
-            'status'    => $device['status'],
-            'message'   => 'QR Code sedang disiapkan oleh sistem. Silakan tunggu beberapa detik.',
+            'device_id'    => (int) $device['id'],
+            'qr'           => null,
+            'status'       => $device['status'],
+            'note'         => $device['gateway_status_note'] ?? null,
+            'last_seen_at' => $device['last_seen_at'] ?? null,
+            'message'      => !empty($device['gateway_status_note'])
+                ? (string) $device['gateway_status_note']
+                : 'QR Code sedang disiapkan oleh sistem. Silakan tunggu beberapa detik.',
         ]);
     }
 
@@ -593,6 +599,8 @@ $R->get('/api/v1/devices/{id}/qr', function (array $p): void {
         'device_code'  => $device['device_code'],
         'qr'           => $device['qr_data_url'],
         'status'       => $device['status'],
+        'note'         => $device['gateway_status_note'] ?? null,
+        'last_seen_at' => $device['last_seen_at'] ?? null,
         'qr_updated_at'=> $device['qr_updated_at'],
     ]);
 });
@@ -625,6 +633,10 @@ $R->post('/api/v1/devices/{id}/pairing-code', function (array $p): void {
         }
     }
 
+    // Reset pairing code lama agar polling tidak membaca kode usang
+    $skey = 'PAIRING_CODE_' . $device['id'];
+    Settings::set($skey, '');
+
     // Masukkan command refresh_qr dengan action pairing_code ke command_queue
     // Catatan: Pakai 'refresh_qr' agar kompatibel dengan ENUM MySQL tanpa perlu ALTER TABLE di cPanel
     $cmdId = Repo::commands()->enqueue($device['device_code'], 'refresh_qr', [
@@ -633,23 +645,12 @@ $R->post('/api/v1/devices/{id}/pairing-code', function (array $p): void {
         'requested_by' => 'dashboard',
     ]);
 
-    // Cek apakah pairing code sudah ada
-    $code = null;
-    $skey = 'PAIRING_CODE_' . $device['id'];
-    $stored = (string) Settings::get($skey, '');
-    if ($stored !== '') {
-        $parsed = json_decode($stored, true);
-        if (is_array($parsed) && !empty($parsed['code']) && (time() - ($parsed['created_at'] ?? 0)) < 120) {
-            $code = $parsed['code'];
-        }
-    }
-
     ApiResponse::ok([
         'device_id'    => (int) $device['id'],
         'command_id'   => $cmdId,
         'phone_number' => $phone,
-        'code'         => $code,
-        'message'      => $code ? 'Kode pairing WhatsApp berhasil dibuat.' : 'Permintaan kode dikirim ke gateway, silakan tunggu beberapa detik.',
+        'code'         => null,
+        'message'      => 'Permintaan kode dikirim ke gateway, silakan tunggu beberapa detik.',
     ]);
 });
 
@@ -673,12 +674,30 @@ $R->get('/api/v1/devices/{id}/pairing-code', function (array $p): void {
         }
     }
 
+    $cmdError = null;
+    if ($code === null) {
+        try {
+            $lastCmd = Db::fetchOne(
+                "SELECT status, error_message FROM command_queue
+                 WHERE device_code = ? AND command IN ('refresh_qr', 'request_pairing_code')
+                 ORDER BY id DESC LIMIT 1",
+                [$device['device_code']]
+            );
+            if ($lastCmd && ($lastCmd['status'] ?? '') === 'failed' && !empty($lastCmd['error_message'])) {
+                $cmdError = (string) $lastCmd['error_message'];
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
     ApiResponse::ok([
         'device_id' => (int) $device['id'],
         'name'      => $device['name'] ?? null,
         'code'      => $code,
         'phone'     => $phone,
         'status'    => $device['status'],
+        'note'      => $device['gateway_status_note'] ?? null,
+        'error'     => $cmdError,
     ]);
 });
 
