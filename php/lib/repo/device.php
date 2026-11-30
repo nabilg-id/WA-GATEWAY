@@ -36,22 +36,79 @@ final class DeviceRepo
         }
 
         $cut = date('Y-m-d H:i:s', time() - max(30, $graceSec));
+        $extCut = date('Y-m-d H:i:s', time() - 2700); // 45 menit untuk sesi tab WhatsApp Web (Chrome Extension)
 
-        // Hanya status yang MELETAHKAN koneksi. 'disconnected'/'failed'
-        // sudah jujur, jadi tidak perlu disentuh.
-        //
-        // Penting: Db::query() mengembalikan PDOStatement, BUKAN jumlah baris.
-        // Cast langsung ke int menghasilkan 1/0 yang tidak berguna plus PHP
-        // notice "Object of class PDOStatement could not be converted to int".
-        return Db::query(
+        $c1 = Db::query(
             "UPDATE devices
                 SET status = 'offline',
                     gateway_status_note = 'Koneksi server gateway terputus (offline). Perangkat menunggu sinkronisasi ulang.'
               WHERE deleted_at IS NULL
+                AND device_code NOT LIKE 'CHROME_EXT%'
                 AND status IN ('connected', 'connecting', 'waiting_scan', 'initializing', 'reconnecting')
                 AND (last_seen_at IS NULL OR last_seen_at < ?)",
             [$cut]
         )->rowCount();
+
+        $c2 = Db::query(
+            "UPDATE devices
+                SET status = 'offline',
+                    gateway_status_note = 'Tab WhatsApp Web (Ekstensi Chrome) sedang tidak aktif.'
+              WHERE deleted_at IS NULL
+                AND device_code LIKE 'CHROME_EXT%'
+                AND status = 'connected'
+                AND (last_seen_at IS NULL OR last_seen_at < ?)",
+            [$extCut]
+        )->rowCount();
+
+        return $c1 + $c2;
+    }
+
+    /**
+     * Daftarkan atau segarkan heartbeat device virtual Ekstensi Chrome milik user.
+     * Mengembalikan devices.id (0 jika gagal).
+     */
+    public function touchExtensionDevice(int $userId, ?string $phone = null): int
+    {
+        if ($userId <= 0) {
+            return 0;
+        }
+        $extDevCode = 'CHROME_EXT_' . $userId;
+        $now = date('Y-m-d H:i:s');
+        $cleanPhone = null;
+        if ($phone !== null && trim($phone) !== '') {
+            $cleanPhone = Validate::normalizePhone($phone) ?: null;
+        }
+
+        try {
+            $existing = Db::fetchOne('SELECT id, phone_number FROM devices WHERE device_code = ? LIMIT 1', [$extDevCode]);
+            if ($existing === null) {
+                return (int) Db::insert('devices', [
+                    'device_code'         => $extDevCode,
+                    'name'                => 'WhatsApp Web (Chrome Ext)',
+                    'phone_number'        => $cleanPhone,
+                    'status'              => 'connected',
+                    'gateway_status_note' => 'Aktif di WhatsApp Web (Ekstensi Chrome)',
+                    'last_seen_at'        => $now,
+                    'created_by'          => $userId,
+                    'created_at'          => $now,
+                    'updated_at'          => $now,
+                ]);
+            }
+            $upd = [
+                'status'              => 'connected',
+                'gateway_status_note' => 'Aktif di WhatsApp Web (Ekstensi Chrome)',
+                'last_seen_at'        => $now,
+                'deleted_at'          => null,
+                'updated_at'          => $now,
+            ];
+            if ($cleanPhone !== null) {
+                $upd['phone_number'] = $cleanPhone;
+            }
+            Db::update('devices', (int) $existing['id'], $upd);
+            return (int) $existing['id'];
+        } catch (\Throwable $e) {
+            return 0;
+        }
     }
 
     /**
@@ -102,13 +159,29 @@ final class DeviceRepo
 
         Validate::dateRangeWhere($q, 'd.created_at', $where, $params);
         if (!empty($q['status'])) {
-            $where[] = 'd.status = ?';
-            $params[] = (string) $q['status'];
+            $st = (string) $q['status'];
+            if ($st === 'offline_group') {
+                $where[] = "d.status IN ('offline', 'disconnected', 'failed')";
+            } elseif ($st === 'waiting_group') {
+                $where[] = "d.status IN ('waiting_scan', 'initializing', 'connecting', 'reconnecting')";
+            } elseif ($st === 'judol') {
+                $where[] = 'EXISTS (SELECT 1 FROM users uj WHERE uj.id = d.created_by AND (uj.is_blocked_judol = 1 OR uj.judol_violation_count > 0))';
+            } else {
+                $where[] = 'd.status = ?';
+                $params[] = $st;
+            }
+        }
+        if (!empty($q['type'])) {
+            if ($q['type'] === 'chrome') {
+                $where[] = "d.device_code LIKE 'CHROME_EXT%'";
+            } elseif ($q['type'] === 'wa') {
+                $where[] = "d.device_code NOT LIKE 'CHROME_EXT%'";
+            }
         }
         if (!empty($q['search'])) {
-            $where[] = '(d.name LIKE ? OR d.device_code LIKE ? OR d.phone_number LIKE ?)';
+            $where[] = '(d.name LIKE ? OR d.device_code LIKE ? OR d.phone_number LIKE ? OR EXISTS (SELECT 1 FROM users ux WHERE ux.id = d.created_by AND (ux.username LIKE ? OR ux.full_name LIKE ?)))';
             $like = '%' . (string) $q['search'] . '%';
-            array_push($params, $like, $like, $like);
+            array_push($params, $like, $like, $like, $like, $like);
         }
 
         $whereSql = implode(' AND ', $where);
@@ -123,17 +196,41 @@ final class DeviceRepo
                     u.username AS owner_username,
                     u.full_name AS owner_name,
                     u.business_name AS owner_business,
+                    u.subscription_tier AS owner_tier,
                     (SELECT COUNT(*) FROM auto_replies r WHERE r.device_id = d.id AND r.is_active = 1) AS active_replies,
-                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out') AS message_count
+                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out') AS message_count,
+                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'in') AS message_in_count,
+                    (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out' AND DATE(m.created_at) = CURDATE()) AS message_today_count,
+                    (SELECT COUNT(*) FROM message_queue mq WHERE mq.device_code = d.device_code AND mq.status IN ('pending', 'processing')) AS queue_pending_count
              FROM devices d
              LEFT JOIN users u ON u.id = d.created_by
              WHERE {$whereSql}
-             ORDER BY d.id DESC
+             ORDER BY CASE
+                        WHEN d.status = 'connected' THEN 0
+                        WHEN d.status IN ('waiting_scan', 'initializing', 'connecting', 'reconnecting') THEN 1
+                        ELSE 2
+                      END ASC,
+                      d.id DESC
              " . Db::limit($limit, $offset),
             $params
         );
 
+        $judolOwnerMap = [];
+        try {
+            $jRows = Db::fetchAll('SELECT id, judol_violation_count, is_blocked_judol FROM users WHERE is_blocked_judol = 1 OR judol_violation_count > 0');
+            foreach ($jRows as $jr) {
+                $judolOwnerMap[(int) $jr['id']] = [
+                    'count'   => (int) ($jr['judol_violation_count'] ?? 0),
+                    'blocked' => (int) ($jr['is_blocked_judol'] ?? 0),
+                ];
+            }
+        } catch (\Throwable $e) {
+        }
+
         foreach ($rows as $i => $r) {
+            $ownerId = (int) ($r['created_by'] ?? 0);
+            $rows[$i]['owner_judol_count']   = $judolOwnerMap[$ownerId]['count'] ?? 0;
+            $rows[$i]['owner_blocked_judol'] = $judolOwnerMap[$ownerId]['blocked'] ?? 0;
             $rows[$i]['has_qr'] = !empty($r['qr_data_url']);
             $rows[$i]['pretty_phone'] = $r['phone_number'] !== null
                 ? Validate::prettyPhone((string) $r['phone_number'])

@@ -141,10 +141,43 @@ $R->post('/api/v1/settings/free-limit', function (array $p): void {
 
 $R->get('/api/v1/superadmin/overview', function (array $p): void {
     Auth::requireSuperAdmin();
+    try {
+        Repo::devices()->markStaleOffline();
+    } catch (\Throwable $e) {
+    }
 
     $usersToday = (int) Db::fetchValue('SELECT COUNT(*) FROM users WHERE DATE(created_at) = CURDATE()');
     $messagesToday = (int) Db::fetchValue("SELECT COUNT(*) FROM messages WHERE direction = 'out' AND DATE(created_at) = CURDATE()");
-    $devicesConnected = (int) Db::fetchValue("SELECT COUNT(*) FROM devices WHERE status = 'connected'");
+    $devicesTotal = (int) Db::fetchValue("SELECT COUNT(*) FROM devices WHERE deleted_at IS NULL");
+    $devicesConnected = (int) Db::fetchValue("SELECT COUNT(*) FROM devices WHERE deleted_at IS NULL AND status = 'connected'");
+    $devicesWaiting = (int) Db::fetchValue("SELECT COUNT(*) FROM devices WHERE deleted_at IS NULL AND status IN ('waiting_scan', 'initializing', 'connecting', 'reconnecting')");
+    $devicesOffline = max(0, $devicesTotal - $devicesConnected - $devicesWaiting);
+    $devicesChromeExt = (int) Db::fetchValue("SELECT COUNT(*) FROM devices WHERE deleted_at IS NULL AND device_code LIKE 'CHROME_EXT%'");
+    $queuePending = (int) Db::fetchValue("SELECT COUNT(*) FROM message_queue WHERE status IN ('pending', 'processing')");
+    $queueFailedToday = (int) Db::fetchValue("SELECT COUNT(*) FROM message_queue WHERE status = 'failed' AND DATE(created_at) = CURDATE()");
+
+    $devItems = Db::fetchAll(
+        "SELECT d.id, d.name, d.device_code, d.phone_number, d.status, d.last_seen_at,
+                u.username AS owner_username, u.full_name AS owner_name,
+                (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out' AND DATE(m.created_at) = CURDATE()) AS sent_today
+           FROM devices d
+           LEFT JOIN users u ON u.id = d.created_by
+          WHERE d.deleted_at IS NULL
+          ORDER BY CASE
+                     WHEN d.status = 'connected' THEN 0
+                     WHEN d.status IN ('waiting_scan', 'initializing', 'connecting', 'reconnecting') THEN 1
+                     ELSE 2
+                   END ASC,
+                   sent_today DESC,
+                   d.last_seen_at DESC,
+                   d.id DESC
+          LIMIT 24"
+    );
+    foreach ($devItems as $idx => $dv) {
+        $devItems[$idx]['pretty_phone'] = !empty($dv['phone_number'])
+            ? Validate::prettyPhone((string) $dv['phone_number'])
+            : null;
+    }
 
     $uRows = Db::fetchAll(
         "SELECT DATE(created_at) AS d, COUNT(*) AS c
@@ -180,9 +213,16 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
     }
 
     ApiResponse::ok([
-        'users_today'       => $usersToday,
-        'messages_today'    => $messagesToday,
-        'devices_connected' => $devicesConnected,
-        'chart_7d'          => $days,
+        'users_today'        => $usersToday,
+        'messages_today'     => $messagesToday,
+        'devices_total'      => $devicesTotal,
+        'devices_connected'  => $devicesConnected,
+        'devices_waiting'    => $devicesWaiting,
+        'devices_offline'    => $devicesOffline,
+        'devices_chrome_ext' => $devicesChromeExt,
+        'queue_pending'      => $queuePending,
+        'queue_failed_today' => $queueFailedToday,
+        'device_items'       => $devItems,
+        'chart_7d'           => $days,
     ]);
 });

@@ -17,6 +17,8 @@ const PageServers = {
   title: 'Pengaturan Server',
   sub: 'Manajemen VPS Node.js WhatsApp & Saklar Failover',
   servers: [],
+  filterQuery: '',
+  filterStatus: '',
   editingId: null,
 
   render: function () {
@@ -42,6 +44,32 @@ const PageServers = {
       ]),
 
       el('div', { class: 'card' }, [
+        el('div', { class: 'card-head' }, [
+          el('h3', { text: 'Daftar Server VPS' }),
+          el('div', { class: 'card-tools' }, [
+            el('input', {
+              type: 'search',
+              placeholder: 'Cari nama / IP / catatan...',
+              style: 'width:200px;',
+              oninput: function (e) { PageServers.filterQuery = e.target.value; PageServers.renderTable(); }
+            }),
+            el('select', {
+              'aria-label': 'Filter status server',
+              onchange: function (e) { PageServers.filterStatus = e.target.value; PageServers.renderTable(); }
+            }, [
+              el('option', { value: '', text: 'Semua Status' }),
+              el('option', { value: 'active', text: 'Active' }),
+              el('option', { value: 'standby', text: 'Standby' }),
+              el('option', { value: 'maintenance', text: 'Maintenance' }),
+              el('option', { value: 'offline', text: 'Offline' })
+            ]),
+            el('button', {
+              class: 'btn btn-sm',
+              type: 'button',
+              onclick: function () { PageServers.loadData(); }
+            }, [icon('refresh', 14), ' Refresh'])
+          ])
+        ]),
         el('div', { class: 'table-wrap' }, [
           el('table', { class: 'table table-stack', style: 'width:100%; border-collapse:collapse;' }, [
             el('thead', {}, [
@@ -87,17 +115,31 @@ const PageServers = {
     const tbody = document.getElementById('serverListBody');
     if (!tbody) return;
 
-    if (PageServers.servers.length === 0) {
+    const sq = String(PageServers.filterQuery || '').trim().toLowerCase();
+    const ss = String(PageServers.filterStatus || '').trim().toLowerCase();
+    const list = (PageServers.servers || []).filter(function (s) {
+      const st = String(s.status || 'standby').toLowerCase();
+      if (ss && st !== ss) return false;
+      if (sq) {
+        const hit = String(s.name || '').toLowerCase().indexOf(sq) !== -1
+          || String(s.host || '').toLowerCase().indexOf(sq) !== -1
+          || String(s.notes || '').toLowerCase().indexOf(sq) !== -1;
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    if (list.length === 0) {
       tbody.innerHTML = `
         <tr>
           <td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted, #64748b);">
-            Belum ada server VPS yang didaftarkan.
+            Tidak ada server VPS yang cocok.
           </td>
         </tr>`;
       return;
     }
 
-    tbody.innerHTML = PageServers.servers.map(function (s) {
+    tbody.innerHTML = list.map(function (s) {
       const isAct = Number(s.is_active) === 1;
 
       // Status badge warna

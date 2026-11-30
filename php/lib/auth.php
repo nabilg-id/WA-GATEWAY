@@ -417,26 +417,35 @@ final class Auth
      */
     public static function listAll(?array $viewer = null): array
     {
-        $sql   = 'SELECT id, username, full_name, role, subscription_tier, subscription_until, subscription_max_devices, subscription_max_users, status, created_at FROM users';
+        $sql   = 'SELECT * FROM users';
         $param = [];
         if ($viewer !== null && ($viewer['role'] ?? '') !== 'superadmin') {
             $id    = (int) ($viewer['id'] ?? 0);
             $sql  .= " WHERE id = ? OR (owner_id = ? AND role = 'operator')";
             $param = [$id, $id];
         }
-        $rows = Db::fetchAll($sql . ' ORDER BY username ASC', $param);
+        $rows = Db::fetchAll($sql . ' ORDER BY created_at DESC, id DESC', $param);
         return array_map(static function (array $r): array {
             return [
-                'id'         => (int) $r['id'],
-                'username'   => (string) $r['username'],
-                'full_name'  => $r['full_name'],
-                'role'       => (string) $r['role'],
-                'subscription_tier' => (string) ($r['subscription_tier'] ?? 'demo'),
-                'subscription_until'=> $r['subscription_until'] ?? null,
+                'id'                       => (int) $r['id'],
+                'username'                 => (string) $r['username'],
+                'full_name'                => $r['full_name'] ?? null,
+                'phone'                    => $r['phone'] ?? null,
+                'email'                    => $r['email'] ?? null,
+                'business_name'            => $r['business_name'] ?? null,
+                'gender'                   => $r['gender'] ?? null,
+                'birth_date'               => $r['birth_date'] ?? null,
+                'owner_id'                 => isset($r['owner_id']) && $r['owner_id'] !== null ? (int) $r['owner_id'] : null,
+                'role'                     => (string) $r['role'],
+                'subscription_tier'        => (string) ($r['subscription_tier'] ?? 'demo'),
+                'subscription_until'       => $r['subscription_until'] ?? null,
                 'subscription_max_devices' => (int) ($r['subscription_max_devices'] ?? 1),
                 'subscription_max_users'   => (int) ($r['subscription_max_users'] ?? 1),
-                'status'     => (string) $r['status'],
-                'created_at' => (string) $r['created_at'],
+                'status'                   => (string) $r['status'],
+                'judol_violation_count'    => (int) ($r['judol_violation_count'] ?? 0),
+                'is_blocked_judol'         => (int) ($r['is_blocked_judol'] ?? 0),
+                'blocked_reason'           => $r['blocked_reason'] ?? null,
+                'created_at'               => (string) ($r['created_at'] ?? ''),
             ];
         }, $rows);
     }
@@ -958,6 +967,26 @@ final class Auth
     /**
      * @return array<string,mixed>|null
      */
+    public static function isExtensionRequest(): bool
+    {
+        if (!empty($_SERVER['HTTP_X_EXTENSION_KEY']) || !empty($_SERVER['REDIRECT_HTTP_X_EXTENSION_KEY'])) {
+            return true;
+        }
+        $origin = strtolower(trim((string) ($_SERVER['HTTP_ORIGIN'] ?? '')));
+        if ($origin !== '' && strpos($origin, 'chrome-extension://') === 0) {
+            return true;
+        }
+        $clientPlat = strtolower(trim((string) ($_SERVER['HTTP_X_CLIENT_PLATFORM'] ?? '')));
+        if ($clientPlat === 'chrome-extension' || $clientPlat === 'extension') {
+            return true;
+        }
+        $appPlat = strtolower(trim((string) ($_SERVER['HTTP_X_APP_PLATFORM'] ?? '')));
+        if ($appPlat === 'chrome-extension' || $appPlat === 'extension') {
+            return true;
+        }
+        return false;
+    }
+
     public static function user(): ?array
     {
         if (self::$user !== null) {
@@ -975,12 +1004,21 @@ final class Auth
         $token = self::extractBearerToken();
         if ($token !== null) {
             $user = Db::fetchOne(
-                'SELECT id, username, full_name, avatar_url, role, owner_id, subscription_tier, subscription_until, trial_claimed_at, subscription_max_devices, subscription_max_users, status, last_login_at, created_at
+                'SELECT id, username, full_name, phone, avatar_url, role, owner_id, subscription_tier, subscription_until, trial_claimed_at, subscription_max_devices, subscription_max_users, status, last_login_at, created_at
                  FROM users WHERE api_token = ? AND status = ? LIMIT 1',
                 [$token, 'active']
             );
 
             $user = $user === null ? null : self::paketEfektif($user);
+            if ($user !== null && self::isExtensionRequest() && class_exists('Repo')) {
+                try {
+                    Repo::devices()->touchExtensionDevice(
+                        (int) $user['id'],
+                        !empty($user['phone']) ? (string) $user['phone'] : null
+                    );
+                } catch (\Throwable $e) {
+                }
+            }
             self::$user = $user;
             return $user;
         }
@@ -988,7 +1026,7 @@ final class Auth
         $uid = $_SESSION['user_id'] ?? null;
         if ($uid !== null) {
             $user = Db::fetchOne(
-                'SELECT id, username, full_name, avatar_url, role, owner_id, subscription_tier, subscription_until, trial_claimed_at, subscription_max_devices, subscription_max_users, status, last_login_at, created_at
+                'SELECT id, username, full_name, phone, avatar_url, role, owner_id, subscription_tier, subscription_until, trial_claimed_at, subscription_max_devices, subscription_max_users, status, last_login_at, created_at
                  FROM users WHERE id = ? AND status = ? LIMIT 1',
                 [$uid, 'active']
             );
@@ -1113,7 +1151,40 @@ final class Auth
     {
         $u = self::user();
         if ($u === null) {
+            if (self::isExtensionRequest()) {
+                ApiResponse::fail('Token lisensi tidak valid atau kuota paket Free telah habis. Silakan login ulang atau Upgrade ke Paket Pro.', 401);
+            }
             ApiResponse::unauthorized();
+        }
+        if (self::isExtensionRequest() && !self::hasProAccess($u) && class_exists('RateLimit')) {
+            $reqUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+            $allowPass = (
+                strpos($reqUri, '/auth/') !== false
+                || strpos($reqUri, '/billing/') !== false
+                || strpos($reqUri, '/extension/heartbeat') !== false
+                || strpos($reqUri, '/blast/extension-report') !== false
+            );
+            if (!$allowPass) {
+                $qStats = RateLimit::getQuotaStats($u);
+                if ((int) ($qStats['remaining'] ?? 1) <= 0) {
+                    if (class_exists('ApiToken')) {
+                        try {
+                            ApiToken::rotate((int) $u['id']);
+                        } catch (\Throwable $e) {
+                        }
+                    }
+                    $lim = (int) ($qStats['limit'] ?? 10);
+                    ApiResponse::fail(
+                        'Kuota paket Free (' . $lim . ' pesan) sudah habis - token lisensi tidak valid lagi. Silakan Upgrade ke Paket Pro.',
+                        403,
+                        [
+                            'upgrade_required' => true,
+                            'quota'            => $qStats,
+                            'checkout_url'     => 'https://wablast.mikro.co.id/app/checkout.php',
+                        ]
+                    );
+                }
+            }
         }
         return $u;
     }

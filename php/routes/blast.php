@@ -110,11 +110,77 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
 });
 
 // ---------------------------------------------------------------------------
+// POST /api/v1/extension/heartbeat - Segarkan status Online device Ekstensi Chrome & ambil kuota
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/extension/heartbeat', function (array $p): void {
+    $user = Auth::require();
+    $body = Validate::body();
+    $phone = Validate::str($body, 'phone', '');
+    $devId = Repo::devices()->touchExtensionDevice((int) $user['id'], $phone !== '' ? $phone : ($user['phone'] ?? null));
+    $quota = RateLimit::getQuotaStats($user);
+
+    ApiResponse::ok([
+        'device_id' => $devId,
+        'status'    => 'connected',
+        'quota'     => $quota,
+    ]);
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/extension/precheck-send - Validasi kuota dinamis & filter judol sebelum Ekstensi mengirim pesan
+// ---------------------------------------------------------------------------
+$R->post('/api/v1/extension/precheck-send', function (array $p): void {
+    $user = Auth::require();
+    $body = Validate::body();
+
+    $count = max(1, Validate::int($body, 'count', 1));
+    $text  = Validate::str($body, 'text', '');
+    $phone = Validate::str($body, 'phone', '');
+
+    Repo::devices()->touchExtensionDevice((int) $user['id'], $phone !== '' ? $phone : ($user['phone'] ?? null));
+
+    if ($text !== '' && class_exists('ContentGuard')) {
+        ContentGuard::assertSafe($text, $user, 'chrome_extension');
+    }
+
+    $check = RateLimit::checkTotalQuota($user, null, $count);
+    if (!$check['allowed']) {
+        ApiResponse::fail($check['reason'], 403, [
+            'upgrade_required' => true,
+            'quota'            => $check['stats'] ?? RateLimit::getQuotaStats($user),
+            'checkout_url'     => 'https://wablast.mikro.co.id/app/checkout.php',
+        ]);
+    }
+
+    ApiResponse::ok([
+        'allowed' => true,
+        'quota'   => $check['stats'] ?? RateLimit::getQuotaStats($user),
+    ]);
+});
+
+// ---------------------------------------------------------------------------
 // POST /api/v1/blast/extension-report - Catat hasil blast dari Ekstensi Chrome
 // ---------------------------------------------------------------------------
 $R->post('/api/v1/blast/extension-report', function (array $p): void {
     $user = Auth::require();
     $body = Validate::body();
+
+    if (!Auth::hasProAccess($user)) {
+        $beforeQuota = RateLimit::getQuotaStats($user);
+        if ((int) ($beforeQuota['remaining'] ?? 1) <= 0) {
+            ApiToken::rotate((int) $user['id']);
+            $lim = (int) ($beforeQuota['limit'] ?? 10);
+            ApiResponse::fail(
+                'Kuota paket Free (' . $lim . ' pesan) sudah habis - token lisensi tidak valid lagi. Silakan Upgrade ke Paket Pro.',
+                403,
+                [
+                    'upgrade_required' => true,
+                    'quota'            => $beforeQuota,
+                    'checkout_url'     => 'https://wablast.mikro.co.id/app/checkout.php',
+                ]
+            );
+        }
+    }
 
     $name          = Validate::str($body, 'name', 'Blast Ekstensi ' . date('d M Y H:i'));
     $message       = Validate::str($body, 'message', '');
@@ -122,33 +188,21 @@ $R->post('/api/v1/blast/extension-report', function (array $p): void {
     $sentCount     = max(0, Validate::int($body, 'sent_count', 0));
     $failedCount   = max(0, Validate::int($body, 'failed_count', 0));
     $recipients    = is_array($body['recipients'] ?? null) ? $body['recipients'] : [];
+    $senderPhone   = Validate::str($body, 'sender_phone', '');
     $now           = date('Y-m-d H:i:s');
 
-    // 0. Pastikan device virtual Ekstensi Chrome terdaftar untuk user ini agar terdeteksi di menu Devices
-    $extDevCode = 'CHROME_EXT_' . (int) $user['id'];
-    try {
-        $existingDev = Db::fetchOne('SELECT id FROM devices WHERE device_code = ? LIMIT 1', [$extDevCode]);
-        if ($existingDev === null) {
-            Db::insert('devices', [
-                'device_code' => $extDevCode,
-                'name'        => 'WhatsApp Web (Ekstensi)',
-                'status'      => 'connected',
-                'created_by'  => (int) $user['id'],
-                'created_at'  => $now,
-                'updated_at'  => $now,
-            ]);
-        } else {
-            Db::update('devices', (int) $existingDev['id'], [
-                'status'     => 'connected',
-                'updated_at' => $now,
-            ]);
-        }
-    } catch (Throwable $e) {
-        // Jangan gagalkan laporan blast jika upsert device opsional gagal
+    if ($message !== '' && class_exists('ContentGuard')) {
+        ContentGuard::assertSafe($message, $user, 'chrome_extension');
     }
 
-    // 1 & 2. Simpan kampanye, penerima, dan auto-upsert kontak secara atomik dalam transaksi DB
-    $campaignId = Db::transaction(static function () use ($name, $message, $totalContacts, $sentCount, $failedCount, $recipients, $now, $user): int {
+    // 0. Pastikan device virtual Ekstensi Chrome terdaftar & aktif (last_seen_at = NOW())
+    $extDevId = Repo::devices()->touchExtensionDevice(
+        (int) $user['id'],
+        $senderPhone !== '' ? $senderPhone : ($user['phone'] ?? null)
+    );
+
+    // 1 & 2. Simpan kampanye, penerima, log messages (untuk kuota & grafik), dan auto-upsert kontak
+    $campaignId = Db::transaction(static function () use ($name, $message, $totalContacts, $sentCount, $failedCount, $recipients, $now, $user, $extDevId): int {
         $cid = (int) Db::insert('broadcast_campaigns', [
             'name'            => $name,
             'device_code'     => 'CHROME_EXT',
@@ -162,6 +216,7 @@ $R->post('/api/v1/blast/extension-report', function (array $p): void {
             'updated_at'      => $now,
         ]);
 
+        $loggedMessages = 0;
         foreach ($recipients as $r) {
             if (!is_array($r)) continue;
             $rawPhone = (string) ($r['phone_number'] ?? ($r['phone'] ?? ''));
@@ -182,7 +237,42 @@ $R->post('/api/v1/blast/extension-report', function (array $p): void {
             ]);
 
             $jid = $phone . '@s.whatsapp.net';
+            if ($status === 'sent' && $extDevId > 0) {
+                Db::insert('messages', [
+                    'device_id'    => $extDevId,
+                    'direction'    => 'out',
+                    'sender_jid'   => 'chrome_ext@s.whatsapp.net',
+                    'chat_jid'     => $jid,
+                    'sender_phone' => $phone,
+                    'sender_name'  => $rName !== '' ? $rName : null,
+                    'text'         => $message !== '' ? $message : '[Blast Chrome Extension]',
+                    'message_type' => 'text',
+                    'source'       => 'broadcast',
+                    'status'       => 'sent',
+                    'created_at'   => $sentAt,
+                ]);
+                $loggedMessages++;
+            }
+
             Repo::contacts()->importUpsert($phone, $jid, $rName, '', $now, (int) $user['id']);
+        }
+
+        // Fallback jika recipients array kosong tapi sentCount > 0 (agar kuota tetap tercatat jujur)
+        if ($loggedMessages === 0 && $sentCount > 0 && $extDevId > 0) {
+            $cap = min($sentCount, 500);
+            for ($k = 0; $k < $cap; $k++) {
+                Db::insert('messages', [
+                    'device_id'    => $extDevId,
+                    'direction'    => 'out',
+                    'sender_jid'   => 'chrome_ext@s.whatsapp.net',
+                    'chat_jid'     => 'ext_recipient@s.whatsapp.net',
+                    'text'         => $message !== '' ? $message : '[Blast Chrome Extension]',
+                    'message_type' => 'text',
+                    'source'       => 'broadcast',
+                    'status'       => 'sent',
+                    'created_at'   => $now,
+                ]);
+            }
         }
 
         return $cid;
@@ -195,12 +285,21 @@ $R->post('/api/v1/blast/extension-report', function (array $p): void {
         'failed_count'   => $failedCount,
     ]);
 
+    $afterQuota = RateLimit::getQuotaStats($user);
+    $quotaLocked = false;
+    if (!Auth::hasProAccess($user) && (int) ($afterQuota['remaining'] ?? 1) <= 0) {
+        ApiToken::rotate((int) $user['id']);
+        $quotaLocked = true;
+    }
+
     ApiResponse::ok([
         'campaign_id'    => $campaignId,
         'name'           => $name,
         'total_contacts' => $totalContacts,
         'sent_count'     => $sentCount,
         'failed_count'   => $failedCount,
+        'quota'          => $afterQuota,
+        'quota_locked'   => $quotaLocked,
     ], null, 201);
 });
 

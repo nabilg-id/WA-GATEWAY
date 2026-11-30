@@ -67,8 +67,8 @@ $R->post('/api/v1/billing/webhook', function (array $p): void {
             $days = ($plan === 'yearly') ? 365 : 30;
             $tier = ($plan === 'lifetime') ? 'lifetime' : 'pro';
 
-            $maxDev = ($tier === 'pro' || $tier === 'lifetime') ? 5 : 1;
-            $maxUsr = ($tier === 'pro' || $tier === 'lifetime') ? 10 : 1;
+            $maxDev = ($plan === 'yearly' || $tier === 'lifetime') ? 5 : (($tier === 'pro') ? 3 : 1);
+            $maxUsr = ($plan === 'yearly' || $tier === 'lifetime') ? 30 : (($tier === 'pro') ? 10 : 1);
 
             if ($tier === 'lifetime') {
                 Db::query(
@@ -270,8 +270,8 @@ $R->get('/api/v1/billing/status/{orderId}', function (array $p): void {
                     );
                     $days = ($inv['plan'] === 'yearly') ? 365 : 30;
                     $tier = ($inv['plan'] === 'lifetime') ? 'lifetime' : 'pro';
-                    $maxDev = ($tier === 'pro' || $tier === 'lifetime') ? 5 : 1;
-                    $maxUsr = ($tier === 'pro' || $tier === 'lifetime') ? 10 : 1;
+                    $maxDev = ($inv['plan'] === 'yearly' || $tier === 'lifetime') ? 5 : (($tier === 'pro') ? 3 : 1);
+                    $maxUsr = ($inv['plan'] === 'yearly' || $tier === 'lifetime') ? 30 : (($tier === 'pro') ? 10 : 1);
                     if ($tier === 'lifetime') {
                         Db::query(
                             'UPDATE users SET subscription_tier = ?, subscription_until = NULL, subscription_max_devices = GREATEST(subscription_max_devices, ?), subscription_max_users = GREATEST(subscription_max_users, ?) WHERE id = ?',

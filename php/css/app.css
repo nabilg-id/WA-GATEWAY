@@ -695,10 +695,11 @@ html:not([data-role="superadmin"]) .hanya-superadmin {
 .blast-filters input[type="search"] { width: 200px; }
 .blast-filters select { width: auto; min-width: 120px; padding: 7px 10px; font-size: 0.82rem; }
 
-.grid { display: grid; gap: 16px; }
+.grid, .grid-2, .grid-3, .grid-4, .grid-5 { display: grid; gap: 16px; }
+.grid > *, .grid-2 > *, .grid-3 > *, .grid-4 > *, .grid-5 > * { min-width: 0; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 .grid-3 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.grid-4 { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.grid-4 { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
 /* Lima kotak kecil (Antrean, Jadwal): berjajar lalu turun sendiri. */
 .grid-5 { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 
@@ -1505,11 +1506,11 @@ td.actions .btn { margin-left: 5px; }
 }
 
 @media (max-width: 560px) {
-  .grid-4 { grid-template-columns: repeat(2, 1fr); }
-  /* Tiga kartu tetap satu baris; 2 kolom membuat kartu ketiga sendirian. */
-  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .grid-3 .stat { padding: 12px; }
-  .grid-3 .stat .stat-label { font-size: 0.75rem; letter-spacing: 0.04em; }
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+  .grid-2 { grid-template-columns: 1fr; gap: 12px; }
+  .grid-3 .stat, .grid-4 .stat { padding: 12px; }
+  .grid-3 .stat .stat-label, .grid-4 .stat .stat-label { font-size: 0.75rem; letter-spacing: 0.03em; }
   .grid-3 .stat .stat-note { display: none; }
   .stat .stat-value { font-size: 1.4rem; }
   .page-action .btn { width: 100%; }

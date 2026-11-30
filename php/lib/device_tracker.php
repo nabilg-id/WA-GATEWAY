@@ -185,6 +185,17 @@ class DeviceTracker
             $browser = 'WebView';
         }
 
+        $clientPlat = strtolower(trim((string) ($_SERVER['HTTP_X_CLIENT_PLATFORM'] ?? '')));
+        $originHdr  = strtolower(trim((string) ($_SERVER['HTTP_ORIGIN'] ?? '')));
+        if (
+            !empty($_SERVER['HTTP_X_EXTENSION_KEY'])
+            || $clientPlat === 'chrome-extension'
+            || $clientPlat === 'extension'
+            || strpos($originHdr, 'chrome-extension://') === 0
+        ) {
+            $browser = 'Chrome Extension';
+        }
+
         // Device Model
         $model = $chModel !== '' ? $chModel : 'Unknown';
         if ($model === 'Unknown') {

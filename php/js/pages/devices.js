@@ -8,6 +8,10 @@ function devicesQuery() {
   const s = $id('devSearch');
   const text = s ? String(s.value || '').trim() : '';
   if (text) q.search = text;
+  const st = $id('devStatusFilter');
+  if (st && st.value) q.status = st.value;
+  const tp = $id('devTypeFilter');
+  if (tp && tp.value) q.type = tp.value;
   return Object.assign(q, readDateFilter('devFrom', 'devTo'));
 }
 
@@ -134,7 +138,40 @@ const PageDevices = {
               id: 'devSearch', placeholder: 'Cari nama, device code, atau nomor...', label: 'Cari device',
               onSearch: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
             }),
+            el('select', {
+              id: 'devStatusFilter',
+              'aria-label': 'Filter status device',
+              onchange: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
+            }, [
+              el('option', { value: '', text: 'Semua Status' }),
+              el('option', { value: 'connected', text: 'Terhubung (Online)' }),
+              el('option', { value: 'waiting_group', text: 'Menunggu QR / Sync' }),
+              el('option', { value: 'offline_group', text: 'Offline / Terputus' }),
+              (typeof WagwStore !== 'undefined' && WagwStore.user && WagwStore.user.role === 'superadmin')
+                ? el('option', { value: 'judol', text: '⚠ Terindikasi Judol' })
+                : null
+            ]),
+            el('select', {
+              id: 'devTypeFilter',
+              'aria-label': 'Filter tipe device',
+              onchange: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
+            }, [
+              el('option', { value: '', text: 'Semua Tipe' }),
+              el('option', { value: 'wa', text: 'WhatsApp QR' }),
+              el('option', { value: 'chrome', text: 'Ekstensi Chrome' })
+            ]),
             dateFilterGroup('devFrom', 'devTo', function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }, 'Filter Riwayat Device'),
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () {
+                ['devSearch', 'devStatusFilter', 'devTypeFilter', 'devFrom', 'devTo'].forEach(function (id) {
+                  const node = $id(id);
+                  if (node) node.value = '';
+                });
+                PageDevices.paging.offset = 0;
+                PageDevices.refresh();
+              }
+            }, 'Reset'),
             el('button', {
               class: 'btn btn-primary btn-sm hanya-admin', type: 'button', onclick: openAddDevice
             }, [icon('plus', 14), el('span', { class: 'btn-text', text: 'Buat Device' })]),
@@ -168,14 +205,16 @@ const PageDevices = {
             if (!d) continue;
             sig += (d.id || '') + ':' + (d.status || '') + ':' + (d.name || '') + ':' +
                    (d.pretty_phone || d.phone_number || '') + ':' + (d.last_seen_at || '') + ':' +
-                   (d.active_replies || 0) + ':' + (d.message_count || 0) + ':' + (d.gateway_status_note || '') + ';';
+                   (d.active_replies || 0) + ':' + (d.message_count || 0) + ':' +
+                   (d.message_today_count || 0) + ':' + (d.message_in_count || 0) + ':' +
+                   (d.queue_pending_count || 0) + ':' + (d.gateway_status_note || '') + ';';
           }
           return sig;
         }
 
         function getStatsSig(items) {
           const c = deviceCounts(items);
-          return c.online + ':' + c.offline + ':' + c.total;
+          return c.online + ':' + c.waiting + ':' + c.offline + ':' + c.chrome + ':' + c.total;
         }
 
         let lastTableSig = getTableSig(rows, (res && res.total) || 0);
@@ -286,16 +325,20 @@ const PageDevices = {
 function deviceCounts(rows) {
   const list = Array.isArray(rows) ? rows : [];
   const online = list.filter(function (d) { return d && d.status === 'connected'; }).length;
-  return { online: online, offline: list.length - online, total: list.length };
+  const waiting = list.filter(function (d) { return d && TRANSITIONAL_STATUS.indexOf(d.status) !== -1; }).length;
+  const chrome = list.filter(function (d) { return d && String(d.device_code || '').indexOf('CHROME_EXT') === 0; }).length;
+  const offline = Math.max(0, list.length - online - waiting);
+  return { online: online, waiting: waiting, offline: offline, chrome: chrome, total: list.length };
 }
 
 function deviceStatsGrid(rows) {
   const c = deviceCounts(rows);
-  return el('div', { class: 'grid grid-3', style: 'margin-bottom:18px' }, [
-    statCard('Online Devices', c.online, 'siap kirim pesan', 'device', 'accent'),
-    statCard('Offline Devices', c.offline, 'perlu scan QR / restart', 'device',
-             c.offline > 0 ? 'warn' : ''),
-    statCard('Total Devices', c.total, '', 'device', '')
+  const waCount = Math.max(0, c.total - c.chrome);
+  return el('div', { class: 'grid grid-4', style: 'margin-bottom:18px' }, [
+    statCard('Online (Siap Kirim)', c.online, 'terhubung aktif', 'device', 'accent'),
+    statCard('Menunggu QR / Sync', c.waiting, 'sedang menyambung / scan', 'device', c.waiting > 0 ? 'warn' : ''),
+    statCard('Offline / Terputus', c.offline, 'perlu scan QR / restart', 'device', c.offline > 0 ? 'danger' : ''),
+    statCard('Total Devices', c.total, waCount + ' WA QR · ' + c.chrome + ' Chrome Ext', 'device', '')
   ]);
 }
 
@@ -364,9 +407,17 @@ function deviceRow(d) {
   if (isSuper) {
     const ownerName = d.owner_name || d.owner_username || 'Tanpa Pemilik';
     const ownerSub = d.owner_business ? ' (' + d.owner_business + ')' : (d.owner_username ? ' @' + d.owner_username : '');
-    ownerBadge = el('div', { class: 'cell-sub', style: 'color:#0284c7;font-weight:600;margin-top:2px;' }, [
-      icon('user', 12),
-      ' ' + ownerName + ownerSub
+    const tierLbl = d.owner_tier ? ' [' + String(d.owner_tier).toUpperCase() + ']' : '';
+    const isOwnerJudol = Number(d.owner_blocked_judol || 0) === 1 || Number(d.owner_judol_count || 0) > 0;
+    ownerBadge = el('div', {}, [
+      el('div', { class: 'cell-sub', style: 'color:#0284c7;font-weight:600;margin-top:2px;' }, [
+        icon('user', 12),
+        ' ' + ownerName + ownerSub + tierLbl
+      ]),
+      isOwnerJudol ? el('div', {
+        style: 'margin-top:3px;display:inline-block;padding:1px 7px;border-radius:6px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:11px;font-weight:700;',
+        text: '⚠ Terindikasi Judol (' + Number(d.owner_judol_count || 0) + 'x)'
+      }) : null
     ]);
   }
 
@@ -377,6 +428,7 @@ function deviceRow(d) {
       el('button', { class: 'link-btn cell-strong', type: 'button', title: 'Lihat detail',
         text: d.name || d.device_code, onclick: function () { showDeviceDetail(d); } }),
       el('div', { class: 'cell-sub mono', text: '#' + d.id + ' · ' + d.device_code }),
+      d.created_at ? el('div', { class: 'cell-sub', text: 'Dibuat: ' + fmtDateTime(d.created_at) }) : null,
       (d.device_code || '').startsWith('CHROME_EXT')
         ? el('div', { style: 'margin-top:4px;' }, [
             el('span', { class: 'badge badge-info', style: 'font-size:10px;padding:1px 7px;', text: 'Ekstensi Chrome' })
@@ -390,25 +442,33 @@ function deviceRow(d) {
     el('td', { 'data-label': 'Status' }, [
       statusBadge(d.status),
       el('div', { class: 'cell-sub',
-        text: d.last_seen_at ? 'aktif ' + fmtAgo(d.last_seen_at) : 'belum pernah aktif' }),
+        text: d.last_seen_at ? 'Heartbeat: ' + fmtAgo(d.last_seen_at) : 'Belum pernah aktif' }),
       // Dipotong di tabel; klik untuk membaca utuh di detail.
       d.gateway_status_note
         ? el('button', { class: 'link-btn cell-sub', type: 'button', title: 'Lihat catatan lengkap',
-            text: truncate(d.gateway_status_note, 40), onclick: function () { showDeviceDetail(d); } })
+            text: truncate(d.gateway_status_note, 45), onclick: function () { showDeviceDetail(d); } })
         : null
     ]),
-    el('td', { class: 'nowrap', 'data-label': 'Aktivitas' },
-      el('div', { class: 'cell-sub' }, [
-        el('span', { text: fmtNum(d.active_replies || 0) + ' rule · ' }),
-        isSuper
-          ? el('button', {
-              class: 'link-btn',
-              type: 'button',
-              title: 'Lihat riwayat pesan keluar device (Super Admin)',
-              text: fmtNum(d.message_count || 0) + ' pesan keluar',
-              onclick: function () { showDeviceMessages(d); }
-            })
-          : el('span', { text: fmtNum(d.message_count || 0) + ' pesan keluar' })
+    el('td', { 'data-label': 'Aktivitas' },
+      el('div', { class: 'cell-sub', style: 'line-height:1.5;' }, [
+        el('div', {}, [
+          el('strong', { style: 'color:var(--text);', text: fmtNum(d.message_today_count || 0) }),
+          ' keluar hari ini · ',
+          isSuper
+            ? el('button', {
+                class: 'link-btn',
+                type: 'button',
+                title: 'Lihat riwayat pesan keluar device (Super Admin)',
+                text: fmtNum(d.message_count || 0) + ' total keluar',
+                onclick: function () { showDeviceMessages(d); }
+              })
+            : el('span', { text: fmtNum(d.message_count || 0) + ' total keluar' })
+        ]),
+        el('div', {}, [
+          fmtNum(d.message_in_count || 0) + ' masuk · ' +
+          fmtNum(d.active_replies || 0) + ' rule bot · ' +
+          fmtNum(d.queue_pending_count || 0) + ' antre'
+        ])
       ])),
     el('td', { class: 'actions', 'data-label': 'Aksi' },
       el('div', { class: 'device-actions' }, [

@@ -386,12 +386,12 @@ final class GoogleAuth
                 return ['ok' => false, 'error' => $pErr, 'fields' => ['phone' => $pErr]];
             }
             $cleanPhone = preg_replace('/\D+/', '', $phone);
-            if (str_starts_with($cleanPhone, '0')) {
+            if (strpos($cleanPhone, '0') === 0) {
                 $cleanPhone = '62' . substr($cleanPhone, 1);
             }
-            if (str_starts_with($cleanPhone, '62628')) {
+            if (strpos($cleanPhone, '62628') === 0) {
                 $cleanPhone = '62' . substr($cleanPhone, 4);
-            } elseif (str_starts_with($cleanPhone, '6208')) {
+            } elseif (strpos($cleanPhone, '6208') === 0) {
                 $cleanPhone = '62' . substr($cleanPhone, 3);
             }
             $normPhone = $cleanPhone;

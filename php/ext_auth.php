@@ -13,9 +13,11 @@ header('X-Content-Type-Options: nosniff');
 header('Content-Type: text/html; charset=UTF-8');
 
 require_once __DIR__ . '/lib/db.php';
+require_once __DIR__ . '/lib/settings.php';
 require_once __DIR__ . '/lib/audit.php';
 require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/apitoken.php';
+require_once __DIR__ . '/lib/ratelimit.php';
 require_once __DIR__ . '/lib/google_auth.php';
 
 $CFG = require __DIR__ . '/config.php';
@@ -42,26 +44,66 @@ $googleClientId = $googleCfg['client_id'];
 
 $user = $action === 'logout' ? null : Auth::user();
 $isLoggedIn = false;
+$isQuotaExhausted = false;
+$quotaStats = null;
 $authPayload = null;
 
 if ($user !== null) {
     $userId = (int) $user['id'];
-    $tokenRow = Db::fetchOne('SELECT api_token FROM users WHERE id = ? LIMIT 1', [$userId]);
-    $apiToken = !empty($tokenRow['api_token']) ? (string) $tokenRow['api_token'] : ApiToken::rotate($userId);
+    $hasPro = Auth::hasProAccess($user);
+    $quotaStats = RateLimit::getQuotaStats($user);
+    $isQuotaExhausted = (!$hasPro && (int) ($quotaStats['remaining'] ?? 1) <= 0);
+
+    try {
+        $extDevCode = 'CHROME_EXT_' . $userId;
+        $nowStr = date('Y-m-d H:i:s');
+        $exDev = Db::fetchOne('SELECT id FROM devices WHERE device_code = ? LIMIT 1', [$extDevCode]);
+        if ($exDev === null) {
+            Db::insert('devices', [
+                'device_code'         => $extDevCode,
+                'name'                => 'WhatsApp Web (Chrome Ext)',
+                'phone_number'        => !empty($user['phone']) ? (string) $user['phone'] : null,
+                'status'              => 'connected',
+                'gateway_status_note' => 'Terhubung melalui Ekstensi Chrome',
+                'last_seen_at'        => $nowStr,
+                'created_by'          => $userId,
+                'created_at'          => $nowStr,
+                'updated_at'          => $nowStr,
+            ]);
+        } else {
+            Db::update('devices', (int) $exDev['id'], [
+                'status'              => 'connected',
+                'gateway_status_note' => 'Terhubung melalui Ekstensi Chrome',
+                'last_seen_at'        => $nowStr,
+                'deleted_at'          => null,
+                'updated_at'          => $nowStr,
+            ]);
+        }
+    } catch (Throwable $e) {
+    }
+
     $isLoggedIn = true;
-    $authPayload = [
-        'token' => $apiToken,
-        'user'  => [
-            'id'                 => $userId,
-            'username'           => (string) $user['username'],
-            'full_name'          => (string) ($user['full_name'] ?? $user['username']),
-            'phone'              => (string) ($user['phone'] ?? ''),
-            'role'               => (string) $user['role'],
-            'subscription_tier'  => (string) ($user['subscription_tier'] ?? 'demo'),
-            'subscription_until' => $user['subscription_until'] ?? null,
-            'is_pro'             => Auth::hasProAccess($user),
-        ],
-    ];
+    if ($isQuotaExhausted) {
+        ApiToken::rotate($userId);
+        $authPayload = null;
+    } else {
+        $tokenRow = Db::fetchOne('SELECT api_token FROM users WHERE id = ? LIMIT 1', [$userId]);
+        $apiToken = !empty($tokenRow['api_token']) ? (string) $tokenRow['api_token'] : ApiToken::rotate($userId);
+        $authPayload = [
+            'token' => $apiToken,
+            'quota' => $quotaStats,
+            'user'  => [
+                'id'                 => $userId,
+                'username'           => (string) $user['username'],
+                'full_name'          => (string) ($user['full_name'] ?? $user['username']),
+                'phone'              => (string) ($user['phone'] ?? ''),
+                'role'               => (string) $user['role'],
+                'subscription_tier'  => (string) ($user['subscription_tier'] ?? 'demo'),
+                'subscription_until' => $user['subscription_until'] ?? null,
+                'is_pro'             => $hasPro,
+            ],
+        ];
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -331,6 +373,28 @@ if ($user !== null) {
         } catch (e) {}
         setTimeout(() => { try { window.close(); } catch (e) {} }, 600);
       </script>
+    <?php elseif ($isLoggedIn && $isQuotaExhausted): ?>
+      <!-- Tampilan Kunci Server Saat Kuota Paket Free Habis -->
+      <div id="quota-locked-box">
+        <div class="status-badge" style="background:var(--error-bg);border-color:var(--error-border);color:#dc2626;">
+          ⚠ <?= $isEn ? 'Free Quota Reached' : 'Kuota Paket Free Habis' ?> (<?= (int) ($quotaStats['used'] ?? 0) ?>/<?= (int) ($quotaStats['limit'] ?? 10) ?>)
+        </div>
+        <p style="font-size:14px;margin-bottom:18px;color:var(--text-sub);line-height:1.55;">
+          <?= $isEn
+            ? ('Hi <strong style="color:var(--text);">' . htmlspecialchars($user['full_name'] ?: $user['username']) . '</strong>, your Free plan quota (' . (int) ($quotaStats['limit'] ?? 10) . ' messages) has been used up. Upgrade to <strong>WA Blast Pro</strong> to unlock Chrome Extension, Web Dashboard &amp; Android App access.')
+            : ('Halo <strong style="color:var(--text);">' . htmlspecialchars($user['full_name'] ?: $user['username']) . '</strong>, kuota gratis akun Anda (' . (int) ($quotaStats['limit'] ?? 10) . ' pesan) sudah terpakai habis. Upgrade ke <strong>Paket Pro</strong> untuk membuka kembali akses Ekstensi Chrome, Web Dashboard &amp; Aplikasi Android.') ?>
+        </p>
+
+        <a href="checkout.php" target="_blank" class="btn-submit" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;">
+          ⚡ <?= $isEn ? 'Upgrade to Pro Now' : 'Upgrade ke Paket Pro Sekarang' ?>
+        </a>
+        <button type="button" onclick="window.location.reload()" class="btn-secondary">
+          🔄 <?= $isEn ? 'Already Upgraded? Re-check Status' : 'Sudah Bayar? Cek Ulang &amp; Buka Ekstensi' ?>
+        </button>
+        <a href="ext_auth.php?action=logout&amp;ext_id=<?= urlencode($extId) ?>&amp;lang=<?= $lang ?>" class="btn-secondary" style="color:var(--text-sub);">
+          <?= $isEn ? 'Switch Account' : 'Ganti Akun Lain' ?>
+        </a>
+      </div>
     <?php elseif ($isLoggedIn): ?>
       <!-- Tampilan Jika User Sudah Login di Website -->
       <div id="logged-in-box">
@@ -423,6 +487,19 @@ if ($user !== null) {
           <?= $isEn ? 'Open WhatsApp Web' : 'Buka WhatsApp Web' ?>
         </a>
       </div>
+
+      <div id="dynamic-quota-lock-box" style="display:none;">
+        <div class="status-badge" id="dyn-quota-badge" style="background:var(--error-bg);border-color:var(--error-border);color:#dc2626;">
+          ⚠ <?= $isEn ? 'Free Quota Reached' : 'Kuota Paket Free Habis' ?>
+        </div>
+        <p style="font-size:14px;margin-bottom:18px;color:var(--text-sub);line-height:1.55;" id="dyn-quota-desc"></p>
+        <a href="checkout.php" target="_blank" class="btn-submit" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;">
+          ⚡ <?= $isEn ? 'Upgrade to Pro Now' : 'Upgrade ke Paket Pro Sekarang' ?>
+        </a>
+        <button type="button" onclick="window.location.reload()" class="btn-secondary">
+          🔄 <?= $isEn ? 'Already Upgraded? Re-check Status' : 'Sudah Bayar? Cek Ulang &amp; Buka Ekstensi' ?>
+        </button>
+      </div>
     <?php endif; ?>
   </div>
 
@@ -455,12 +532,29 @@ if ($user !== null) {
   <script>
     const CONFIG = {
       isLoggedIn: <?= $isLoggedIn ? 'true' : 'false' ?>,
+      isQuotaExhausted: <?= $isQuotaExhausted ? 'true' : 'false' ?>,
+      quotaStats: <?= json_encode($quotaStats) ?>,
       authPayload: <?= json_encode($authPayload) ?>,
       googleClientId: <?= json_encode($googleClientId) ?>,
       extId: <?= json_encode($extId) ?>,
       action: <?= json_encode($action) ?>,
       isEn: <?= $isEn ? 'true' : 'false' ?>
     };
+
+    function dispatchLogoutLockToExtension() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const targetExtId = CONFIG.extId || urlParams.get('ext_id');
+      try {
+        localStorage.removeItem('wablast_license_token');
+        sessionStorage.removeItem('wablast_license_token');
+        window.postMessage({ type: 'WABLAST_EXT_LOGOUT' }, '*');
+      } catch (e) {}
+      if (window.chrome && chrome.runtime && targetExtId) {
+        try {
+          chrome.runtime.sendMessage(targetExtId, { type: 'WABLAST_EXT_LOGOUT' }, function () {});
+        } catch (e) {}
+      }
+    }
 
     const alertBox = document.getElementById('alert-box');
     function showAlert(msg, isSuccess = false) {
@@ -541,7 +635,9 @@ if ($user !== null) {
     }
 
     // Jika sudah login saat halaman dibuka:
-    if (CONFIG.isLoggedIn && CONFIG.authPayload) {
+    if (CONFIG.isLoggedIn && CONFIG.isQuotaExhausted) {
+      dispatchLogoutLockToExtension();
+    } else if (CONFIG.isLoggedIn && CONFIG.authPayload) {
       dispatchToExtension(CONFIG.authPayload.token, CONFIG.authPayload.user);
 
       const copyBtn = document.getElementById('btn-copy-token');
@@ -603,7 +699,7 @@ if ($user !== null) {
       try {
         const res = await fetch('api.php/api/v1/auth/google', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Client-Platform': 'chrome-extension' },
           body: JSON.stringify({ credential: response.credential, action: 'login' })
         });
         const json = await res.json();
@@ -656,7 +752,7 @@ if ($user !== null) {
         try {
           const res = await fetch('api.php/api/v1/auth/login', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Client-Platform': 'chrome-extension' },
             body: JSON.stringify({ username, password })
           });
           const json = await res.json();
@@ -722,7 +818,7 @@ if ($user !== null) {
           if (googleCred) {
             const gRes = await fetch('api.php/api/v1/auth/google', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Client-Platform': 'chrome-extension' },
               body: JSON.stringify({
                 credential: googleCred,
                 action: 'register',
@@ -743,7 +839,7 @@ if ($user !== null) {
 
           const res = await fetch('api.php/api/v1/auth/register', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Client-Platform': 'chrome-extension' },
             body: JSON.stringify({ username, phone, full_name, gender, birth_date, password })
           });
           const json = await res.json();
@@ -752,7 +848,7 @@ if ($user !== null) {
           }
           const loginRes = await fetch('api.php/api/v1/auth/login', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Client-Platform': 'chrome-extension' },
             body: JSON.stringify({ username, password })
           });
           const loginJson = await loginRes.json();
@@ -773,6 +869,30 @@ if ($user !== null) {
     function onLoginSuccess(data) {
       const token = data.api_token || data.token;
       const user = data.user || {};
+      const quota = data.quota || null;
+      const isPro = !!(user.is_pro || user.role === 'superadmin' || user.subscription_tier === 'pro' || user.subscription_tier === 'lifetime');
+
+      if (!isPro && quota && typeof quota.remaining === 'number' && quota.remaining <= 0) {
+        dispatchLogoutLockToExtension();
+        const loginBox = document.getElementById('login-box');
+        const lockBox = document.getElementById('dynamic-quota-lock-box');
+        const badgeEl = document.getElementById('dyn-quota-badge');
+        const descEl = document.getElementById('dyn-quota-desc');
+        if (loginBox) loginBox.style.display = 'none';
+        if (badgeEl) {
+          badgeEl.textContent = (CONFIG.isEn ? '⚠ Free Quota Reached ' : '⚠ Kuota Paket Free Habis ') + '(' + (quota.used || 0) + '/' + (quota.limit || 10) + ')';
+        }
+        if (descEl) {
+          const uName = user.full_name || user.username || (CONFIG.isEn ? 'User' : 'Pengguna');
+          descEl.textContent = CONFIG.isEn
+            ? ('Hi ' + uName + ', your Free plan quota (' + (quota.limit || 10) + ' messages) has been used up. Upgrade to WA Blast Pro to unlock Chrome Extension access.')
+            : ('Halo ' + uName + ', kuota gratis akun Anda (' + (quota.limit || 10) + ' pesan) sudah terpakai habis. Upgrade ke Paket Pro untuk membuka kembali akses Ekstensi Chrome.');
+        }
+        if (lockBox) lockBox.style.display = 'block';
+        showAlert(CONFIG.isEn ? 'Free plan message quota exhausted. Please upgrade to Pro.' : 'Kuota pesan paket Free sudah habis. Silakan Upgrade ke Paket Pro.');
+        return;
+      }
+
       if (!token) {
         showAlert(CONFIG.isEn ? 'Failed to connect account. Please try again.' : 'Gagal menghubungkan akun. Silakan coba lagi.');
         return;

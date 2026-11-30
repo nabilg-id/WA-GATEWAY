@@ -158,45 +158,106 @@ final class RateLimit
         Settings::set('FREE_MESSAGE_LIMIT', (string) $limit);
     }
 
-    public static function checkTotalQuota(array $user, ?int $limit = null): array
+    public static function getQuotaStats(array $user, ?int $freeLimitOverride = null): array
     {
-        if ($limit === null) {
-            $limit = self::getFreeMessageLimit();
-        }
-        if (($user['role'] ?? '') === 'superadmin') {
-            return ['allowed' => true, 'reason' => null];
-        }
         $uid = (int) ($user['id'] ?? 0);
-        if ($uid <= 0) {
-            return ['allowed' => true, 'reason' => null];
+        if (($user['role'] ?? '') === 'superadmin') {
+            return [
+                'is_pro'    => true,
+                'unlimited' => true,
+                'limit'     => 999999999,
+                'used'      => 0,
+                'remaining' => 999999999,
+            ];
         }
         if (Auth::hasProAccess($user)) {
             $tier = strtolower((string) ($user['subscription_tier'] ?? 'monthly'));
-            $proLimit = $tier === 'yearly' ? 25000 : 10000;
-            $monthStart = date('Y-m-01 00:00:00');
-            $monthly = (int) Db::fetchValue(
-                "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out' AND m.created_at >= ?",
-                [$uid, $monthStart]
-            );
-            if ($monthly >= $proLimit) {
+            if ($tier === 'lifetime') {
                 return [
-                    'allowed' => false,
-                    'reason'  => "Kuota bulanan paket Pro (" . number_format($proLimit, 0, ',', '.') . " pesan/bulan) sudah habis.",
+                    'is_pro'    => true,
+                    'unlimited' => true,
+                    'limit'     => 999999999,
+                    'used'      => 0,
+                    'remaining' => 999999999,
                 ];
             }
-            return ['allowed' => true, 'reason' => null];
-        }
-        $total = (int) Db::fetchValue(
-            "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out'",
-            [$uid]
-        );
-        if ($total >= $limit) {
+            $proLimit = $tier === 'yearly' ? 25000 : 10000;
+            $monthStart = date('Y-m-01 00:00:00');
+            $monthly = $uid > 0 ? (int) Db::fetchValue(
+                "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out' AND m.created_at >= ?",
+                [$uid, $monthStart]
+            ) : 0;
             return [
-                'allowed' => false,
-                'reason'  => "Kuota total paket Free ({$limit} pesan) sudah habis. Upgrade ke Pro untuk kirim tanpa batas.",
+                'is_pro'    => true,
+                'unlimited' => false,
+                'limit'     => $proLimit,
+                'used'      => $monthly,
+                'remaining' => max(0, $proLimit - $monthly),
             ];
         }
-        return ['allowed' => true, 'reason' => null];
+
+        $limit = $freeLimitOverride !== null ? max(1, $freeLimitOverride) : self::getFreeMessageLimit();
+        $msgOut = 0;
+        $extLegacy = 0;
+        if ($uid > 0) {
+            $msgOut = (int) Db::fetchValue(
+                "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out'",
+                [$uid]
+            );
+            // Hitung juga selisih kampanye Chrome Extension lama (sebelum dicatat ke tabel messages)
+            try {
+                $extMsgOut = (int) Db::fetchValue(
+                    "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND d.device_code LIKE 'CHROME_EXT%' AND m.direction = 'out'",
+                    [$uid]
+                );
+                $extCampSent = (int) Db::fetchValue(
+                    "SELECT COALESCE(SUM(sent_count), 0) FROM broadcast_campaigns WHERE created_by = ? AND device_code = 'CHROME_EXT'",
+                    [$uid]
+                );
+                if ($extCampSent > $extMsgOut) {
+                    $extLegacy = $extCampSent - $extMsgOut;
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+        $used = $msgOut + $extLegacy;
+        return [
+            'is_pro'    => false,
+            'unlimited' => false,
+            'limit'     => $limit,
+            'used'      => $used,
+            'remaining' => max(0, $limit - $used),
+        ];
+    }
+
+    public static function checkTotalQuota(array $user, ?int $limit = null, int $requestedCount = 1): array
+    {
+        $requestedCount = max(1, $requestedCount);
+        $stats = self::getQuotaStats($user, $limit);
+        if (!empty($stats['unlimited'])) {
+            return ['allowed' => true, 'reason' => null, 'stats' => $stats];
+        }
+        if ($stats['remaining'] <= 0) {
+            $reason = $stats['is_pro']
+                ? ("Kuota bulanan paket Pro (" . number_format((int) $stats['limit'], 0, ',', '.') . " pesan/bulan) sudah habis.")
+                : ("Kuota total paket Free ({$stats['limit']} pesan) sudah habis ({$stats['used']}/{$stats['limit']}). Upgrade ke Pro untuk kirim tanpa batas.");
+            return [
+                'allowed' => false,
+                'reason'  => $reason,
+                'stats'   => $stats,
+            ];
+        }
+        if ($requestedCount > $stats['remaining']) {
+            $reason = $stats['is_pro']
+                ? ("Sisa kuota bulanan paket Pro tinggal {$stats['remaining']} pesan (Anda mencoba mengirim {$requestedCount} pesan).")
+                : ("Sisa kuota paket Free tinggal {$stats['remaining']} pesan dari batas {$stats['limit']} pesan (Anda mencoba mengirim {$requestedCount} nomor). Kurangi daftar nomor atau Upgrade ke Paket Pro!");
+            return [
+                'allowed' => false,
+                'reason'  => $reason,
+                'stats'   => $stats,
+            ];
+        }
+        return ['allowed' => true, 'reason' => null, 'stats' => $stats];
     }
 
     public static function checkSendQuota(string $deviceCode): array

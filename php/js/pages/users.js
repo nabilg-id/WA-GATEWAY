@@ -59,6 +59,7 @@ const PageUsers = {
     if (!isSuper && Array.isArray(list)) {
       list = list.filter(function (u) { return !curUser || u.id !== curUser.id; });
     }
+    PageUsers.semua = list;
 
     let freeLimit = 10;
     if (isSuper) {
@@ -101,6 +102,24 @@ const PageUsers = {
           el('div', { class: 'card-head' }, [
             el('h3', { text: isSuper ? 'Daftar User' : 'Daftar Staf Karyawan' }),
             el('div', { class: 'card-tools' }, [
+              el('input', {
+                type: 'search',
+                id: 'userSearchInput',
+                placeholder: isSuper ? 'Cari username / nama...' : 'Cari staf...',
+                value: PageUsers.filterQuery || '',
+                style: 'width:185px;',
+                oninput: function (e) { PageUsers.filterQuery = e.target.value; renderInto($id('userList'), userTable(PageUsers.semua || [])); }
+              }),
+              isSuper ? el('select', {
+                'aria-label': 'Filter paket user',
+                value: PageUsers.filterTier || '',
+                onchange: function (e) { PageUsers.filterTier = e.target.value; renderInto($id('userList'), userTable(PageUsers.semua || [])); }
+              }, [
+                el('option', { value: '', text: 'Semua Paket' }),
+                el('option', { value: 'free', text: 'Free / Demo' }),
+                el('option', { value: 'pro', text: 'Pro (Bulanan/Tahunan)' }),
+                el('option', { value: 'lifetime', text: 'Lifetime' })
+              ]) : null,
               isSuper ? el('select', {
                 'aria-label': 'Filter status user',
                 onchange: function (e) { PageUsers.filterStatus = e.target.value; renderInto($id('userList'), userTable(PageUsers.semua || [])); }
@@ -192,6 +211,25 @@ function userStatusBadge(status) {
 
 function userTable(list) {
   let items = Array.isArray(list) ? list.slice() : [];
+  if (PageUsers.filterQuery) {
+    const fq = String(PageUsers.filterQuery).trim().toLowerCase();
+    if (fq) {
+      items = items.filter(function (u) {
+        return String(u.username || '').toLowerCase().indexOf(fq) !== -1
+          || String(u.full_name || '').toLowerCase().indexOf(fq) !== -1
+          || String(u.phone || '').toLowerCase().indexOf(fq) !== -1;
+      });
+    }
+  }
+  if (PageUsers.filterTier) {
+    items = items.filter(function (u) {
+      const t = String(u.subscription_tier || 'free').toLowerCase();
+      if (PageUsers.filterTier === 'free') return t !== 'monthly' && t !== 'yearly' && t !== 'lifetime';
+      if (PageUsers.filterTier === 'pro') return t === 'monthly' || t === 'yearly';
+      if (PageUsers.filterTier === 'lifetime') return t === 'lifetime';
+      return true;
+    });
+  }
   if (PageUsers.filterStatus) {
     items = items.filter(function (u) { return u.status === PageUsers.filterStatus; });
   }
@@ -345,7 +383,7 @@ function userStatsCards(list) {
     else if (p.indexOf('chrome') !== -1) ext++;
     else if (p) web++;
   });
-  return el('div', { class: 'grid-4' }, [
+  return el('div', { class: 'grid grid-4' }, [
     statCard('Total User', items.length, 'semua akun terdaftar', 'users', 'accent'),
     statCard('Website', web, 'daftar/aktif via web', 'globe', ''),
     statCard('Android', android, 'daftar/aktif via HP', 'device', 'accent'),
@@ -437,7 +475,7 @@ function userStatsCards(list) {
     else if (p.indexOf('chrome') !== -1) ext++;
     else if (p) web++;
   });
-  return el('div', { class: 'grid-4' }, [
+  return el('div', { class: 'grid grid-4' }, [
     statCard('Total User', items.length, 'semua akun terdaftar', 'users', 'accent'),
     statCard('Website', web, 'daftar/aktif via web', 'globe', ''),
     statCard('Android', android, 'daftar/aktif via HP', 'device', 'accent'),
@@ -732,7 +770,7 @@ function userStatsCards(list) {
     else if (p.indexOf('chrome') !== -1) ext++;
     else if (p) web++;
   });
-  return el('div', { class: 'grid-4' }, [
+  return el('div', { class: 'grid grid-4' }, [
     statCard('Total User', items.length, 'semua akun terdaftar', 'users', 'accent'),
     statCard('Website', web, 'daftar/aktif via web', 'globe', ''),
     statCard('Android', android, 'daftar/aktif via HP', 'device', 'accent'),

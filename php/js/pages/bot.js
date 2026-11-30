@@ -21,6 +21,9 @@ const PageBot = {
   devices: [],
   manual: [],
   ai: [],
+  historyItems: [],
+  filterQuery: '',
+  filterCat: '',
   ruleType: 'manual',
   editingRule: null,
 
@@ -65,6 +68,30 @@ const PageBot = {
               el('div', { class: 'sub', text: 'Pesan yang dijawab otomatis oleh rule manual atau AI' })
             ]),
             el('div', { class: 'card-tools' }, [
+              el('input', {
+                type: 'search',
+                id: 'botHistorySearch',
+                placeholder: 'Cari nomor / isi balasan...',
+                value: PageBot.filterQuery || '',
+                style: 'width:190px;',
+                oninput: function (e) {
+                  PageBot.filterQuery = e.target.value;
+                  PageBot.renderFilteredHistory();
+                }
+              }),
+              el('select', {
+                id: 'botHistoryCat',
+                'aria-label': 'Filter kategori balasan',
+                value: PageBot.filterCat || '',
+                onchange: function (e) {
+                  PageBot.filterCat = e.target.value;
+                  PageBot.renderFilteredHistory();
+                }
+              }, [
+                el('option', { value: '', text: 'Semua Kategori' }),
+                el('option', { value: 'manual', text: 'Rule Manual' }),
+                el('option', { value: 'ai', text: 'AI Gemini' })
+              ]),
               botDeviceSelect(),
               el('button', { class: 'btn btn-primary btn-sm hanya-admin', type: 'button', onclick: PageBot.openRuleModal },
                 [icon('plus', 14), 'Buat Rule']),
@@ -153,7 +180,8 @@ const PageBot = {
       if (stats) renderInto(stats, botStatsGrid({ ai: PageBot.ai.length, manual: PageBot.manual.length }));
 
       const rows = (r[2] && r[2].items) || [];
-      if (history) renderInto(history, botHistoryTable(rows));
+      PageBot.historyItems = rows;
+      PageBot.renderFilteredHistory();
       const hp = $id('botHistoryPager');
       if (hp) renderInto(hp, botHistoryPager((r[2] && r[2].total) || 0));
       renderRuleList();
@@ -666,4 +694,24 @@ PageBot.cancelEditRule = function () {
     PageBot.editingRule = null;
     PageBot.openRuleList();
   }
+};
+
+PageBot.renderFilteredHistory = function () {
+  const history = $id('botHistory');
+  if (!history) return;
+  const all = Array.isArray(PageBot.historyItems) ? PageBot.historyItems : [];
+  const q = String(PageBot.filterQuery || '').trim().toLowerCase();
+  const cat = String(PageBot.filterCat || '').trim().toLowerCase();
+  const filtered = all.filter(function (m) {
+    if (cat === 'ai' && m.source !== 'ai') return false;
+    if (cat === 'manual' && m.source === 'ai') return false;
+    if (q) {
+      const hit = String(m.target_phone || '').toLowerCase().indexOf(q) !== -1
+        || String(m.text || '').toLowerCase().indexOf(q) !== -1
+        || String(m.device_name || '').toLowerCase().indexOf(q) !== -1;
+      if (!hit) return false;
+    }
+    return true;
+  });
+  renderInto(history, botHistoryTable(filtered));
 };

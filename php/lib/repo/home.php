@@ -149,10 +149,12 @@ final class HomeRepo
             return (int) Db::fetchValue("SELECT COUNT(*) FROM {$tabel} WHERE {$w}", $param);
         };
 
-        $devTotal   = $hitung('devices', 'deleted_at IS NULL', [], $batasDevice);
-        $devOnline  = $hitung('devices', "deleted_at IS NULL AND status = 'connected'", [], $batasDevice);
-        $devDeleted = $hitung('devices', 'deleted_at IS NOT NULL', [], $batasDevice);
-        $devOffline = $devTotal - $devOnline;
+        $devTotal     = $hitung('devices', 'deleted_at IS NULL', [], $batasDevice);
+        $devOnline    = $hitung('devices', "deleted_at IS NULL AND status = 'connected'", [], $batasDevice);
+        $devWaiting   = $hitung('devices', "deleted_at IS NULL AND status IN ('waiting_scan', 'initializing', 'connecting', 'reconnecting')", [], $batasDevice);
+        $devChromeExt = $hitung('devices', "deleted_at IS NULL AND device_code LIKE 'CHROME_EXT%'", [], $batasDevice);
+        $devDeleted   = $hitung('devices', 'deleted_at IS NOT NULL', [], $batasDevice);
+        $devOffline   = max(0, $devTotal - $devOnline - $devWaiting);
 
         $sendSent   = $hitung('message_queue', "source = 'manual' AND status = 'sent' AND created_at >= ?", [$today], $batasDevice);
         $sendQueued = $hitung('message_queue', "source = 'manual' AND status IN ('pending', 'processing')", [], $batasDevice);
@@ -194,8 +196,9 @@ final class HomeRepo
 
         return [
             'devices' => [
-                'total' => $devTotal, 'online' => $devOnline, 'offline' => $devOffline, 'deleted' => $devDeleted,
-                'attention' => $devOffline > 0,
+                'total' => $devTotal, 'online' => $devOnline, 'waiting' => $devWaiting,
+                'offline' => $devOffline, 'chrome_ext' => $devChromeExt, 'deleted' => $devDeleted,
+                'attention' => ($devOffline + $devWaiting) > 0,
             ],
             'sender' => [
                 'sent_today' => $sendSent, 'queued' => $sendQueued, 'failed_today' => $sendFailed,

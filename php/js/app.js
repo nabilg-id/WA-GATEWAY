@@ -354,9 +354,13 @@
     Api.me().then(function (me) {
       renderUser(me);
       Api.setCsrf(me.csrf);
-      // Sinkronkan sesi web aktif ke Ekstensi Chrome secara otomatis
+      // Sinkronkan sesi web aktif ke Ekstensi Chrome secara otomatis (atau kunci jika kuota Free habis)
       try {
-        if (me && me.api_token) {
+        const isProUser = !!(me && (me.has_pro_access || me.role === 'superadmin'));
+        const quotaExhausted = !isProUser && me && me.quota && typeof me.quota.remaining === 'number' && me.quota.remaining <= 0;
+        if (quotaExhausted) {
+          window.postMessage({ type: 'WABLAST_EXT_LOGOUT' }, '*');
+        } else if (me && me.api_token) {
           window.postMessage({
             type: 'WABLAST_EXT_AUTH',
             token: me.api_token,
@@ -368,7 +372,7 @@
               role: me.role,
               subscription_tier: me.subscription_tier || 'demo',
               subscription_until: me.subscription_until || null,
-              is_pro: !!(me.has_pro_access || me.role === 'superadmin')
+              is_pro: isProUser
             }
           }, '*');
         }

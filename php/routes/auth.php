@@ -23,10 +23,16 @@ $R->post('/api/v1/auth/login', function (array $p): void {
         ApiResponse::fail($res['error'], 401, $res['retry_after'] ? ['retry_after' => $res['retry_after']] : null);
     }
 
-    Audit::log('login.success', 'users', (string) ($_SESSION['user_id'] ?? ''), ['username' => $username]);
+    Audit::log('login.success', 'users', (string) ($_SESSION['user_id'] ?? ''), [
+        'username' => $username,
+        'platform' => detect_register_platform(),
+    ]);
     try {
         require_once __DIR__ . '/../lib/device_tracker.php';
         DeviceTracker::record((int) ($_SESSION['user_id'] ?? 0), 'login');
+        if (detect_register_platform() === 'Chrome Ext') {
+            Repo::devices()->touchExtensionDevice((int) ($_SESSION['user_id'] ?? 0));
+        }
     } catch (\Throwable $e) {
     }
 
@@ -34,6 +40,7 @@ $R->post('/api/v1/auth/login', function (array $p): void {
     $userId = (int) $user['id'];
     $uRow = Db::fetchOne('SELECT api_token, phone, subscription_tier, subscription_until FROM users WHERE id = ? LIMIT 1', [$userId]);
     $apiToken = !empty($uRow['api_token']) ? (string) $uRow['api_token'] : ApiToken::rotate($userId);
+    $quotaStats = RateLimit::getQuotaStats($user);
 
     ApiResponse::ok([
         'user'  => [
@@ -42,10 +49,11 @@ $R->post('/api/v1/auth/login', function (array $p): void {
             'full_name'          => $user['full_name'],
             'phone'              => $uRow['phone'] ?? ($user['phone'] ?? ''),
             'role'               => $user['role'],
-            'subscription_tier'  => $uRow['subscription_tier'] ?? 'demo',
-            'subscription_until' => $uRow['subscription_until'] ?? null,
+            'subscription_tier'  => $user['subscription_tier'] ?? ($uRow['subscription_tier'] ?? 'demo'),
+            'subscription_until' => $user['subscription_until'] ?? ($uRow['subscription_until'] ?? null),
             'is_pro'             => Auth::hasProAccess($user),
         ],
+        'quota'     => $quotaStats,
         'api_token' => $apiToken,
         'csrf'      => Auth::csrfToken(),
     ]);
@@ -54,19 +62,20 @@ $R->post('/api/v1/auth/login', function (array $p): void {
 function detect_register_platform(): string
 {
     $hdr = strtolower(trim((string) ($_SERVER['HTTP_X_APP_PLATFORM'] ?? '')));
-    if ($hdr === 'android' || $hdr === 'flutter') {
+    $clientHdr = strtolower(trim((string) ($_SERVER['HTTP_X_CLIENT_PLATFORM'] ?? '')));
+    if ($hdr === 'android' || $hdr === 'flutter' || $clientHdr === 'android' || $clientHdr === 'flutter') {
         return 'Android';
     }
-    if ($hdr === 'extension' || $hdr === 'chrome-extension') {
+    if (
+        $hdr === 'extension' || $hdr === 'chrome-extension'
+        || $clientHdr === 'extension' || $clientHdr === 'chrome-extension'
+        || Auth::isExtensionRequest()
+    ) {
         return 'Chrome Ext';
     }
     $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
     if (stripos($ua, 'Dart/') !== false) {
         return 'Android';
-    }
-    $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
-    if (strpos($origin, 'chrome-extension://') === 0 || !empty($_SERVER['HTTP_X_EXTENSION_KEY'])) {
-        return 'Chrome Ext';
     }
     return 'Website';
 }
@@ -235,10 +244,15 @@ $R->post('/api/v1/auth/google', function (array $p): void {
         require_once __DIR__ . '/../lib/device_tracker.php';
         $trackAction = ($action === 'register' || !empty($login['registered'])) ? 'register_google' : 'login_google';
         DeviceTracker::record($userId, $trackAction);
+        if (detect_register_platform() === 'Chrome Ext') {
+            Repo::devices()->touchExtensionDevice($userId, $login['user']['phone'] ?? null);
+        }
     } catch (\Throwable $e) {
     }
-    $uRow = Db::fetchOne('SELECT api_token, phone, subscription_tier, subscription_until, role, status FROM users WHERE id = ? LIMIT 1', [$userId]);
+    $uRow = Db::fetchOne('SELECT id, api_token, phone, subscription_tier, subscription_until, role, owner_id, status FROM users WHERE id = ? LIMIT 1', [$userId]);
     $apiToken = !empty($uRow['api_token']) ? (string) $uRow['api_token'] : ApiToken::rotate($userId);
+    $effGoogleUser = $uRow ? Auth::paketEfektif($uRow) : $login['user'];
+    $quotaStats = RateLimit::getQuotaStats($effGoogleUser);
 
     ApiResponse::ok([
         'user' => [
@@ -247,10 +261,11 @@ $R->post('/api/v1/auth/google', function (array $p): void {
             'full_name'          => $login['user']['full_name'],
             'phone'              => $uRow['phone'] ?? '',
             'role'               => $login['user']['role'],
-            'subscription_tier'  => $uRow['subscription_tier'] ?? 'demo',
-            'subscription_until' => $uRow['subscription_until'] ?? null,
-            'is_pro'             => Auth::hasProAccess($uRow ?: $login['user']),
+            'subscription_tier'  => $effGoogleUser['subscription_tier'] ?? 'demo',
+            'subscription_until' => $effGoogleUser['subscription_until'] ?? null,
+            'is_pro'             => Auth::hasProAccess($effGoogleUser),
         ],
+        'quota'     => $quotaStats,
         'api_token' => $apiToken,
         'csrf'      => Auth::csrfToken(),
     ]);
@@ -350,6 +365,30 @@ $R->post('/api/v1/auth/license-verify', function (array $p): void {
 
     $paketEfektif = Auth::paketEfektif($user);
     $hasPro = Auth::hasProAccess($paketEfektif);
+    try {
+        Repo::devices()->touchExtensionDevice((int) $user['id'], isset($user['phone']) ? (string) $user['phone'] : null);
+        if (Auth::isExtensionRequest()) {
+            require_once __DIR__ . '/../lib/device_tracker.php';
+            DeviceTracker::record((int) $user['id'], 'extension_verify');
+        }
+    } catch (\Throwable $e) {
+    }
+    $quotaUser = array_merge($user, $paketEfektif);
+    $quotaStats = RateLimit::getQuotaStats($quotaUser);
+
+    if (!$hasPro && (int) ($quotaStats['remaining'] ?? 1) <= 0) {
+        ApiToken::rotate((int) $user['id']);
+        $lim = (int) ($quotaStats['limit'] ?? 10);
+        ApiResponse::fail(
+            'Kuota paket Free (' . $lim . ' pesan) sudah habis - token lisensi tidak valid lagi. Silakan Upgrade ke Paket Pro.',
+            403,
+            [
+                'upgrade_required' => true,
+                'quota'            => $quotaStats,
+                'checkout_url'     => 'https://wablast.mikro.co.id/app/checkout.php',
+            ]
+        );
+    }
 
     ApiResponse::ok([
         'user' => [
@@ -365,6 +404,7 @@ $R->post('/api/v1/auth/license-verify', function (array $p): void {
         'subscription_until' => $paketEfektif['subscription_until'] ?? null,
         'is_pro'             => $hasPro,
         'has_pro_access'     => $hasPro,
+        'quota'              => $quotaStats,
         'dashboard_url'      => 'https://wablast.mikro.co.id/app/index.html',
         'checkout_url'       => 'https://wablast.mikro.co.id/app/checkout.php',
     ]);
@@ -456,6 +496,7 @@ $R->get('/api/v1/auth/me', function (array $p): void {
         'subscription_until'=> $user['subscription_until'] ?? null,
         'trial_claimed_at'  => $user['trial_claimed_at'] ?? null,
         'has_pro_access'    => Auth::hasProAccess($user),
+        'quota'             => RateLimit::getQuotaStats($user),
         'trial_days_left'   => Auth::trialDaysLeft($user),
         'can_claim_trial'   => (($user['role'] ?? '') !== 'superadmin' && ($user['subscription_tier'] ?? 'demo') === 'demo' && empty($user['trial_claimed_at'])),
         'subscription_max_devices' => (int) ($user['subscription_max_devices'] ?? 1),
@@ -589,14 +630,64 @@ $R->get('/api/v1/accounts', function (array $p): void {
         foreach ($actRows as $ar) {
             $uid = (string) ($ar['user_id'] ?? '');
             if ($uid !== '' && !isset($lastMap[$uid])) {
+                $actName = (string) ($ar['action'] ?? '');
+                $platFromAct = (strpos($actName, 'extension') !== false || strpos($actName, 'license.') === 0)
+                    ? 'Chrome Ext'
+                    : detect_platform_from_ua((string) ($ar['user_agent'] ?? ''));
                 $lastMap[$uid] = [
-                    'last_action'    => (string) ($ar['action'] ?? ''),
-                    'last_platform'  => detect_platform_from_ua((string) ($ar['user_agent'] ?? '')),
+                    'last_action'    => $actName,
+                    'last_platform'  => $platFromAct,
                     'last_active_at' => (string) ($ar['created_at'] ?? ''),
                 ];
             }
         }
     } catch (\Throwable $e) {
+    }
+    $devMap = [];
+    $msgMap = [];
+    $staffMap = [];
+    $geoMap = [];
+    if (($viewer['role'] ?? '') === 'superadmin') {
+        try {
+            $dRows = Db::fetchAll("SELECT created_by, COUNT(*) AS total, SUM(CASE WHEN status = 'connected' THEN 1 ELSE 0 END) AS online FROM devices WHERE deleted_at IS NULL AND created_by IS NOT NULL GROUP BY created_by");
+            foreach ($dRows as $dr) {
+                $devMap[(string) $dr['created_by']] = [
+                    'total'  => (int) ($dr['total'] ?? 0),
+                    'online' => (int) ($dr['online'] ?? 0),
+                ];
+            }
+            $mRows = Db::fetchAll("SELECT d.created_by, COUNT(*) AS sent FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE m.direction = 'out' AND d.created_by IS NOT NULL GROUP BY d.created_by");
+            foreach ($mRows as $mr) {
+                $msgMap[(string) $mr['created_by']] = (int) ($mr['sent'] ?? 0);
+            }
+            $sRows = Db::fetchAll("SELECT owner_id, COUNT(*) AS c FROM users WHERE role = 'operator' AND owner_id IS NOT NULL GROUP BY owner_id");
+            foreach ($sRows as $sr) {
+                $staffMap[(string) $sr['owner_id']] = (int) ($sr['c'] ?? 0);
+            }
+        } catch (\Throwable $e) {
+        }
+        try {
+            $gRows = Db::fetchAll('SELECT user_id, ip_address, city, region, country, isp, device_type, device_model, os_name, browser_name, created_at FROM user_access_logs ORDER BY id DESC LIMIT 500');
+            foreach ($gRows as $gr) {
+                $uid = (string) ($gr['user_id'] ?? '');
+                if ($uid !== '' && !isset($geoMap[$uid])) {
+                    $locParts = array_values(array_filter([$gr['city'] ?? '', $gr['region'] ?? '', $gr['country'] ?? ''], static function ($v) {
+                        return $v !== '' && $v !== 'Unknown';
+                    }));
+                    $devParts = array_values(array_filter([$gr['device_type'] ?? '', $gr['device_model'] ?? '', $gr['os_name'] ?? '', $gr['browser_name'] ?? ''], static function ($v) {
+                        return $v !== '' && $v !== 'Unknown';
+                    }));
+                    $geoMap[$uid] = [
+                        'ip'       => (string) ($gr['ip_address'] ?? ''),
+                        'location' => $locParts ? implode(', ', $locParts) : (string) ($gr['country'] ?? ''),
+                        'isp'      => (string) ($gr['isp'] ?? ''),
+                        'device'   => $devParts ? implode(' · ', $devParts) : '',
+                        'seen_at'  => (string) ($gr['created_at'] ?? ''),
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+        }
     }
     foreach ($list as &$item) {
         $uid = (string) ($item['id'] ?? '');
@@ -605,6 +696,16 @@ $R->get('/api/v1/accounts', function (array $p): void {
         $item['last_action']    = $last['last_action'] ?? null;
         $item['last_platform']  = $last['last_platform'] ?? null;
         $item['last_active_at'] = $last['last_active_at'] ?? null;
+        $dv = $devMap[$uid] ?? ['total' => 0, 'online' => 0];
+        $item['device_count']   = $dv['total'];
+        $item['device_online']  = $dv['online'];
+        $item['messages_sent']  = $msgMap[$uid] ?? 0;
+        $item['staff_count']    = $staffMap[$uid] ?? 0;
+        $geo = $geoMap[$uid] ?? null;
+        $item['last_ip']        = $geo['ip'] ?? null;
+        $item['last_location']  = $geo['location'] ?? null;
+        $item['last_isp']       = $geo['isp'] ?? null;
+        $item['last_device']    = $geo['device'] ?? null;
     }
     unset($item);
     ApiResponse::ok($list);

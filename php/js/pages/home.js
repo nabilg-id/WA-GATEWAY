@@ -14,6 +14,10 @@ const PageHome = {
   saPage: 1,
   saPerPage: 10,
   saQuery: '',
+  saStatusFilter: '',
+  saTierFilter: '',
+  saSort: 'newest',
+  saDevFilter: 'all',
   saUsers: [],
 
   render: async function () {
@@ -150,26 +154,36 @@ function homeGrid(d) {
 
   const cards = [
     { title: 'Devices', route: '#/devices', attention: !!dev.attention, rows: [
-      ['Total', n(dev.total)], ['Online', n(dev.online)], ['Offline', n(dev.offline)], ['Dihapus', n(dev.deleted)]
+      ['Total Aktif', n(dev.total)],
+      ['Online (Siap Kirim)', n(dev.online)],
+      ['Menunggu QR / Sync', n(dev.waiting)],
+      ['Offline / Terputus', n(dev.offline)],
+      ['Ekstensi Chrome', n(dev.chrome_ext)],
+      ['Riwayat Dihapus', n(dev.deleted)]
     ] },
     { title: 'WA Sender', route: '#/kirim', attention: !!sen.attention, rows: [
-      ['Terkirim hari ini', n(sen.sent_today)], ['Antre', n(sen.queued)], ['Gagal hari ini', n(sen.failed_today)]
+      ['Terkirim hari ini', n(sen.sent_today)], ['Antre saat ini', n(sen.queued)],
+      ['Gagal hari ini', n(sen.failed_today)], ['Total sepanjang waktu', n(sen.total_all)]
     ] },
     { title: 'Blast & Schedule', route: '#/blast', attention: !!bl.attention, rows: [
-      ['Berjalan', n(bl.running)], ['Pesan terjadwal', n(bl.pending)],
-      ['Berikutnya', bl.next_at ? fmtDateTime(bl.next_at) : '-'], ['Terkirim', n(bl.sent)], ['Gagal', n(bl.failed)]
+      ['Kampanye berjalan', n(bl.running)], ['Total kampanye', n(bl.total)],
+      ['Pesan terjadwal', n(bl.pending)], ['Jadwal berikutnya', bl.next_at ? fmtDateTime(bl.next_at) : '-'],
+      ['Terkirim', n(bl.sent)], ['Gagal', n(bl.failed)]
     ] },
     { title: 'Antrean', route: '#/antrean', attention: !!an.attention, rows: [
-      ['Menunggu', n(an.pending)], ['Gagal', n(an.failed)], ['Terkirim hari ini', n(an.sent_today)]
+      ['Menunggu / Proses', n(an.pending)], ['Gagal', n(an.failed)],
+      ['Terkirim hari ini', n(an.sent_today)], ['Total antrean', n(an.total_all)]
     ] },
     { title: 'Bot Auto Reply', route: '#/bot', attention: !!bot.attention, rows: [
-      ['Rule aktif', n(bot.rules_active)], ['Balasan hari ini', n(bot.replies_today)]
+      ['Rule aktif (Manual + AI)', n(bot.rules_active)],
+      ['Balasan hari ini', n(bot.replies_today)],
+      ['Total balasan otomatis', n(bot.total_all)]
     ] },
     { title: 'Contact Management', route: '#/contacts', attention: !!con.attention, rows: [
-      ['Kontak', n(con.total)], ['Diblokir', n(con.blacklisted)]
+      ['Total kontak tersimpan', n(con.total)], ['Diblokir (Blacklist)', n(con.blacklisted)]
     ] },
     { title: 'Template Pesan', route: '#/template', attention: !!tpl.attention, rows: [
-      ['Total', n(tpl.total)], ['Aktif', n(tpl.active)]
+      ['Total template', n(tpl.total)], ['Siap dipakai (Aktif)', n(tpl.active)]
     ] }
   ];
 
@@ -389,16 +403,56 @@ PageHome.renderSuperadmin = function () {
   const activeUsers = all.filter(function (u) { return u.status !== 'disabled'; }).length;
   const proUsers = all.filter(function (u) {
     const t = String(u.subscription_tier || '').toLowerCase();
-    return t === 'monthly' || t === 'yearly' || t === 'lifetime';
+    return t === 'pro' || t === 'monthly' || t === 'yearly' || t === 'lifetime';
   }).length;
   const freeUsers = totalUsers - proUsers;
+  const judolUsers = all.filter(function (u) {
+    return Number(u.is_blocked_judol || 0) === 1 || Number(u.judol_violation_count || 0) > 0;
+  }).length;
 
   const q = (PageHome.saQuery || '').trim().toLowerCase();
-  const filtered = q ? all.filter(function (u) {
-    return String(u.username || '').toLowerCase().indexOf(q) !== -1
-      || String(u.full_name || '').toLowerCase().indexOf(q) !== -1
-      || String(u.subscription_tier || '').toLowerCase().indexOf(q) !== -1;
-  }) : all;
+  const stFilter = PageHome.saStatusFilter || '';
+  const tierFilter = PageHome.saTierFilter || '';
+  const sortMode = PageHome.saSort || 'newest';
+  const filtered = all.filter(function (u) {
+    if (q) {
+      const hit = String(u.username || '').toLowerCase().indexOf(q) !== -1
+        || String(u.full_name || '').toLowerCase().indexOf(q) !== -1
+        || String(u.phone || '').toLowerCase().indexOf(q) !== -1
+        || String(u.email || '').toLowerCase().indexOf(q) !== -1
+        || String(u.last_ip || '').toLowerCase().indexOf(q) !== -1
+        || String(u.last_location || '').toLowerCase().indexOf(q) !== -1
+        || String(u.subscription_tier || '').toLowerCase().indexOf(q) !== -1;
+      if (!hit) return false;
+    }
+    if (stFilter === 'active' && u.status === 'disabled') return false;
+    if (stFilter === 'disabled' && u.status !== 'disabled') return false;
+    if (stFilter === 'judol' && Number(u.is_blocked_judol || 0) !== 1 && Number(u.judol_violation_count || 0) <= 0) return false;
+    if (tierFilter) {
+      const t = String(u.subscription_tier || 'free').toLowerCase();
+      const isPro = (t === 'pro' || t === 'monthly' || t === 'yearly');
+      if (tierFilter === 'free' && (isPro || t === 'lifetime')) return false;
+      if (tierFilter === 'pro' && !isPro) return false;
+      if (tierFilter === 'lifetime' && t !== 'lifetime') return false;
+    }
+    return true;
+  });
+
+  filtered.sort(function (a, b) {
+    const ta = a.created_at ? new Date(String(a.created_at).replace(/-/g, '/')).getTime() : 0;
+    const tb = b.created_at ? new Date(String(b.created_at).replace(/-/g, '/')).getTime() : 0;
+    if (sortMode === 'oldest') {
+      if (ta !== tb) return ta - tb;
+      return (Number(a.id) || 0) - (Number(b.id) || 0);
+    }
+    if (sortMode === 'active') {
+      const ma = Number(a.messages_sent || 0);
+      const mb = Number(b.messages_sent || 0);
+      if (mb !== ma) return mb - ma;
+    }
+    if (tb !== ta) return tb - ta;
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
+  });
 
   const perPage = PageHome.saPerPage || 10;
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -431,58 +485,238 @@ PageHome.renderSuperadmin = function () {
         }))
       ])
     ]),
-    el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px;' }, [
-      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Total User' }), el('strong', { style: 'font-size:20px;', text: String(totalUsers) })]),
-      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Daftar Hari Ini' }), el('strong', { style: 'font-size:20px;color:#16a34a;', text: String((PageHome.saOverview && PageHome.saOverview.users_today) || 0) })]),
-      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Pesan Hari Ini' }), el('strong', { style: 'font-size:20px;color:#2563eb;', text: String((PageHome.saOverview && PageHome.saOverview.messages_today) || 0) })]),
-      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Device Terhubung' }), el('strong', { style: 'font-size:20px;color:#059669;', text: String((PageHome.saOverview && PageHome.saOverview.devices_connected) || 0) })]),
-      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Paket Pro / Lifetime' }), el('strong', { style: 'font-size:20px;', text: String(proUsers) })]),
-      el('div', { class: 'card', style: 'padding:14px;' }, [el('div', { class: 'sub', text: 'Paket Free' }), el('strong', { style: 'font-size:20px;', text: String(freeUsers) })])
+    el('div', { class: 'grid grid-4', style: 'margin-bottom:14px;' }, [
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Total User' }),
+        el('strong', { style: 'font-size:20px;', text: String(totalUsers) }),
+        el('div', { class: 'cell-sub', text: activeUsers + ' aktif · ' + (totalUsers - activeUsers) + ' diblokir' })
+      ]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Daftar Hari Ini' }),
+        el('strong', { style: 'font-size:20px;color:#16a34a;', text: String((PageHome.saOverview && PageHome.saOverview.users_today) || 0) }),
+        el('div', { class: 'cell-sub', text: proUsers + ' Pro · ' + freeUsers + ' Free' })
+      ]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Pesan Hari Ini' }),
+        el('strong', { style: 'font-size:20px;color:#2563eb;', text: String((PageHome.saOverview && PageHome.saOverview.messages_today) || 0) }),
+        el('div', { class: 'cell-sub', text: ((PageHome.saOverview && PageHome.saOverview.queue_pending) || 0) + ' antre · ' + ((PageHome.saOverview && PageHome.saOverview.queue_failed_today) || 0) + ' gagal' })
+      ]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Status Semua Device' }),
+        el('strong', { style: 'font-size:20px;color:#059669;', text: String((PageHome.saOverview && PageHome.saOverview.devices_connected) || 0) + ' / ' + String((PageHome.saOverview && PageHome.saOverview.devices_total) || 0) }),
+        el('div', { class: 'cell-sub', text: ((PageHome.saOverview && PageHome.saOverview.devices_waiting) || 0) + ' QR · ' + ((PageHome.saOverview && PageHome.saOverview.devices_offline) || 0) + ' off · ' + ((PageHome.saOverview && PageHome.saOverview.devices_chrome_ext) || 0) + ' Ext' })
+      ]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Paket Pro / Lifetime' }),
+        el('strong', { style: 'font-size:20px;', text: String(proUsers) }),
+        el('div', { class: 'cell-sub', text: 'Pelanggan berbayar aktif' })
+      ]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Paket Free / Demo' }),
+        el('strong', { style: 'font-size:20px;', text: String(freeUsers) }),
+        el('div', { class: 'cell-sub', text: 'Kuota terbatas global' })
+      ]),
+      el('div', { class: 'card', style: 'padding:14px;' }, [
+        el('div', { class: 'sub', text: 'Terindikasi Judol' }),
+        el('strong', { style: 'font-size:20px;color:#ef4444;', text: String(judolUsers) }),
+        el('div', { class: 'cell-sub', text: 'Pantauan & blokir otomatis' })
+      ])
     ]),
     (function () {
       const days = (PageHome.saOverview && Array.isArray(PageHome.saOverview.chart_7d)) ? PageHome.saOverview.chart_7d : [];
       if (!days.length) return null;
       const maxU = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.users || 0; })));
       const maxM = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.messages || 0; })));
+      const w = 560;
+      const h = 120;
+      const padX = 28;
+      const padY = 16;
+      const stepX = days.length > 1 ? (w - padX * 2) / (days.length - 1) : 0;
+      const ptsU = days.map(function (d, i) {
+        const x = padX + i * stepX;
+        const y = h - padY - (((d.users || 0) / maxU) * (h - padY * 2));
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+      const ptsM = days.map(function (d, i) {
+        const x = padX + i * stepX;
+        const y = h - padY - (((d.messages || 0) / maxM) * (h - padY * 2));
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+      const svgWrap = el('div', { style: 'overflow-x:auto;-webkit-overflow-scrolling:touch;' });
+      const dotsU = days.map(function (d, i) {
+        const x = (padX + i * stepX).toFixed(1);
+        const y = (h - padY - (((d.users || 0) / maxU) * (h - padY * 2))).toFixed(1);
+        return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#16a34a"><title>User ' + d.label + ': ' + (d.users || 0) + '</title></circle>';
+      }).join('');
+      const dotsM = days.map(function (d, i) {
+        const x = (padX + i * stepX).toFixed(1);
+        const y = (h - padY - (((d.messages || 0) / maxM) * (h - padY * 2))).toFixed(1);
+        return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#2563eb"><title>Pesan ' + d.label + ': ' + (d.messages || 0) + '</title></circle>';
+      }).join('');
+      svgWrap.innerHTML =
+        '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;min-width:340px;height:130px;display:block;">' +
+        '<line x1="' + padX + '" y1="' + (h - padY) + '" x2="' + (w - padX) + '" y2="' + (h - padY) + '" stroke="rgba(148,163,184,0.35)" stroke-width="1"/>' +
+        '<polyline fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsU + '"/>' +
+        '<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsM + '"/>' +
+        dotsU + dotsM +
+        '</svg>' +
+        '<div style="display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:6px;text-align:center;min-width:340px;margin-top:4px;">' +
+        days.map(function (d) {
+          return '<div><div style="font-size:11px;color:var(--text-muted);">' + d.label + '</div><div style="font-size:10px;color:var(--text-muted);">' + (d.users || 0) + 'u / ' + (d.messages || 0) + 'p</div></div>';
+        }).join('') +
+        '</div>';
       return el('div', { class: 'card', style: 'margin-bottom:14px;padding:14px 18px;' }, [
-        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;' }, [
-          el('strong', { text: 'Grafik 7 Hari Terakhir (User Daftar & Pesan Terkirim)' }),
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;' }, [
+          el('strong', { text: 'Grafik Line 7 Hari Terakhir (User Daftar & Pesan Terkirim)' }),
           el('div', { style: 'display:flex;gap:12px;font-size:12px;' }, [
-            el('span', { style: 'color:#16a34a;font-weight:600;', text: '■ User Daftar' }),
-            el('span', { style: 'color:#2563eb;font-weight:600;', text: '■ Pesan Terkirim' })
+            el('span', { style: 'color:#16a34a;font-weight:600;', text: '● User Daftar' }),
+            el('span', { style: 'color:#2563eb;font-weight:600;', text: '● Pesan Terkirim' })
           ])
         ]),
-        el('div', { style: 'overflow-x:auto;-webkit-overflow-scrolling:touch;' },
-          el('div', { style: 'display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:8px;align-items:end;height:120px;padding-top:10px;min-width:340px;' }, days.map(function (d) {
-          const hU = Math.max(4, Math.round(((d.users || 0) / maxU) * 76));
-          const hM = Math.max(4, Math.round(((d.messages || 0) / maxM) * 76));
-          return el('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:4px;' }, [
-            el('div', { style: 'display:flex;align-items:flex-end;gap:4px;height:80px;' }, [
-              el('div', { title: 'User: ' + (d.users || 0), style: 'width:12px;background:#16a34a;border-radius:3px 3px 0 0;height:' + hU + 'px;' }),
-              el('div', { title: 'Pesan: ' + (d.messages || 0), style: 'width:12px;background:#2563eb;border-radius:3px 3px 0 0;height:' + hM + 'px;' })
+        svgWrap
+      ]);
+    })(),
+    (function () {
+      const rawDevs = (PageHome.saOverview && Array.isArray(PageHome.saOverview.device_items))
+        ? PageHome.saOverview.device_items.slice()
+        : [];
+      if (!rawDevs.length) return null;
+
+      const rank = function (st) {
+        if (st === 'connected') return 0;
+        if (st === 'waiting_scan' || st === 'initializing' || st === 'connecting' || st === 'reconnecting') return 1;
+        return 2;
+      };
+      rawDevs.sort(function (a, b) {
+        const ra = rank(String(a.status || ''));
+        const rb = rank(String(b.status || ''));
+        if (ra !== rb) return ra - rb;
+        const sa = Number(a.sent_today || 0);
+        const sb = Number(b.sent_today || 0);
+        if (sb !== sa) return sb - sa;
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+
+      const df = PageHome.saDevFilter || 'all';
+      const shown = rawDevs.filter(function (dv) {
+        const st = String(dv.status || 'offline');
+        if (df === 'online') return st === 'connected';
+        if (df === 'waiting') return rank(st) === 1;
+        if (df === 'offline') return rank(st) === 2;
+        return true;
+      });
+
+      return el('div', { class: 'card', style: 'margin-bottom:14px;' }, [
+        el('div', { class: 'card-head' }, [
+          el('div', {}, [
+            el('h3', { text: 'Detail Status Perangkat WhatsApp (Prioritas Online)' }),
+            el('div', { class: 'cell-sub', text: 'Perangkat aktif (Connected) diprioritaskan paling atas lengkap dengan pemilik & pengiriman hari ini' })
+          ]),
+          el('div', { class: 'card-tools' }, [
+            el('select', {
+              'aria-label': 'Filter status perangkat superadmin',
+              value: df,
+              onchange: function (e) {
+                PageHome.saDevFilter = e.target.value;
+                PageHome.renderSuperadmin();
+              }
+            }, [
+              el('option', { value: 'all', text: 'Semua (Prioritas Online)' }),
+              el('option', { value: 'online', text: 'Hanya Online (Connected)' }),
+              el('option', { value: 'waiting', text: 'Menunggu Scan / Sync' }),
+              el('option', { value: 'offline', text: 'Offline / Disconnected' })
             ]),
-            el('div', { style: 'font-size:11px;color:var(--text-muted);', text: d.label }),
-            el('div', { style: 'font-size:10px;color:var(--text-muted);', text: (d.users || 0) + 'u / ' + (d.messages || 0) + 'p' })
+            el('button', {
+              type: 'button',
+              class: 'btn btn-sm btn-secondary',
+              onclick: function () {
+                if (typeof PageDevices !== 'undefined') {
+                  PageHome.openSuperadminModal('Kelola Semua Devices', PageDevices);
+                } else {
+                  window.location.hash = '/devices';
+                }
+              }
+            }, 'Kelola Devices')
+          ])
+        ]),
+        shown.length ? el('div', { class: 'grid grid-3' }, shown.map(function (dv) {
+          const isOnline = dv.status === 'connected';
+          const ownerTxt = dv.owner_username ? ('@' + dv.owner_username + (dv.owner_name ? ' (' + dv.owner_name + ')' : '')) : 'Tanpa pemilik';
+          return el('div', {
+            style: 'border:1px solid ' + (isOnline ? 'rgba(22,163,74,0.45)' : 'var(--border)') +
+                   ';background:' + (isOnline ? 'rgba(22,163,74,0.04)' : 'transparent') +
+                   ';border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:5px;min-width:0;'
+          }, [
+            el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' }, [
+              el('strong', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', text: dv.name || dv.device_code }),
+              statusBadge(dv.status || 'offline')
+            ]),
+            el('div', { class: 'cell-sub mono', text: (dv.pretty_phone || 'Nomor belum tertaut') + ' · #' + dv.id }),
+            el('div', { class: 'cell-sub', style: 'color:#0284c7;font-weight:600;', text: 'Pemilik: ' + ownerTxt }),
+            el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;' }, [
+              el('span', { text: dv.last_seen_at ? ('Aktif ' + fmtAgo(dv.last_seen_at)) : 'Belum pernah aktif' }),
+              el('strong', { style: 'color:var(--accent);', text: fmtNum(dv.sent_today || 0) + ' kirim hari ini' })
+            ])
           ]);
-        }))
-        )
+        })) : el('div', { class: 'cell-sub', style: 'padding:12px 0;text-align:center;', text: 'Tidak ada perangkat pada filter ini.' })
       ]);
     })(),
     el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h3', { text: 'Daftar User Terdaftar (Terbaru)' }),
+        el('h3', { text: 'Daftar User Terbaru (Info Lengkap)' }),
         el('div', { class: 'card-tools' }, [
           el('input', {
             type: 'text',
-            placeholder: 'Cari username / nama / paket...',
+            placeholder: 'Cari user terbaru...',
             value: PageHome.saQuery || '',
-            style: 'flex:1;min-width:150px;max-width:240px;',
+            style: 'flex:1;min-width:150px;max-width:220px;',
             oninput: function (e) {
               PageHome.saQuery = e.target.value;
               PageHome.saPage = 1;
               PageHome.renderSuperadmin();
             }
           }),
+          el('select', {
+            'aria-label': 'Filter status',
+            value: PageHome.saStatusFilter || '',
+            onchange: function (e) {
+              PageHome.saStatusFilter = e.target.value;
+              PageHome.saPage = 1;
+              PageHome.renderSuperadmin();
+            }
+          }, [
+            el('option', { value: '', text: 'Semua Status' }),
+            el('option', { value: 'active', text: 'Aktif' }),
+            el('option', { value: 'disabled', text: 'Diblokir' }),
+            el('option', { value: 'judol', text: 'Terindikasi Judol' })
+          ]),
+          el('select', {
+            'aria-label': 'Filter paket',
+            value: PageHome.saTierFilter || '',
+            onchange: function (e) {
+              PageHome.saTierFilter = e.target.value;
+              PageHome.saPage = 1;
+              PageHome.renderSuperadmin();
+            }
+          }, [
+            el('option', { value: '', text: 'Semua Paket' }),
+            el('option', { value: 'free', text: 'Free / Demo' }),
+            el('option', { value: 'pro', text: 'Pro (Bulanan/Tahunan)' }),
+            el('option', { value: 'lifetime', text: 'Lifetime' })
+          ]),
+          el('select', {
+            'aria-label': 'Urutkan user',
+            value: PageHome.saSort || 'newest',
+            onchange: function (e) {
+              PageHome.saSort = e.target.value;
+              PageHome.saPage = 1;
+              PageHome.renderSuperadmin();
+            }
+          }, [
+            el('option', { value: 'newest', text: 'Urut: Terbaru' }),
+            el('option', { value: 'oldest', text: 'Urut: Terlama' }),
+            el('option', { value: 'active', text: 'Urut: Kirim Terbanyak' })
+          ]),
           el('button', {
             type: 'button',
             class: 'btn btn-sm btn-secondary',
@@ -492,24 +726,70 @@ PageHome.renderSuperadmin = function () {
       ]),
       el('div', { class: 'table-wrap' }, el('table', { class: 'table-stack' }, [
         el('thead', {}, el('tr', {}, [
-          el('th', { text: 'User' }),
-          el('th', { text: 'Role' }),
-          el('th', { text: 'Paket' }),
-          el('th', { text: 'Status' }),
-          el('th', { text: 'Terdaftar' })
+          el('th', { text: 'User & Kontak' }),
+          el('th', { text: 'Paket & Masa Aktif' }),
+          el('th', { text: 'Device, Staf & Pesan' }),
+          el('th', { text: 'Asal Akses (IP, Lokasi & HP)' }),
+          el('th', { text: 'Status & Indikasi Judol' }),
+          el('th', { text: 'Waktu & Aksi' })
         ])),
         el('tbody', {}, pageItems.length ? pageItems.map(function (u) {
+          const isJudol = Number(u.is_blocked_judol || 0) === 1 || Number(u.judol_violation_count || 0) > 0;
+          const vCount = Number(u.judol_violation_count || 0);
+          const maxDev = u.role === 'superadmin' ? '∞' : (u.subscription_max_devices || 1);
+          const maxStaff = u.role === 'superadmin' ? '∞' : (u.subscription_max_users || 1);
+          const exp = (u.role === 'superadmin' || u.subscription_tier === 'lifetime')
+            ? 'Selamanya'
+            : (u.subscription_until || 'Tanpa batas / Demo');
           return el('tr', {}, [
-            el('td', { 'data-label': 'User' }, [
-              el('div', {}, el('span', { class: 'mono', text: u.username || '-' })),
-              u.full_name ? el('div', { class: 'cell-sub', text: u.full_name }) : null
+            el('td', { 'data-label': 'User & Kontak' }, [
+              el('div', {}, [
+                el('strong', { class: 'mono', text: u.username || '-' }),
+                el('span', { class: 'cell-sub', text: ' (#' + u.id + ' · ' + (u.role || 'admin') + ')' })
+              ]),
+              el('div', { class: 'cell-sub', text: (u.full_name || '-') + (u.business_name ? ' · ' + u.business_name : '') }),
+              el('div', { class: 'cell-sub mono', text: 'WA: ' + (u.phone || '-') + (u.email ? ' · ' + u.email : '') })
             ]),
-            el('td', { 'data-label': 'Role', text: u.role || '-' }),
-            el('td', { 'data-label': 'Paket', text: u.subscription_tier || 'free' }),
-            el('td', { 'data-label': 'Status', text: u.status === 'disabled' ? 'Diblokir' : 'Aktif' }),
-            el('td', { 'data-label': 'Terdaftar', text: u.created_at || '-' })
+            el('td', { 'data-label': 'Paket & Masa Aktif' }, [
+              el('div', {}, el('strong', { style: 'text-transform:uppercase;', text: u.subscription_tier || 'demo' })),
+              el('div', { class: 'cell-sub', text: 'Exp: ' + exp })
+            ]),
+            el('td', { 'data-label': 'Device, Staf & Pesan' }, [
+              el('div', { class: 'cell-sub' }, [
+                el('strong', { style: 'color:var(--text);', text: (u.device_online || 0) + ' on' }),
+                ' / ' + (u.device_count || 0) + ' dari ' + maxDev + ' WA'
+              ]),
+              el('div', { class: 'cell-sub', text: (u.staff_count || 0) + '/' + maxStaff + ' Staf · ' + fmtNum(u.messages_sent || 0) + ' pesan keluar' })
+            ]),
+            el('td', { 'data-label': 'Asal Akses' }, [
+              el('div', { class: 'cell-sub mono', text: (u.last_ip || '-') + (u.last_location ? ' · ' + u.last_location : '') }),
+              el('div', { class: 'cell-sub', text: u.last_device || ('Daftar: ' + (u.registered_from || '-') + ' · Aktif: ' + (u.last_platform || '-')) }),
+              u.last_isp ? el('div', { class: 'cell-sub', text: 'ISP: ' + u.last_isp }) : null
+            ]),
+            el('td', { 'data-label': 'Status & Judol' }, [
+              el('span', {
+                style: u.status === 'disabled' ? 'color:#ef4444;font-weight:700;' : 'color:#16a34a;font-weight:700;',
+                text: u.status === 'disabled' ? 'Diblokir' : 'Aktif'
+              }),
+              isJudol ? el('div', {
+                style: 'margin-top:3px;display:inline-block;padding:1px 7px;border-radius:6px;background:rgba(239,68,68,0.14);font-size:11px;color:#ef4444;font-weight:700;',
+                text: '⚠ Terindikasi Judol (' + vCount + 'x)'
+              }) : el('div', { class: 'cell-sub', style: 'color:#16a34a;', text: '✓ Bersih Judol' }),
+              u.blocked_reason ? el('div', { class: 'cell-sub', style: 'color:#ef4444;', text: u.blocked_reason }) : null
+            ]),
+            el('td', { 'data-label': 'Waktu & Aksi' }, [
+              el('div', { class: 'cell-sub', text: 'Daftar: ' + (u.created_at || '-') }),
+              u.last_active_at ? el('div', { class: 'cell-sub', text: 'Aktif: ' + u.last_active_at }) : null,
+              el('div', { style: 'margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;' }, [
+                el('button', {
+                  type: 'button',
+                  class: 'btn btn-sm btn-secondary',
+                  onclick: function () { PageHome.openUserFullModal(u); }
+                }, 'Detail Full')
+              ])
+            ])
           ]);
-        }) : [el('tr', {}, el('td', { colspan: '5', style: 'text-align:center;padding:18px;' }, 'Tidak ada user yang cocok.'))])
+        }) : [el('tr', {}, el('td', { colspan: '6', style: 'text-align:center;padding:18px;' }, 'Tidak ada user yang cocok.'))])
       ])),
       el('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid var(--border,#e5e7eb);flex-wrap:wrap;gap:8px;' }, [
         el('span', { class: 'sub', text: 'Halaman ' + PageHome.saPage + ' dari ' + totalPages + ' (' + filtered.length + ' user)' }),
@@ -586,4 +866,55 @@ PageHome.openSuperadminModal = async function (title, pageObj) {
   } catch (err) {
     renderInto(body, errorState(err, function () { PageHome.openSuperadminModal(title, pageObj); }));
   }
+};
+
+PageHome.openUserFullModal = function (u) {
+  if (!u) return;
+  const existing = $id('saUserDetailModal');
+  if (existing) existing.remove();
+  const close = function () {
+    const m = $id('saUserDetailModal');
+    if (m) m.remove();
+  };
+  const isJudol = Number(u.is_blocked_judol || 0) === 1 || Number(u.judol_violation_count || 0) > 0;
+  const rows = [
+    ['ID User', '#' + (u.id || '-')],
+    ['Username', u.username || '-'],
+    ['Nama Lengkap', u.full_name || '-'],
+    ['Nama Bisnis', u.business_name || '-'],
+    ['Nomor WhatsApp', u.phone || '-'],
+    ['Email', u.email || '-'],
+    ['Gender / Tgl Lahir', (u.gender || '-') + ' / ' + (u.birth_date || '-')],
+    ['Role & Status', (u.role || '-') + ' · ' + (u.status === 'disabled' ? 'Diblokir' : 'Aktif')],
+    ['Paket & Masa Aktif', String(u.subscription_tier || 'demo').toUpperCase() + ' (Exp: ' + (u.subscription_until || 'Selamanya / Demo') + ')'],
+    ['Kuota & Pemakaian', (u.device_count || 0) + '/' + (u.subscription_max_devices || 1) + ' Device (' + (u.device_online || 0) + ' online) · ' + (u.staff_count || 0) + '/' + (u.subscription_max_users || 1) + ' Staf · ' + fmtNum(u.messages_sent || 0) + ' pesan keluar'],
+    ['Indikasi Judol', isJudol ? ('⚠ Terindikasi Judol (' + (u.judol_violation_count || 0) + ' pelanggaran)' + (u.blocked_reason ? ' - ' + u.blocked_reason : '')) : 'Bersih (0 pelanggaran)'],
+    ['Platform Daftar / Terakhir', (u.registered_from || '-') + ' / ' + (u.last_platform || '-')],
+    ['IP & Lokasi Terakhir', (u.last_ip || '-') + (u.last_location ? ' (' + u.last_location + ')' : '') + (u.last_isp ? ' · ' + u.last_isp : '')],
+    ['Perangkat / HP Terakhir', u.last_device || '-'],
+    ['Aksi & Waktu Aktif Terakhir', (u.last_action || '-') + ' · ' + (u.last_active_at || '-')],
+    ['Terdaftar Pada', u.created_at || '-']
+  ];
+
+  const modal = el('div', {
+    id: 'saUserDetailModal',
+    style: 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.6);display:flex;align-items:center;justify-content:center;padding:12px;',
+    onclick: function (e) { if (e.target && e.target.id === 'saUserDetailModal') close(); }
+  }, [
+    el('div', {
+      style: 'background:var(--bg-card,#fff);color:var(--text,#111827);border-radius:14px;width:100%;max-width:640px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.3);overflow:hidden;'
+    }, [
+      el('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border,#e5e7eb);' }, [
+        el('strong', { style: 'font-size:16px;', text: 'Informasi Lengkap User: ' + (u.username || '') }),
+        el('button', { type: 'button', class: 'btn btn-sm btn-secondary', onclick: close }, '✕ Tutup')
+      ]),
+      el('div', { style: 'padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;' }, rows.map(function (r) {
+        return el('div', { class: 'kv' }, [
+          el('span', { class: 'k', text: r[0] }),
+          el('span', { class: 'v', text: String(r[1]) })
+        ]);
+      }))
+    ])
+  ]);
+  document.body.appendChild(modal);
 };
