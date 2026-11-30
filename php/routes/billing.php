@@ -301,11 +301,17 @@ $R->get('/api/v1/billing/status/{orderId}', function (array $p): void {
     }
 
     ApiResponse::ok([
-        'order_id'    => $inv['order_id'],
-        'status'      => $inv['status'],
-        'paid_at'     => $inv['paid_at'],
-        'amount'      => (int) $inv['amount'],
-        'user'        => $userCurrent
+        'order_id'       => $inv['order_id'],
+        'plan'           => $inv['plan'] ?? 'monthly',
+        'payment_method' => $inv['payment_method'] ?? 'QRIS',
+        'status'         => $inv['status'],
+        'paid_at'        => $inv['paid_at'],
+        'amount'         => (int) $inv['amount'],
+        'total_payment'  => (int) $inv['amount'],
+        'qr_string'      => $inv['qr_string'] ?? null,
+        'va_number'      => $inv['va_number'] ?? null,
+        'checkout_url'   => $inv['checkout_url'] ?? null,
+        'user'           => $userCurrent
     ]);
 });
 
@@ -355,22 +361,28 @@ $R->post('/api/v1/billing/cancel/{orderId}', function (array $p): void {
         ApiResponse::forbidden('Bukan invoice milik akun Anda');
     }
 
-    // Jika sudah status pending, panggil Paywuz cancel API dan ubah status lokal
+    // Hanya status pending yang boleh dibatalkan lalu dihapus dari DB
     if ($inv['status'] === 'pending') {
-        // Panggil Paywuz cancel API jika sudah terkonfigurasi
         if (Paywuz::isConfigured()) {
-            Paywuz::cancelTransaction($orderId);
+            try {
+                Paywuz::cancelTransaction($orderId);
+            } catch (\Throwable $e) {
+            }
         }
 
-        Db::query('UPDATE invoices SET status = "cancelled" WHERE id = ?', [$inv['id']]);
+        Db::query('DELETE FROM invoices WHERE id = ?', [$inv['id']]);
         Audit::log('billing.invoice_cancelled', 'invoices', (string) $inv['id'], [
             'order_id' => $orderId,
-            'source'   => 'user_cancelled_method_change'
+            'deleted'  => true,
+            'source'   => 'user_cancelled'
         ]);
+    } else {
+        ApiResponse::fail('Hanya tagihan berstatus PENDING yang dapat dibatalkan.', 400);
     }
 
     ApiResponse::ok([
         'order_id' => $orderId,
+        'deleted'  => true,
         'status'   => 'cancelled'
     ]);
 });

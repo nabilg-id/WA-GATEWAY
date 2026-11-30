@@ -1191,11 +1191,29 @@ class _BillingHistorySheetState extends State<_BillingHistorySheet> {
                                       onPressed: isBusy
                                           ? null
                                           : () async {
+                                              final messenger = ScaffoldMessenger.of(context);
                                               setState(() => _busyOrderId = orderId);
-                                              await ApiService().cancelBillingInvoice(orderId);
+                                              final res = await ApiService().cancelBillingInvoice(orderId);
                                               if (!mounted) return;
                                               setState(() => _busyOrderId = null);
-                                              _load();
+                                              if (res['ok'] == true) {
+                                                setState(() {
+                                                  _items.removeWhere((item) => (item['order_id'] ?? '').toString() == orderId);
+                                                });
+                                                messenger.showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text('Tagihan dibatalkan dan dihapus.'),
+                                                    backgroundColor: Color(0xFF16A34A),
+                                                  ),
+                                                );
+                                              } else {
+                                                messenger.showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(res['error']?.toString() ?? 'Gagal membatalkan tagihan.'),
+                                                    backgroundColor: const Color(0xFFEF4444),
+                                                  ),
+                                                );
+                                              }
                                             },
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: const Color(0xFFEF4444),

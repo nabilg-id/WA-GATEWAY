@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `invoices` (
   `qr_string`          TEXT         NULL,
   `va_number`          VARCHAR(64)  NULL,
   `checkout_url`       VARCHAR(512) NULL,
-  `status`             ENUM('pending','paid','expired','failed') NOT NULL DEFAULT 'pending',
+  `status`             ENUM('pending','paid','expired','failed','cancelled') NOT NULL DEFAULT 'pending',
   `raw_response`       LONGTEXT     NULL,
   `paid_at`            DATETIME     NULL,
   `created_at`         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
