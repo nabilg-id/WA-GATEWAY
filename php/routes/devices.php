@@ -681,13 +681,22 @@ $R->get('/api/v1/devices/{id}/pairing-code', function (array $p): void {
     if ($code === null) {
         try {
             $lastCmd = Db::fetchOne(
-                "SELECT status, error_message FROM command_queue
+                "SELECT status, error_message, result, updated_at FROM command_queue
                  WHERE device_code = ? AND command IN ('refresh_qr', 'request_pairing_code')
                  ORDER BY id DESC LIMIT 1",
                 [$device['device_code']]
             );
-            if ($lastCmd && ($lastCmd['status'] ?? '') === 'failed' && !empty($lastCmd['error_message'])) {
-                $cmdError = (string) $lastCmd['error_message'];
+            if ($lastCmd) {
+                if (($lastCmd['status'] ?? '') === 'failed' && !empty($lastCmd['error_message'])) {
+                    $cmdError = (string) $lastCmd['error_message'];
+                } elseif (!empty($lastCmd['result'])) {
+                    $resData = is_string($lastCmd['result']) ? json_decode($lastCmd['result'], true) : $lastCmd['result'];
+                    $fresh = empty($lastCmd['updated_at']) || strtotime((string) $lastCmd['updated_at']) > (time() - 180);
+                    if ($fresh && is_array($resData) && !empty($resData['code'])) {
+                        $code = (string) $resData['code'];
+                        $phone = $resData['phone'] ?? $phone;
+                    }
+                }
             }
         } catch (\Throwable $e) {
         }

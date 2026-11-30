@@ -326,6 +326,18 @@ $R->post('/api/v1/gateway/commands/{id}/ack', function (array $p): void {
 
     $cmd = Repo::commands()->ack((int) $p['id'], $ok, $error, $result);
 
+    // Cadangan: simpan pairing code ke Settings jika Node mengirimnya lewat result ack
+    if ($ok && $cmd && is_array($result) && !empty($result['code'])) {
+        $devRow = Repo::devices()->findByCode((string) ($cmd['device_code'] ?? ''));
+        if ($devRow !== null) {
+            Settings::set('PAIRING_CODE_' . $devRow['id'], json_encode([
+                'code'       => trim((string) $result['code']),
+                'phone'      => (string) ($result['phone'] ?? ''),
+                'created_at' => time(),
+            ]));
+        }
+    }
+
     // Tangkap hasil backup_session dan simpan langsung ke arsip backup
     if ($ok && $cmd && ($cmd['command'] ?? '') === 'backup_session' && is_array($result) && !empty($result['bundleGzipBase64'])) {
         $devCode = (string) ($cmd['device_code'] ?? '');
@@ -460,7 +472,7 @@ $R->post('/api/v1/gateway/events/pairing-code', function (array $p): void {
     $phone = Validate::normalizePhone((string) ($body['phone'] ?? ''));
 
     Settings::set('PAIRING_CODE_' . $device['id'], json_encode([
-        'code'       => $pairingCode,1
+        'code'       => $pairingCode,
         'phone'      => $phone,
         'created_at' => time(),
     ]));
