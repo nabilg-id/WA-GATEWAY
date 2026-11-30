@@ -265,7 +265,7 @@ final class Auth
         }
 
         // Batasi pendaftaran per IP (maksimal 2 akun per 24 jam) untuk mencegah spam akun Free
-        $ip = self::clientIp();
+        $ip = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '');
         if ($total > 0 && $ip !== '' && $ip !== '127.0.0.1' && $ip !== '::1') {
             $rlFile = sys_get_temp_dir() . '/wagw_reg_ip_' . sha1($ip) . '.json';
             $now = time();
