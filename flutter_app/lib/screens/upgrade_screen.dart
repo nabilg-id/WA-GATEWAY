@@ -244,9 +244,50 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
     AppHaptics.selectionClick();
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _BillingHistorySheet(idrFmt: _idrFmt),
+      builder: (_) => _BillingHistorySheet(
+        idrFmt: _idrFmt,
+        onResumeOrder: _resumePendingOrder,
+      ),
+    );
+  }
+
+  Future<void> _resumePendingOrder(String orderId) async {
+    if (orderId.isEmpty) return;
+    setState(() => _submitting = true);
+    final res = await ApiService().getBillingStatus(orderId);
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    if (res['ok'] == true && res['data'] is Map) {
+      final d = Map<String, dynamic>.from(res['data'] as Map);
+      final st = (d['status'] ?? 'pending').toString().toLowerCase();
+      if (st == 'paid') {
+        _showSuccessDialog();
+        return;
+      }
+      if (st == 'pending') {
+        await showModalBottomSheet<void>(
+          context: context,
+          useRootNavigator: true,
+          isScrollControlled: true,
+          isDismissible: false,
+          enableDrag: false,
+          backgroundColor: Colors.transparent,
+          builder: (_) => _InvoicePaymentSheet(
+            invoice: d,
+            idrFmt: _idrFmt,
+          ),
+        );
+        return;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res['error']?.toString() ?? 'Tagihan sudah kedaluwarsa atau dibatalkan.'),
+        backgroundColor: const Color(0xFFEF4444),
+      ),
     );
   }
 
@@ -1023,7 +1064,8 @@ class _NativeQrPainter extends CustomPainter {
 /// Riwayat Tagihan Akun
 class _BillingHistorySheet extends StatefulWidget {
   final NumberFormat idrFmt;
-  const _BillingHistorySheet({required this.idrFmt});
+  final Future<void> Function(String orderId)? onResumeOrder;
+  const _BillingHistorySheet({required this.idrFmt, this.onResumeOrder});
 
   @override
   State<_BillingHistorySheet> createState() => _BillingHistorySheetState();
@@ -1031,6 +1073,7 @@ class _BillingHistorySheet extends StatefulWidget {
 
 class _BillingHistorySheetState extends State<_BillingHistorySheet> {
   bool _loading = true;
+  String? _busyOrderId;
   List<Map<String, dynamic>> _items = [];
 
   @override
@@ -1084,35 +1127,87 @@ class _BillingHistorySheetState extends State<_BillingHistorySheet> {
                         separatorBuilder: (_, _) => const Divider(height: 16),
                         itemBuilder: (_, i) {
                           final r = _items[i];
+                          final orderId = (r['order_id'] ?? '').toString();
                           final st = (r['status'] ?? 'pending').toString().toLowerCase();
+                          final isPending = st == 'pending';
+                          final isBusy = _busyOrderId == orderId;
                           final color = st == 'paid'
                               ? const Color(0xFF16A34A)
-                              : (st == 'pending' ? const Color(0xFFD97706) : const Color(0xFF64748B));
-                          return Row(
+                              : (isPending ? const Color(0xFFD97706) : const Color(0xFF64748B));
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${r['plan'] == 'yearly' ? 'Paket Tahunan Pro' : 'Paket Bulanan Pro'} (${r['payment_method'] ?? '-'})',
-                                      style: TextStyle(fontWeight: FontWeight.w700, color: textMain),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text('${r['order_id'] ?? '-'} · ${r['created_at'] ?? ''}', style: TextStyle(fontSize: 11.5, color: textSub)),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                              Row(
                                 children: [
-                                  Text(
-                                    widget.idrFmt.format((r['amount'] as num?)?.toInt() ?? 0),
-                                    style: TextStyle(fontWeight: FontWeight.w800, color: textMain),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${r['plan'] == 'yearly' ? 'Paket Tahunan Pro' : 'Paket Bulanan Pro'} (${r['payment_method'] ?? '-'})',
+                                          style: TextStyle(fontWeight: FontWeight.w700, color: textMain),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text('$orderId · ${r['created_at'] ?? ''}', style: TextStyle(fontSize: 11.5, color: textSub)),
+                                      ],
+                                    ),
                                   ),
-                                  Text(st.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        widget.idrFmt.format((r['amount'] as num?)?.toInt() ?? 0),
+                                        style: TextStyle(fontWeight: FontWeight.w800, color: textMain),
+                                      ),
+                                      Text(st.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
+                                    ],
+                                  ),
                                 ],
                               ),
+                              if (isPending && orderId.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: isBusy
+                                            ? null
+                                            : () async {
+                                                Navigator.of(context).pop();
+                                                await widget.onResumeOrder?.call(orderId);
+                                              },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: const Color(0xFF10B981),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                        icon: const Icon(Icons.qr_code_2_rounded, size: 16),
+                                        label: const Text('Lanjutkan Bayar', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    OutlinedButton(
+                                      onPressed: isBusy
+                                          ? null
+                                          : () async {
+                                              setState(() => _busyOrderId = orderId);
+                                              await ApiService().cancelBillingInvoice(orderId);
+                                              if (!mounted) return;
+                                              setState(() => _busyOrderId = null);
+                                              _load();
+                                            },
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFEF4444),
+                                        side: const BorderSide(color: Color(0xFFEF4444)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: Text(isBusy ? '...' : 'Batalkan', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           );
                         },

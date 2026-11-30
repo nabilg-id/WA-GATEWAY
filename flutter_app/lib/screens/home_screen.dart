@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_haptics.dart';
 import '../core/widgets/auto_refresh_pill.dart';
 import '../core/widgets/folk_button.dart';
@@ -240,20 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 16),
 
-          // 1b. KARTU PANDUAN AKTIVASI 3 LANGKAH (Anti-Churn Onboarding Android)
-          if (user?.role != 'operator')
-            GuidedSetupCard(
-              totalDevices: deviceProv.totalCount,
-              onlineDevices: deviceProv.onlineCount,
-              hasSentMessage: (home.overview?.sender.sentToday ?? 0) > 0 ||
-                  (home.overview?.antrean.sentToday ?? 0) > 0 ||
-                  (home.overview?.blast.sent ?? 0) > 0,
-              hasBotOrBlast: (home.overview?.bot.rulesActive ?? 0) > 0 ||
-                  (home.overview?.blast.sent ?? 0) > 0 ||
-                  (home.overview?.blast.pending ?? 0) > 0,
-            ),
-
-          // 1c. BANNER CEPAT UPGRADE PRO (Khusus Akun Free / Demo agar mudah diakses dari Home)
+          // 1b. BANNER CEPAT UPGRADE PRO (Khusus Akun Free / Demo agar mudah diakses dari Home)
           if (user != null && user.hasProAccess != true && user.role != 'superadmin' && user.role != 'operator') ...[
             InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -322,6 +310,26 @@ class _HomeScreenState extends State<HomeScreen> {
               return _BizPromoGridCard(item: item);
             },
           ),
+
+          const SizedBox(height: 18),
+
+          // 4. KARTU PANDUAN AKTIVASI 3 LANGKAH (Diletakkan di bawah agar Home tetap ringkas)
+          if (user?.role != 'operator')
+            GuidedSetupCard(
+              totalDevices: deviceProv.totalCount,
+              onlineDevices: deviceProv.onlineCount,
+              hasSentMessage: (home.overview?.sender.sentToday ?? 0) > 0 ||
+                  (home.overview?.antrean.sentToday ?? 0) > 0 ||
+                  (home.overview?.blast.sent ?? 0) > 0,
+              hasBotOrBlast: (home.overview?.bot.rulesActive ?? 0) > 0 ||
+                  (home.overview?.blast.sent ?? 0) > 0 ||
+                  (home.overview?.blast.pending ?? 0) > 0,
+            ),
+
+          const SizedBox(height: 16),
+
+          // 5. PROMO EKOSISTEM & TOOLS LAINNYA (Website, Chrome Extension, WA Contact Saver)
+          const _EcosystemPromoCard(),
         ],
       ),
     );
@@ -629,6 +637,159 @@ class _FiturUtamaBlastHeaderCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _EcosystemPromoCard extends StatelessWidget {
+  const _EcosystemPromoCard();
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.parse(url);
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF14181F) : Colors.white;
+    final borderColor = isDark ? const Color(0xFF232933) : const Color(0xFFE5E7EB);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.hub_rounded, size: 16, color: Color(0xFF10B981)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Ekosistem & Tools WA-Blast',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _EcoLinkTile(
+            icon: Icons.language_rounded,
+            color: const Color(0xFF10B981),
+            title: 'Website Dashboard',
+            subtitle: 'wablast.mikro.co.id',
+            onTap: () => _openUrl('https://wablast.mikro.co.id/app/'),
+          ),
+          const SizedBox(height: 8),
+          _EcoLinkTile(
+            icon: Icons.extension_rounded,
+            color: const Color(0xFF3B82F6),
+            title: 'Chrome Extension (PC)',
+            subtitle: 'Blast langsung dari WhatsApp Web',
+            onTap: () => _openUrl('https://chromewebstore.google.com/detail/ladjcfkfckghfmbbapahibgdpjjciahm'),
+          ),
+          const SizedBox(height: 8),
+          _EcoLinkTile(
+            icon: Icons.contact_phone_rounded,
+            color: const Color(0xFFF59E0B),
+            title: 'WA Contact Saver',
+            subtitle: 'wacontact.mikro.co.id (Tools Lainnya)',
+            onTap: () => _openUrl('https://wacontact.mikro.co.id/'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EcoLinkTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _EcoLinkTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1B212A) : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isDark ? const Color(0xFF28303D) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: color),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
+              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+            ),
+          ],
+        ),
       ),
     );
   }
