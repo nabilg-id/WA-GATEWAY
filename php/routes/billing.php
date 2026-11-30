@@ -113,6 +113,8 @@ $R->get('/api/v1/billing/config', function (array $p): void {
     $qrisEnabled = (string) Settings::get('PAYWUZ_QRIS_ENABLED', '1') !== '0';
     $monthlyPrice = Settings::getInt('PLAN_PRICE_MONTHLY', 49999);
     $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
+    $monthlyOriginal = Settings::getInt('PLAN_PRICE_MONTHLY_ORIGINAL', 0);
+    $yearlyOriginal = Settings::getInt('PLAN_PRICE_YEARLY_ORIGINAL', 0);
 
     ApiResponse::ok([
         'configured'     => $configured,
@@ -121,18 +123,20 @@ $R->get('/api/v1/billing/config', function (array $p): void {
         'qris_enabled'   => $qrisEnabled,
         'plans' => [
             'monthly' => [
-                'id'       => 'monthly',
-                'name'     => 'Paket Bulanan',
-                'amount'   => $monthlyPrice,
-                'period'   => '1 Bulan',
-                'features' => ['3 Device WhatsApp', '10 Operator CS', '10.000 Pesan / Bulan', 'Auto Reply & AI Unlimited (API Key Sendiri)']
+                'id'              => 'monthly',
+                'name'            => 'Paket Bulanan',
+                'amount'          => $monthlyPrice,
+                'original_amount' => $monthlyOriginal > $monthlyPrice ? $monthlyOriginal : 0,
+                'period'          => '1 Bulan',
+                'features'        => ['3 Device WhatsApp', '10 Operator CS', '10.000 Pesan / Bulan', 'Auto Reply & AI Unlimited (API Key Sendiri)']
             ],
             'yearly' => [
-                'id'       => 'yearly',
-                'name'     => 'Paket Tahunan (Hemat)',
-                'amount'   => $yearlyPrice,
-                'period'   => '1 Tahun (12 Bulan)',
-                'features' => ['5 Device WhatsApp', '30 Operator CS', '25.000 Pesan / Bulan', 'Auto Reply & AI Unlimited (API Key Sendiri)']
+                'id'              => 'yearly',
+                'name'            => 'Paket Tahunan (Hemat)',
+                'amount'          => $yearlyPrice,
+                'original_amount' => $yearlyOriginal > $yearlyPrice ? $yearlyOriginal : 0,
+                'period'          => '1 Tahun (12 Bulan)',
+                'features'        => ['5 Device WhatsApp', '30 Operator CS', '25.000 Pesan / Bulan', 'Auto Reply & AI Unlimited (API Key Sendiri)']
             ]
         ]
     ]);

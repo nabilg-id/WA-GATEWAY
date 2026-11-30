@@ -802,20 +802,48 @@ PageHome.renderSuperadmin = function () {
       ])),
       el('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid var(--border,#e5e7eb);flex-wrap:wrap;gap:8px;' }, [
         el('span', { class: 'sub', text: 'Halaman ' + PageHome.saPage + ' dari ' + totalPages + ' (' + filtered.length + ' user)' }),
-        el('div', { style: 'display:flex;gap:6px;' }, [
-          el('button', {
-            type: 'button',
-            class: 'btn btn-sm btn-secondary',
-            disabled: PageHome.saPage <= 1,
-            onclick: function () { PageHome.saPage--; PageHome.renderSuperadmin(); }
-          }, 'Sebelumnya'),
-          el('button', {
+        el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, (function () {
+          const btns = [
+            el('button', {
+              type: 'button',
+              class: 'btn btn-sm btn-secondary',
+              disabled: PageHome.saPage <= 1,
+              onclick: function () { PageHome.saPage--; PageHome.renderSuperadmin(); }
+            }, 'Sebelumnya')
+          ];
+          const nums = [];
+          if (totalPages <= 7) {
+            for (let i = 1; i <= totalPages; i++) nums.push(i);
+          } else {
+            nums.push(1);
+            if (PageHome.saPage > 3) nums.push('...');
+            const s = Math.max(2, PageHome.saPage - 1);
+            const e = Math.min(totalPages - 1, PageHome.saPage + 1);
+            for (let i = s; i <= e; i++) nums.push(i);
+            if (PageHome.saPage < totalPages - 2) nums.push('...');
+            nums.push(totalPages);
+          }
+          nums.forEach(function (p) {
+            if (p === '...') {
+              btns.push(el('span', { class: 'sub', style: 'padding:0 4px;', text: '...' }));
+            } else {
+              const active = p === PageHome.saPage;
+              btns.push(el('button', {
+                type: 'button',
+                class: active ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
+                disabled: active,
+                onclick: function () { PageHome.saPage = p; PageHome.renderSuperadmin(); }
+              }, String(p)));
+            }
+          });
+          btns.push(el('button', {
             type: 'button',
             class: 'btn btn-sm btn-secondary',
             disabled: PageHome.saPage >= totalPages,
             onclick: function () { PageHome.saPage++; PageHome.renderSuperadmin(); }
-          }, 'Berikutnya')
-        ])
+          }, 'Berikutnya'));
+          return btns;
+        })())
       ])
     ])
   ]));

@@ -244,6 +244,35 @@ function pagerBar(o) {
     return el('option', { value: String(n), text: n + ' / halaman', selected: n === limit });
   }));
 
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.min(totalPages, Math.floor(offset / limit) + 1);
+
+  const pageNums = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pageNums.push(i);
+  } else {
+    pageNums.push(1);
+    if (currentPage > 3) pageNums.push('...');
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+    for (let i = start; i <= end; i++) pageNums.push(i);
+    if (currentPage < totalPages - 2) pageNums.push('...');
+    pageNums.push(totalPages);
+  }
+
+  const pageButtons = pageNums.map(function (p) {
+    if (p === '...') {
+      return el('span', { class: 'cell-sub', style: 'padding:0 4px', text: '...' });
+    }
+    const isActive = p === currentPage;
+    return el('button', {
+      class: isActive ? 'btn btn-sm btn-primary' : 'btn btn-sm',
+      type: 'button',
+      disabled: isActive,
+      onclick: function () { o.onChange({ limit: limit, offset: (p - 1) * limit }); }
+    }, String(p));
+  });
+
   return el('div', { class: 'pager' }, [
     el('span', { class: 'cell-sub', text: total
       ? fmtNum(from) + '-' + fmtNum(to) + ' dari ' + fmtNum(total)
@@ -252,11 +281,12 @@ function pagerBar(o) {
       sizeSel,
       el('button', { class: 'btn btn-sm', type: 'button', disabled: !hasPrev,
         onclick: function () { o.onChange({ limit: limit, offset: Math.max(0, offset - limit) }); } },
-        'Sebelumnya'),
+        'Sebelumnya')
+    ].concat(pageButtons).concat([
       el('button', { class: 'btn btn-sm', type: 'button', disabled: !hasNext,
         onclick: function () { o.onChange({ limit: limit, offset: offset + limit }); } },
         'Berikutnya')
-    ])
+    ]))
   ]);
 }
 

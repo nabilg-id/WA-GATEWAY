@@ -138,6 +138,8 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
   bool _qrisEnabled = true;
   int _monthlyPrice = 49999;
   int _yearlyPrice = 499999;
+  int _monthlyOriginalPrice = 0;
+  int _yearlyOriginalPrice = 0;
 
   final NumberFormat _idrFmt = NumberFormat.currency(
     locale: 'id_ID',
@@ -162,6 +164,8 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
       setState(() {
         _monthlyPrice = (m['amount'] as num?)?.toInt() ?? 49999;
         _yearlyPrice = (y['amount'] as num?)?.toInt() ?? 499999;
+        _monthlyOriginalPrice = (m['original_amount'] as num?)?.toInt() ?? 0;
+        _yearlyOriginalPrice = (y['original_amount'] as num?)?.toInt() ?? 0;
         _qrisEnabled = d['qris_enabled'] != false;
         if (!_qrisEnabled && _selectedMethod == 'QRIS') {
           _selectedMethod = 'BCAVA';
@@ -457,6 +461,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
                   id: 'yearly',
                   title: 'Paket Tahunan Pro',
                   price: _idrFmt.format(_yearlyPrice),
+                  originalPrice: _yearlyOriginalPrice > _yearlyPrice ? _idrFmt.format(_yearlyOriginalPrice) : null,
                   period: '/ 12 bulan',
                   savingNote: 'Setara ${_idrFmt.format((_yearlyPrice / 12).round())}/bln · Hemat 2 Bulan!',
                   badgeText: 'PALING HEMAT & POPULER',
@@ -481,6 +486,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
                   id: 'monthly',
                   title: 'Paket Bulanan Pro',
                   price: _idrFmt.format(_monthlyPrice),
+                  originalPrice: _monthlyOriginalPrice > _monthlyPrice ? _idrFmt.format(_monthlyOriginalPrice) : null,
                   period: '/ 30 hari',
                   savingNote: 'Fleksibel diperpanjang setiap bulan',
                   badgeText: null,
@@ -567,6 +573,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
     required String id,
     required String title,
     required String price,
+    String? originalPrice,
     required String period,
     required String savingNote,
     required String? badgeText,
@@ -645,6 +652,17 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if (originalPrice != null) ...[
+                  Text(
+                    originalPrice,
+                    style: TextStyle(
+                      fontSize: 13,
+                      decoration: TextDecoration.lineThrough,
+                      color: isDark ? Colors.white54 : Colors.black45,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Text(price, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: emerald)),
                 const SizedBox(width: 4),
                 Padding(

@@ -465,7 +465,16 @@ function deviceRow(d) {
             : el('span', { text: fmtNum(d.message_count || 0) + ' total keluar' })
         ]),
         el('div', {}, [
-          fmtNum(d.message_in_count || 0) + ' masuk · ' +
+          isSuper
+            ? el('button', {
+                class: 'link-btn',
+                type: 'button',
+                title: 'Lihat riwayat pesan masuk device (Super Admin)',
+                text: fmtNum(d.message_in_count || 0) + ' masuk',
+                onclick: function () { showDeviceMessages(d, 'in'); }
+              })
+            : el('span', { text: fmtNum(d.message_in_count || 0) + ' masuk' }),
+          ' · ' +
           fmtNum(d.active_replies || 0) + ' rule bot · ' +
           fmtNum(d.queue_pending_count || 0) + ' antre'
         ])
@@ -1258,7 +1267,8 @@ function restartDevice(d) {
   });
 }
 
-function showDeviceMessages(d) {
+function showDeviceMessages(d, direction) {
+  const dirFilter = direction === 'in' ? 'in' : 'out';
   let offset = 0;
   const limit = 30;
   const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' });
@@ -1267,7 +1277,7 @@ function showDeviceMessages(d) {
   function renderPage() {
     listEl.innerHTML = '';
     listEl.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
-    Api.get('/devices/' + encodeURIComponent(d.id) + '/messages?limit=' + limit + '&offset=' + offset)
+    Api.get('/devices/' + encodeURIComponent(d.id) + '/messages?direction=' + encodeURIComponent(dirFilter) + '&limit=' + limit + '&offset=' + offset)
       .then(function (res) {
         listEl.innerHTML = '';
         pagerEl.innerHTML = '';
@@ -1316,7 +1326,7 @@ function showDeviceMessages(d) {
   }
 
   confirmDialog({
-    title: 'Pesan Keluar: ' + (d.name || d.device_code || d.id),
+    title: (dirFilter === 'in' ? 'Pesan Masuk: ' : 'Pesan Keluar: ') + (d.name || d.device_code || d.id),
     wide: true,
     body: el('div', {}, [listEl, pagerEl]),
     okText: 'Tutup'
@@ -1345,7 +1355,8 @@ function deleteDevice(d) {
   });
 }
 
-function showDeviceMessages(d) {
+function showDeviceMessages(d, direction) {
+  const dirFilter = direction === 'in' ? 'in' : 'out';
   let offset = 0;
   const limit = 30;
   const listEl = el('div', { style: 'display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;' });
@@ -1354,7 +1365,7 @@ function showDeviceMessages(d) {
   function renderPage() {
     listEl.innerHTML = '';
     listEl.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
-    Api.get('/devices/' + encodeURIComponent(d.id) + '/messages?limit=' + limit + '&offset=' + offset)
+    Api.get('/devices/' + encodeURIComponent(d.id) + '/messages?direction=' + encodeURIComponent(dirFilter) + '&limit=' + limit + '&offset=' + offset)
       .then(function (res) {
         listEl.innerHTML = '';
         pagerEl.innerHTML = '';
@@ -1403,7 +1414,7 @@ function showDeviceMessages(d) {
   }
 
   confirmDialog({
-    title: 'Pesan Keluar: ' + (d.name || d.device_code || d.id),
+    title: (dirFilter === 'in' ? 'Pesan Masuk: ' : 'Pesan Keluar: ') + (d.name || d.device_code || d.id),
     wide: true,
     body: el('div', {}, [listEl, pagerEl]),
     okText: 'Tutup'

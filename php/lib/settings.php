@@ -139,6 +139,8 @@ final class Settings
             // TARIF PAKET LANGGANAN (PRO & TAHUNAN)
             'PLAN_PRICE_MONTHLY',
             'PLAN_PRICE_YEARLY',
+            'PLAN_PRICE_MONTHLY_ORIGINAL',
+            'PLAN_PRICE_YEARLY_ORIGINAL',
         ];
     }
 

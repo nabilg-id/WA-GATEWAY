@@ -26,13 +26,19 @@ $R->get('/api/v1/settings', function (array $p): void {
 
 // Endpoint publik untuk tarif harga paket langganan (dapat dibaca oleh landing page tanpa login)
 $R->get('/api/v1/settings/public', function (array $p): void {
-    $monthly = Settings::getInt('PLAN_PRICE_MONTHLY', 49999);
-    $yearly  = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
+    $monthly         = Settings::getInt('PLAN_PRICE_MONTHLY', 49999);
+    $yearly          = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
+    $monthlyOriginal = Settings::getInt('PLAN_PRICE_MONTHLY_ORIGINAL', 0);
+    $yearlyOriginal  = Settings::getInt('PLAN_PRICE_YEARLY_ORIGINAL', 0);
     ApiResponse::ok([
-        'PLAN_PRICE_MONTHLY' => $monthly,
-        'PLAN_PRICE_YEARLY'  => $yearly,
-        'formatted_monthly'  => 'Rp ' . number_format($monthly, 0, ',', '.'),
-        'formatted_yearly'   => 'Rp ' . number_format($yearly, 0, ',', '.'),
+        'PLAN_PRICE_MONTHLY'          => $monthly,
+        'PLAN_PRICE_YEARLY'           => $yearly,
+        'PLAN_PRICE_MONTHLY_ORIGINAL' => $monthlyOriginal,
+        'PLAN_PRICE_YEARLY_ORIGINAL'  => $yearlyOriginal,
+        'formatted_monthly'           => 'Rp ' . number_format($monthly, 0, ',', '.'),
+        'formatted_yearly'            => 'Rp ' . number_format($yearly, 0, ',', '.'),
+        'formatted_monthly_original'  => $monthlyOriginal > $monthly ? 'Rp ' . number_format($monthlyOriginal, 0, ',', '.') : '',
+        'formatted_yearly_original'   => $yearlyOriginal > $yearly ? 'Rp ' . number_format($yearlyOriginal, 0, ',', '.') : '',
     ]);
 });
 
@@ -46,7 +52,8 @@ $R->put('/api/v1/settings', function (array $p): void {
     if (!$isSuper) {
         $allowed = array_values(array_diff($allowed, [
             'PAYWUZ_API_KEY', 'PAYWUZ_ENV', 'PAYWUZ_DEFAULT_METHOD', 'ALLOW_REGISTER',
-            'PLAN_PRICE_MONTHLY', 'PLAN_PRICE_YEARLY', 'PAYWUZ_QRIS_STATUS', 'PAYWUZ_QRIS_ENABLED'
+            'PLAN_PRICE_MONTHLY', 'PLAN_PRICE_YEARLY', 'PLAN_PRICE_MONTHLY_ORIGINAL', 'PLAN_PRICE_YEARLY_ORIGINAL',
+            'PAYWUZ_QRIS_STATUS', 'PAYWUZ_QRIS_ENABLED'
         ]));
     }
 

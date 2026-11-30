@@ -822,6 +822,22 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
             value: settings.PLAN_PRICE_YEARLY || '499999'
           }),
           el('div', { class: 'help', text: 'Harga paket 12 bulan (default: 499999).' })
+        ]),
+        el('div', { class: 'form-row' }, [
+          el('label', { text: 'Harga Awal / Coret Bulanan (Rp)', for: 'set_PLAN_PRICE_MONTHLY_ORIGINAL' }),
+          el('input', {
+            type: 'number', id: 'set_PLAN_PRICE_MONTHLY_ORIGINAL', min: '0', step: '1000',
+            value: settings.PLAN_PRICE_MONTHLY_ORIGINAL || '0'
+          }),
+          el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
+        ]),
+        el('div', { class: 'form-row' }, [
+          el('label', { text: 'Harga Awal / Coret Tahunan (Rp)', for: 'set_PLAN_PRICE_YEARLY_ORIGINAL' }),
+          el('input', {
+            type: 'number', id: 'set_PLAN_PRICE_YEARLY_ORIGINAL', min: '0', step: '1000',
+            value: settings.PLAN_PRICE_YEARLY_ORIGINAL || '0'
+          }),
+          el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
         ])
       ]),
       el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
@@ -1105,6 +1121,8 @@ function wirePengaturan() {
       const env = val('set_PAYWUZ_ENV') || 'sandbox';
       const monthly = parseInt(val('set_PLAN_PRICE_MONTHLY') || '49999', 10);
       const yearly = parseInt(val('set_PLAN_PRICE_YEARLY') || '499999', 10);
+      const monthlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_MONTHLY_ORIGINAL') || '0', 10) || 0);
+      const yearlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_YEARLY_ORIGINAL') || '0', 10) || 0);
       const qrisEnabled = val('set_PAYWUZ_QRIS_ENABLED') || '1';
       const qrisStatus = val('set_PAYWUZ_QRIS_STATUS') || 'maintenance';
 
@@ -1122,6 +1140,8 @@ function wirePengaturan() {
         PAYWUZ_ENV: env,
         PLAN_PRICE_MONTHLY: String(monthly),
         PLAN_PRICE_YEARLY: String(yearly),
+        PLAN_PRICE_MONTHLY_ORIGINAL: String(monthlyOrig),
+        PLAN_PRICE_YEARLY_ORIGINAL: String(yearlyOrig),
         PAYWUZ_QRIS_ENABLED: qrisEnabled,
         PAYWUZ_QRIS_STATUS: qrisStatus
       };

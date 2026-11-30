@@ -513,7 +513,7 @@
         <div class="wablast-modal-body">
           ${contentHtml}
         </div>
-      </div>
+      </details>
     `;
 
     document.body.appendChild(overlay);
@@ -875,7 +875,7 @@
             <span>Play Store</span>
           </a>
         </div>
-      </div>
+      </details>
     `;
     document.body.appendChild(footer);
   }
@@ -1117,7 +1117,7 @@
             ${isEn ? "Open Web Dashboard ↗" : "Buka Web Dashboard ↗"}
           </a>
         </div>
-      </div>
+      </details>
     `;
 
     hub.innerHTML = `
@@ -1549,9 +1549,12 @@
     bar.className = "wablast-spintax-bar";
     bar.dataset.lang = getExtLang();
     bar.innerHTML = `
-      <div class="wablast-spintax-card">
-        <div class="wablast-spintax-header-row">
-          <span class="wablast-chips-label">${getExtLang() === "en" ? "Quick Variables:" : "Variabel Cepat:"}</span>
+      <details class="wablast-spintax-card" style="padding:6px 10px;">
+        <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:#475569;user-select:none;">
+          <span>${getExtLang() === "en" ? "⚡ Quick Variables & Actions" : "⚡ Variabel Cepat & Aksi"}</span>
+          <span style="font-size:11px;opacity:0.75;">▾</span>
+        </summary>
+        <div class="wablast-spintax-header-row" style="margin-top:8px;">
           <div class="wablast-header-actions">
             <button id="wablast-cloud-contacts-btn" class="wablast-cloud-action-btn" title="${getExtLang() === "en" ? "Pull saved contacts from Cloud Website database" : "Tarik kontak tersimpan dari database Cloud Website"}">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -1592,7 +1595,7 @@
           </div>
           <div class="wablast-sim-bubbles" id="wablast-sim-bubbles"></div>
         </div>
-      </div>
+      </details>
     `;
 
     const topbar = document.getElementById("wablast-drawer-topbar");
