@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:qr/qr.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +15,7 @@ class _PaymentOption {
   final String subtitle;
   final String group;
   final String badge;
+  final String assetLogo;
   final IconData icon;
 
   const _PaymentOption({
@@ -22,6 +24,7 @@ class _PaymentOption {
     required this.subtitle,
     required this.group,
     required this.badge,
+    required this.assetLogo,
     required this.icon,
   });
 }
@@ -33,6 +36,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'GoPay, OVO, DANA, ShopeePay & Semua Mobile Banking',
     group: 'qris',
     badge: 'REKOMENDASI',
+    assetLogo: 'assets/banks/qris.svg',
     icon: Icons.qr_code_2_rounded,
   ),
   _PaymentOption(
@@ -41,6 +45,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'BCA Mobile (m-BCA), KlikBCA & ATM BCA',
     group: 'va',
     badge: 'BCA',
+    assetLogo: 'assets/banks/bca.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -49,6 +54,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'BRImo, Internet Banking BRI & ATM BRI',
     group: 'va',
     badge: 'BRI',
+    assetLogo: 'assets/banks/bri.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -57,6 +63,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'Livin\' by Mandiri & ATM Mandiri',
     group: 'va',
     badge: 'MDR',
+    assetLogo: 'assets/banks/mandiri.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -65,6 +72,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'wondr by BNI, BNI Mobile & ATM BNI',
     group: 'va',
     badge: 'BNI',
+    assetLogo: 'assets/banks/bni.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -73,6 +81,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'BYOND / BSI Mobile & ATM BSI',
     group: 'va',
     badge: 'BSI',
+    assetLogo: 'assets/banks/bsi.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -81,6 +90,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'PermataME & Jaringan ATM Bersama',
     group: 'va',
     badge: 'PRM',
+    assetLogo: 'assets/banks/permata.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -89,6 +99,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'OCTO Mobile, OCTO Clicks & ATM CIMB',
     group: 'va',
     badge: 'CIMB',
+    assetLogo: 'assets/banks/cimb.svg',
     icon: Icons.account_balance_rounded,
   ),
   _PaymentOption(
@@ -97,6 +108,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'Bayar tunai di kasir gerai terdekat',
     group: 'retail',
     badge: 'ALFA',
+    assetLogo: 'assets/banks/alfamart.svg',
     icon: Icons.storefront_rounded,
   ),
   _PaymentOption(
@@ -105,6 +117,7 @@ const List<_PaymentOption> _kPaymentMethods = [
     subtitle: 'Bayar tunai di kasir Indomaret terdekat',
     group: 'retail',
     badge: 'INDO',
+    assetLogo: 'assets/banks/indomaret.svg',
     icon: Icons.storefront_rounded,
   ),
 ];
@@ -190,6 +203,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
       final invoice = res['data'] as Map<String, dynamic>;
       final paid = await showModalBottomSheet<bool>(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         isDismissible: false,
         backgroundColor: Colors.transparent,
@@ -268,7 +282,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
         return;
       }
       if (st == 'pending') {
-        await showModalBottomSheet<void>(
+        final paid = await showModalBottomSheet<bool>(
           context: context,
           useRootNavigator: true,
           isScrollControlled: true,
@@ -280,6 +294,9 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
             idrFmt: _idrFmt,
           ),
         );
+        if (paid == true && mounted) {
+          _showSuccessDialog();
+        }
         return;
       }
     }
@@ -698,14 +715,22 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
         child: Row(
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 60,
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
               decoration: BoxDecoration(
-                color: emerald.withValues(alpha: 0.12),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: selected ? emerald.withValues(alpha: 0.45) : const Color(0xFFE2E8F0),
+                ),
               ),
               alignment: Alignment.center,
-              child: Icon(option.icon, color: emerald, size: 22),
+              child: SvgPicture.asset(
+                option.assetLogo,
+                fit: BoxFit.contain,
+                placeholderBuilder: (_) => Icon(option.icon, color: emerald, size: 22),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -866,6 +891,23 @@ class _InvoicePaymentSheetState extends State<_InvoicePaymentSheet> {
             padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
             child: Row(
               children: [
+                if (_kPaymentMethods.any((m) => m.code == method)) ...[
+                  Container(
+                    width: 48,
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: SvgPicture.asset(
+                      _kPaymentMethods.firstWhere((m) => m.code == method).assetLogo,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

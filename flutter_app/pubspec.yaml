@@ -49,6 +49,7 @@ dependencies:
   url_launcher: ^6.3.3
   package_info_plus: ^10.2.2
   qr: ^3.0.3
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -77,6 +78,7 @@ flutter:
     - assets/logo-horizontal.png
     - assets/google_logo.png
     - assets/banner_promo.jpg
+    - assets/banks/
     - assets/translations/
 
   # An image asset can refer to one or more resolution-specific "variants", see
