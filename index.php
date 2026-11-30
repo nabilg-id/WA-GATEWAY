@@ -5,6 +5,8 @@ define('APP_SECURE', true);
 
 $monthlyPrice = 49999;
 $yearlyPrice = 499999;
+$monthlyOriginalPrice = 0;
+$yearlyOriginalPrice = 0;
 
 try {
     $BASE = __DIR__ . '/php';
@@ -19,6 +21,8 @@ try {
         Db::connect($CFG['db'] ?? []);
         $monthlyPrice = Settings::getInt('PLAN_PRICE_MONTHLY', 49999);
         $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
+        $monthlyOriginalPrice = Settings::getInt('PLAN_PRICE_MONTHLY_ORIGINAL', 0);
+        $yearlyOriginalPrice = Settings::getInt('PLAN_PRICE_YEARLY_ORIGINAL', 0);
     }
 } catch (\Throwable $e) {
     // Fallback ke harga default agar landing page tetap tampil
@@ -779,6 +783,9 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/ladjcfkfckghfmbbapahib
           <div class="lp-card lp-price-card">
             <div>
               <h3><?= htmlspecialchars($t['pm_t']) ?></h3>
+              <?php if ($monthlyOriginalPrice > $monthlyPrice): ?>
+                <div style="font-size:13px;color:var(--muted);text-decoration:line-through;margin-bottom:2px;">Rp <?= number_format($monthlyOriginalPrice, 0, ',', '.') ?></div>
+              <?php endif; ?>
               <div class="lp-price-val">Rp <?= number_format($monthlyPrice, 0, ',', '.') ?></div>
               <div class="lp-price-period"><?= htmlspecialchars($t['pm_per']) ?></div>
               <ul class="lp-list">
@@ -795,6 +802,9 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/ladjcfkfckghfmbbapahib
             <div>
               <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:var(--accent-dim);color:var(--accent);font-size:0.75rem;font-weight:700;margin-bottom:10px;">Paling Hemat &amp; Populer</div>
               <h3><?= htmlspecialchars($t['py_t']) ?></h3>
+              <?php if ($yearlyOriginalPrice > $yearlyPrice): ?>
+                <div style="font-size:13px;color:var(--muted);text-decoration:line-through;margin-bottom:2px;">Rp <?= number_format($yearlyOriginalPrice, 0, ',', '.') ?></div>
+              <?php endif; ?>
               <div class="lp-price-val">Rp <?= number_format($yearlyPrice, 0, ',', '.') ?></div>
               <div class="lp-price-period"><?= htmlspecialchars($t['py_per']) ?></div>
               <ul class="lp-list">
