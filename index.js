@@ -645,6 +645,9 @@ async function bootstrap() {
       //
       // `disconnected` dan `failed` = operator berhenti / QR gagal, itu
       // memang perludit Andres bredan manual.
+      if (String(d.device_code || '').startsWith('CHROME_EXT')) {
+        continue;
+      }
       if (d.status === 'disconnected' || d.status === 'failed') {
         console.log(`[bootstrap] lewati ${d.device_code} (status: ${d.status})`);
         continue;

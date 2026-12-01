@@ -11,7 +11,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, fetchLatestBaileysVersion, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const qrcode = require('qrcode');
 const { cfg } = require('../config');
@@ -30,8 +30,63 @@ const THROTTLE_COOLDOWN_MAX_MS = 20 * 60 * 1000;  // 20 menit
 /** @type {Map<string, { sock: object, status: string, connecting: boolean }>} */
 const sessions = new Map();
 
+let cachedWaVersion = null;
+let cachedWaVersionAt = 0;
+const WA_VERSION_TTL_MS = 60 * 60 * 1000; // cache 1 jam agar 40+ device tidak spam sw.js
+
+async function resolveLiveWaVersion() {
+  if (cachedWaVersion && (Date.now() - cachedWaVersionAt) < WA_VERSION_TTL_MS) {
+    return cachedWaVersion;
+  }
+
+  // 1. Ambil langsung dari web.whatsapp.com/sw.js (paling akurat saat JSON statis Baileys tertinggal)
+  if (typeof fetchLatestWaWebVersion === 'function') {
+    try {
+      const res = await fetchLatestWaWebVersion({});
+      if (res && Array.isArray(res.version) && res.version.length === 3 && res.isLatest) {
+        cachedWaVersion = res.version;
+        cachedWaVersionAt = Date.now();
+        return cachedWaVersion;
+      }
+    } catch (_) { /* lanjut ke direct sw.js fetch */ }
+  }
+
+  try {
+    const resp = await fetch('https://web.whatsapp.com/sw.js', {
+      method: 'GET',
+      headers: {
+        'sec-fetch-site': 'none',
+        'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+    });
+    if (resp && resp.ok) {
+      const text = await resp.text();
+      const match = text.match(/\\?"client_revision\\?":\s*(\d+)/);
+      if (match && match[1]) {
+        cachedWaVersion = [2, 3000, Number(match[1])];
+        cachedWaVersionAt = Date.now();
+        return cachedWaVersion;
+      }
+    }
+  } catch (_) { /* lanjut ke fallback Baileys */ }
+
+  try {
+    const fallback = await fetchLatestBaileysVersion();
+    if (fallback && Array.isArray(fallback.version)) {
+      cachedWaVersion = fallback.version;
+      cachedWaVersionAt = Date.now();
+      return cachedWaVersion;
+    }
+  } catch (_) { /* gunakan konstanta darurat */ }
+
+  return [2, 3000, 1056653580];
+}
+
 /** Sinkron mulai/restart - cegah panggilan paralel untuk code yang sama. */
 async function start(deviceCode, displayName) {
+  if (String(deviceCode || '').startsWith('CHROME_EXT')) {
+    return null;
+  }
   if (sessions.has(deviceCode) && sessions.get(deviceCode).connecting) {
     return sessions.get(deviceCode);
   }
@@ -61,7 +116,7 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
   if (!entry) return;
 
   const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
-  const { version, isLatest } = await fetchLatestBaileysVersion();
+  const version = await resolveLiveWaVersion();
 
   const sock = makeWASocket({
     auth: state,
