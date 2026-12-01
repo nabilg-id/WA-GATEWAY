@@ -485,7 +485,12 @@ Router.register('/blast', PageBlast);
           const savingNote = document.querySelector('.pricing-saving-note');
           if (savingNote) {
             const perBulan = Math.round(yAmount / 12);
-            savingNote.textContent = 'Setara hanya ~Rp ' + perBulan.toLocaleString('id-ID') + ' / bulan (Hemat langganan tahunan)';
+            if (perBulan < mAmount) {
+              const savePct = Math.max(1, Math.round(((mAmount - perBulan) / mAmount) * 100));
+              savingNote.textContent = 'Setara hanya ~Rp ' + perBulan.toLocaleString('id-ID') + ' / bulan (Hemat ' + savePct + '% vs bulanan)';
+            } else {
+              savingNote.textContent = 'Setara ~Rp ' + perBulan.toLocaleString('id-ID') + ' / bulan (Kapasitas 5 Device & 30 Staf)';
+            }
           }
 
           // Sinkronisasi link WhatsApp order jika dipakai fallback
