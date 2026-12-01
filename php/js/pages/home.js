@@ -872,6 +872,47 @@ PageHome.openTransactionsModal = function () {
         wrap.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada transaksi.' }));
         return;
       }
+
+      // Grafik line pendapatan harian (hanya transaksi paid)
+      const dailyMap = {};
+      items.forEach(function (t) {
+        if (t.status !== 'paid') return;
+        const day = String(t.paid_at || t.created_at || '').slice(0, 10);
+        if (!day) return;
+        dailyMap[day] = (dailyMap[day] || 0) + (Number(t.amount) || 0);
+      });
+      const days = Object.keys(dailyMap).sort();
+      if (days.length > 0) {
+        const vals = days.map(function (d) { return dailyMap[d]; });
+        const maxVal = Math.max.apply(null, vals) || 1;
+        const W = 560, H = 90, P = 14;
+        const pts = days.map(function (d, i) {
+          const x = days.length === 1 ? W / 2 : P + (i / (days.length - 1)) * (W - P * 2);
+          const y = H - P - (dailyMap[d] / maxVal) * (H - P * 2);
+          return x.toFixed(1) + ',' + y.toFixed(1);
+        }).join(' ');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        svg.setAttribute('style', 'width:100%;height:90px;display:block;');
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        poly.setAttribute('fill', 'none');
+        poly.setAttribute('stroke', '#10b981');
+        poly.setAttribute('stroke-width', '2.5');
+        poly.setAttribute('points', pts);
+        svg.appendChild(poly);
+        const totalPaid = vals.reduce(function (a, b) { return a + b; }, 0);
+        wrap.appendChild(el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px;' }, [
+          el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;' }, [
+            el('strong', { style: 'font-size:13px;', text: 'Grafik Pembayaran Masuk (Paid)' }),
+            el('span', { class: 'badge badge-ok', text: 'Total: Rp ' + fmtNum(totalPaid) })
+          ]),
+          svg,
+          el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;font-size:11px;margin-top:4px;' }, [
+            el('span', { text: days[0] }),
+            el('span', { text: days[days.length - 1] })
+          ])
+        ]));
+      }
       const rows = items.map(function (t) {
         const badgeCls = t.status === 'paid' ? 'badge badge-ok' : (t.status === 'pending' ? 'badge badge-warn' : 'badge badge-err');
         return el('tr', {}, [
@@ -908,8 +949,12 @@ PageHome.openTransactionsModal = function () {
     });
   }
 
-  Modal.open({ title: 'Riwayat Transaksi User (Super Admin)', body: wrap, size: 'lg' });
-  load();
+  PageHome.openSuperadminModal('Riwayat Transaksi User (Super Admin)', {
+    render: function (pane) {
+      pane.appendChild(wrap);
+      load();
+    }
+  });
 };
 
 PageHome.openSuperadminModal = async function (title, pageObj) {
