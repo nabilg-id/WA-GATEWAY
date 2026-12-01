@@ -469,35 +469,39 @@ function notifyUpgradeWhatsapp(int $userId, string $orderId, string $plan, int $
 // Daftar seluruh transaksi invoice (Khusus Superadmin)
 $R->get('/api/v1/billing/transactions', function (array $p): void {
     Auth::requireSuperAdmin();
-    $q = Validate::query();
-    $limit = Validate::limit($q, 20, 100);
-    $offset = Validate::offset($q);
-    $status = trim((string) ($q['status'] ?? ''));
+    try {
+        $q = Validate::query();
+        $limit = max(1, min(100, (int) ($q['limit'] ?? 20)));
+        $offset = max(0, (int) ($q['offset'] ?? 0));
+        $status = trim((string) ($q['status'] ?? ''));
 
-    $where = '1=1';
-    $params = [];
-    if ($status !== '' && in_array($status, ['pending', 'paid', 'failed', 'expired'], true)) {
-        $where .= ' AND i.status = ?';
-        $params[] = $status;
+        $where = '1=1';
+        $params = [];
+        if ($status !== '' && in_array($status, ['pending', 'paid', 'failed', 'expired'], true)) {
+            $where .= ' AND i.status = ?';
+            $params[] = $status;
+        }
+
+        $total = (int) Db::fetchValue("SELECT COUNT(*) FROM invoices i WHERE {$where}", $params);
+        $items = Db::fetchAll(
+            "SELECT i.*, u.username
+               FROM invoices i
+               LEFT JOIN users u ON u.id = i.user_id
+              WHERE {$where}
+              ORDER BY i.id DESC
+              " . Db::limit($limit, $offset),
+            $params
+        );
+
+        ApiResponse::ok([
+            'items'  => $items,
+            'total'  => $total,
+            'limit'  => $limit,
+            'offset' => $offset,
+        ]);
+    } catch (\Throwable $e) {
+        ApiResponse::fail('Gagal memuat transaksi: ' . $e->getMessage(), 500);
     }
-
-    $total = (int) Db::fetchValue("SELECT COUNT(*) FROM invoices i WHERE {$where}", $params);
-    $items = Db::fetchAll(
-        "SELECT i.*, u.username
-           FROM invoices i
-           LEFT JOIN users u ON u.id = i.user_id
-          WHERE {$where}
-          ORDER BY i.id DESC
-          " . Db::limit($limit, $offset),
-        $params
-    );
-
-    ApiResponse::ok([
-        'items'  => $items,
-        'total'  => $total,
-        'limit'  => $limit,
-        'offset' => $offset,
-    ]);
 });
 
 
