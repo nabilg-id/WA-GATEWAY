@@ -950,9 +950,16 @@ PageHome.openTransactionsModal = function () {
   }
 
   PageHome.openSuperadminModal('Riwayat Transaksi User (Super Admin)', {
-    render: function (pane) {
-      pane.appendChild(wrap);
-      load();
+    render: function () {
+      setTimeout(function () {
+        const m = $id('saQuickModal');
+        const body = m ? (m.querySelector('.modal-body') || m.lastElementChild) : null;
+        if (body) {
+          body.innerHTML = '';
+          body.appendChild(wrap);
+        }
+        load();
+      }, 0);
     }
   });
 };
