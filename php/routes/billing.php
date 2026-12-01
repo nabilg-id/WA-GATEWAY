@@ -483,8 +483,7 @@ $R->get('/api/v1/billing/transactions', function (array $p): void {
 
     $total = (int) Db::fetchValue("SELECT COUNT(*) FROM invoices i WHERE {$where}", $params);
     $items = Db::fetchAll(
-        "SELECT i.id, i.order_id, i.user_id, i.plan, i.amount, i.payment_method, i.status, i.paid_at, i.created_at,
-                u.username, u.name AS user_name, u.email AS user_email
+        "SELECT i.*, u.username
            FROM invoices i
            LEFT JOIN users u ON u.id = i.user_id
           WHERE {$where}
