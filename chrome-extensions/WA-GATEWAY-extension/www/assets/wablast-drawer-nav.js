@@ -912,7 +912,7 @@
               <span class="wablast-logo-pulse"></span>
             </div>
             <div class="wablast-brand-meta">
-              <div class="wablast-brand-title-wrap">
+              <div class="wablast-brand-title-wrap" style="padding-right:34px;">
                 <span class="wablast-brand-title">WA Blast</span>
                 <span class="wablast-badge-pro" id="wablast-topbar-tier-badge">FREE EDITION</span>
               </div>
@@ -931,7 +931,7 @@
               <span class="wablast-theme-icon">${ICONS.moon}</span>
               <span class="wablast-theme-label">Dark</span>
             </button>
-            <button id="wablast-drawer-close-btn" class="wablast-close-btn" title="${getExtLang() === "en" ? "Close Panel (Esc)" : "Tutup Jendela (Esc)"}">✕</button>
+            <button id="wablast-drawer-close-btn" class="wablast-close-btn" style="position:absolute;top:10px;right:10px;z-index:5;" title="${getExtLang() === "en" ? "Close Panel (Esc)" : "Tutup Jendela (Esc)"}">✕</button>
           </div>
         </div>
         <div class="wablast-nav-scroll" id="wablast-nav-scroll">
