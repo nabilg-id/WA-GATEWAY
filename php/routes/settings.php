@@ -53,7 +53,7 @@ $R->put('/api/v1/settings', function (array $p): void {
         $allowed = array_values(array_diff($allowed, [
             'PAYWUZ_API_KEY', 'PAYWUZ_ENV', 'PAYWUZ_DEFAULT_METHOD', 'ALLOW_REGISTER',
             'PLAN_PRICE_MONTHLY', 'PLAN_PRICE_YEARLY', 'PLAN_PRICE_MONTHLY_ORIGINAL', 'PLAN_PRICE_YEARLY_ORIGINAL',
-            'PROMO_COUPON_CODE', 'PROMO_COUPON_PERCENT', 'PROMO_COUPONS',
+            'PROMO_COUPON_CODE', 'PROMO_COUPON_PERCENT', 'PROMO_COUPONS', 'UPGRADE_NOTIFY_WA',
             'PAYWUZ_QRIS_STATUS', 'PAYWUZ_QRIS_ENABLED'
         ]));
     }

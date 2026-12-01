@@ -823,11 +823,19 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
           el('button', { type: 'button', class: 'btn btn-sm btn-secondary', id: 'btnAddCoupon' }, '+ Tambah Kupon')
         ]),
         el('div', { class: 'help', style: 'margin-bottom:10px' }, 'Isi Kuota Maks = 1 untuk sistem rebutan (cepat-cepatan). Jika sudah dipakai 1x, user berikutnya otomatis ditolak.'),
-        el('div', {
-          id: 'couponListWrap',
+        el('div', { id: 'couponListWrap',
           'data-coupons': settings.PROMO_COUPONS || (settings.PROMO_COUPON_CODE ? JSON.stringify([{ code: settings.PROMO_COUPON_CODE, percent: parseInt(settings.PROMO_COUPON_PERCENT || '0', 10) || 0, max_uses: 0, used_count: 0 }]) : '[]'),
           style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px'
         }),
+        el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
+        el('div', { class: 'form-row', style: 'margin-bottom:12px' }, [
+          el('label', { text: 'Nomor WA Notifikasi Upgrade PRO (Opsional)', for: 'set_UPGRADE_NOTIFY_WA' }),
+          el('input', {
+            type: 'text', id: 'set_UPGRADE_NOTIFY_WA', placeholder: 'Contoh: 6285231140001',
+            value: settings.UPGRADE_NOTIFY_WA || ''
+          }),
+          el('div', { class: 'help', text: 'Otomatis kirim pesan WA ke nomor ini setiap ada user yang berhasil upgrade ke PRO.' })
+        ]),
         el('div', { class: 'form-actions' }, [
           el('button', { type: 'button', class: 'btn btn-primary', id: 'btnSavePricing' }, 'Simpan Tarif & Kupon')
         ])
@@ -1219,7 +1227,8 @@ function wirePengaturan() {
         PLAN_PRICE_YEARLY: String(yearly),
         PLAN_PRICE_MONTHLY_ORIGINAL: String(monthlyOrig),
         PLAN_PRICE_YEARLY_ORIGINAL: String(yearlyOrig),
-        PROMO_COUPONS: JSON.stringify(cleanCoupons)
+        PROMO_COUPONS: JSON.stringify(cleanCoupons),
+        UPGRADE_NOTIFY_WA: (val('set_UPGRADE_NOTIFY_WA') || '').trim()
       }).then(function () {
         btn.disabled = false;
         Toast.ok('Tarif paket & daftar kupon promo berhasil disimpan.');

@@ -475,6 +475,7 @@ PageHome.renderSuperadmin = function () {
     { label: 'Pelacakan User', title: 'Pelacakan User (IP, Lokasi & Perangkat)', page: function () { return typeof PageTracker !== 'undefined' ? PageTracker : null; } },
     { label: 'Pembasmi Judol', title: 'Pembasmi Judol', page: function () { return typeof PageJudol !== 'undefined' ? PageJudol : null; } },
     { label: 'Pengaturan Server', title: 'Pengaturan Server', page: function () { return typeof PageServers !== 'undefined' ? PageServers : null; } },
+    { label: 'Riwayat Transaksi', title: 'Riwayat Transaksi User', custom: function () { PageHome.openTransactionsModal(); } },
     { label: 'Tampilan Mobile App', title: 'Tampilan Mobile App', page: function () { return typeof PageAppCustomizer !== 'undefined' ? PageAppCustomizer : null; } }
   ];
 
@@ -489,7 +490,13 @@ PageHome.renderSuperadmin = function () {
           return el('button', {
             type: 'button',
             class: 'btn btn-sm btn-secondary',
-            onclick: function () { PageHome.openSuperadminModal(s.title, s.page()); }
+            onclick: function () {
+              if (typeof s.custom === 'function') {
+                s.custom();
+              } else {
+                PageHome.openSuperadminModal(s.title, s.page());
+              }
+            }
           }, s.label);
         }))
       ])
@@ -847,6 +854,62 @@ PageHome.renderSuperadmin = function () {
       ])
     ])
   ]));
+};
+
+PageHome.openTransactionsModal = function () {
+  let offset = 0;
+  const limit = 20;
+  const wrap = el('div', { style: 'min-height:200px;' });
+
+  function load() {
+    wrap.innerHTML = '';
+    wrap.appendChild(el('div', { class: 'cell-sub', text: 'Memuat riwayat transaksi...' }));
+    Api.get('/billing/transactions?limit=' + limit + '&offset=' + offset).then(function (res) {
+      wrap.innerHTML = '';
+      const items = (res && res.items) ? res.items : [];
+      const total = (res && res.total) ? res.total : 0;
+      if (!items.length) {
+        wrap.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada transaksi.' }));
+        return;
+      }
+      const rows = items.map(function (t) {
+        const badgeCls = t.status === 'paid' ? 'badge badge-ok' : (t.status === 'pending' ? 'badge badge-warn' : 'badge badge-err');
+        return el('tr', {}, [
+          el('td', {}, [
+            el('div', { style: 'font-weight:600;', text: t.order_id || '-' }),
+            el('div', { class: 'cell-sub', text: t.created_at || '-' })
+          ]),
+          el('td', {}, [
+            el('div', { text: t.user_name || t.username || ('User #' + t.user_id) }),
+            el('div', { class: 'cell-sub', text: '@' + (t.username || '-') })
+          ]),
+          el('td', { text: (t.plan || '-').toUpperCase() }),
+          el('td', { text: 'Rp ' + fmtNum(t.amount || 0) }),
+          el('td', { text: t.payment_method || '-' }),
+          el('td', {}, el('span', { class: badgeCls, text: (t.status || '-').toUpperCase() }))
+        ]);
+      });
+      wrap.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', {}, 'Order ID'), el('th', {}, 'User'), el('th', {}, 'Paket'),
+          el('th', {}, 'Nominal'), el('th', {}, 'Metode'), el('th', {}, 'Status')
+        ])),
+        el('tbody', {}, rows)
+      ])));
+      if (typeof pagerBar === 'function') {
+        wrap.appendChild(pagerBar({
+          total: total, limit: limit, offset: offset,
+          onChange: function (p) { offset = p.offset; load(); }
+        }));
+      }
+    }).catch(function (err) {
+      wrap.innerHTML = '';
+      wrap.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat transaksi.' }));
+    });
+  }
+
+  Modal.open({ title: 'Riwayat Transaksi User (Super Admin)', body: wrap, size: 'lg' });
+  load();
 };
 
 PageHome.openSuperadminModal = async function (title, pageObj) {

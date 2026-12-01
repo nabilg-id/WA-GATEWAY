@@ -144,6 +144,7 @@ final class Settings
             'PROMO_COUPON_CODE',
             'PROMO_COUPON_PERCENT',
             'PROMO_COUPONS',
+            'UPGRADE_NOTIFY_WA',
         ];
     }
 

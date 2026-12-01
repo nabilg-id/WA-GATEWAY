@@ -94,6 +94,7 @@ $R->post('/api/v1/billing/webhook', function (array $p): void {
 
             Audit::log('billing.invoice_paid', 'invoices', (string) $inv['id'], ['order_id' => $orderId, 'plan' => $plan]);
         });
+        notifyUpgradeWhatsapp((int) $inv['user_id'], $orderId, (string) $inv['plan'], (int) ($inv['amount'] ?? 0));
     } elseif ($isFailed) {
         $newStatus = ($status === 'EXPIRED') ? 'expired' : 'failed';
         Db::query('UPDATE invoices SET status = ?, raw_response = ? WHERE id = ?', [$newStatus, $rawBody, $inv['id']]);
@@ -427,6 +428,78 @@ $R->post('/api/v1/billing/cancel/{orderId}', function (array $p): void {
     } else {
         ApiResponse::fail('Hanya tagihan berstatus PENDING yang dapat dibatalkan.', 400);
     }
+
+    ApiResponse::ok(['cancelled' => true, 'order_id' => $orderId]);
+});
+
+// Kirim notifikasi WhatsApp otomatis ke Superadmin saat ada user upgrade ke PRO
+function notifyUpgradeWhatsapp(int $userId, string $orderId, string $plan, int $amount): void
+{
+    try {
+        $target = preg_replace('/\D+/', '', (string) Settings::get('UPGRADE_NOTIFY_WA', ''));
+        if ($target === '') {
+            return;
+        }
+        if (strpos($target, '0') === 0) {
+            $target = '62' . substr($target, 1);
+        }
+        $device = Db::fetchOne("SELECT id, device_code FROM devices WHERE status = 'connected' ORDER BY id ASC LIMIT 1");
+        if (!$device) {
+            return;
+        }
+        $u = Db::fetchOne('SELECT username, name, email FROM users WHERE id = ?', [$userId]);
+        $uname = $u ? ($u['name'] ?: $u['username']) : ('User #' . $userId);
+        $planLabel = ($plan === 'yearly') ? 'Tahunan (PRO)' : (($plan === 'lifetime') ? 'Lifetime (PRO)' : 'Bulanan (PRO)');
+        $msg = "🔔 *UPGRADE PRO BARU*\n\n"
+             . "User: *{$uname}*\n"
+             . "Paket: *{$planLabel}*\n"
+             . "Nominal: *Rp " . number_format($amount, 0, ',', '.') . "*\n"
+             . "Order ID: `{$orderId}`\n"
+             . "Waktu: " . date('d M Y H:i') . " WIB";
+
+        Db::query(
+            "INSERT INTO message_queue (user_id, device_id, device_code, target_number, message_type, text, status, priority, scheduled_at, next_attempt_at, created_at)
+             VALUES (?, ?, ?, ?, 'text', ?, 'queued', 90, NOW(), NOW(), NOW())",
+            [$userId, (int) $device['id'], (string) $device['device_code'], $target, $msg]
+        );
+    } catch (\Throwable $e) {
+    }
+}
+
+// Daftar seluruh transaksi invoice (Khusus Superadmin)
+$R->get('/api/v1/billing/transactions', function (array $p): void {
+    Auth::requireSuperAdmin();
+    $q = Validate::query();
+    $limit = Validate::limit($q, 20, 100);
+    $offset = Validate::offset($q);
+    $status = trim((string) ($q['status'] ?? ''));
+
+    $where = '1=1';
+    $params = [];
+    if ($status !== '' && in_array($status, ['pending', 'paid', 'failed', 'expired'], true)) {
+        $where .= ' AND i.status = ?';
+        $params[] = $status;
+    }
+
+    $total = (int) Db::fetchValue("SELECT COUNT(*) FROM invoices i WHERE {$where}", $params);
+    $items = Db::fetchAll(
+        "SELECT i.id, i.order_id, i.user_id, i.plan, i.amount, i.payment_method, i.status, i.paid_at, i.created_at,
+                u.username, u.name AS user_name, u.email AS user_email
+           FROM invoices i
+           LEFT JOIN users u ON u.id = i.user_id
+          WHERE {$where}
+          ORDER BY i.id DESC
+          " . Db::limit($limit, $offset),
+        $params
+    );
+
+    ApiResponse::ok([
+        'items'  => $items,
+        'total'  => $total,
+        'limit'  => $limit,
+        'offset' => $offset,
+    ]);
+});
 
     ApiResponse::ok([
         'order_id' => $orderId,
