@@ -1417,6 +1417,12 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
           </div>
         </div>
 
+        <!-- Input Kupon Promo -->
+        <div style="margin:12px 0;">
+          <label for="couponCodeInput" style="display:block;font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Kode Kupon / Voucher (Opsional)</label>
+          <input type="text" id="couponCodeInput" placeholder="Masukkan kode promo jika ada" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;text-transform:uppercase;box-sizing:border-box;">
+        </div>
+
         <!-- Total Tagihan Box Premium -->
         <div class="total-price-box">
           <div class="total-price-header">
@@ -1581,6 +1587,7 @@ $defaultMethod = (string) Settings::get('PAYWUZ_DEFAULT_METHOD', 'QRIS');
         body: JSON.stringify({
           plan: plan,
           payment_method: selectedMethod,
+          coupon_code: (document.getElementById('couponCodeInput')?.value || '').trim().toUpperCase(),
           _csrf: csrfToken
         })
       });
