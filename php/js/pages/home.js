@@ -1005,12 +1005,13 @@ PageHome.openUserMessagesModal = function (u) {
       const rows = items.map(function (m) {
         const txt = String(m.text || m.body || m.message || '-');
         const shortTxt = txt.length > 140 ? txt.slice(0, 140) + '...' : txt;
+        const tujuan = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || m.target || m.to_number || '-';
         return el('tr', {}, [
           el('td', { 'data-label': 'Waktu' }, [
             el('div', { text: m.created_at || '-' }),
             el('div', { class: 'cell-sub', text: m.device_name || m.device_code || '-' })
           ]),
-          el('td', { 'data-label': 'Tujuan', class: 'mono', text: m.target || m.to_number || m.remote_jid || '-' }),
+          el('td', { 'data-label': 'Tujuan', class: 'mono', text: tujuan }),
           el('td', { 'data-label': 'Pesan', style: 'word-break:break-word;max-width:360px;', text: shortTxt }),
           el('td', { 'data-label': 'Status' }, statusBadge(m.status || 'sent'))
         ]);
