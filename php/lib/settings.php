@@ -141,6 +141,8 @@ final class Settings
             'PLAN_PRICE_YEARLY',
             'PLAN_PRICE_MONTHLY_ORIGINAL',
             'PLAN_PRICE_YEARLY_ORIGINAL',
+            'PROMO_COUPON_CODE',
+            'PROMO_COUPON_PERCENT',
         ];
     }
 

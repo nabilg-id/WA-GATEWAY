@@ -780,6 +780,70 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
     ], []);
 
     /* ---------- Paywuz Payment Gateway (Khusus Superadmin) ---------- */
+    const pricingCard = settingModal('pricing', 'Tarif Paket & Kupon Promo',
+      'Atur harga asli, harga coret (gimmick), dan kode kupon promo yang tersinkron ke landing page, web, dan mobile app.',
+      [
+        el('div', { class: 'form-grid', style: 'grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px' }, [
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Harga Paket Bulanan (Rp)', for: 'set_PLAN_PRICE_MONTHLY' }),
+            el('input', {
+              type: 'number', id: 'set_PLAN_PRICE_MONTHLY', min: '1000', step: '1000',
+              value: settings.PLAN_PRICE_MONTHLY || '49999'
+            }),
+            el('div', { class: 'help', text: 'Harga paket per bulan untuk checkout & dashboard.' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Harga Paket Tahunan (Rp)', for: 'set_PLAN_PRICE_YEARLY' }),
+            el('input', {
+              type: 'number', id: 'set_PLAN_PRICE_YEARLY', min: '1000', step: '1000',
+              value: settings.PLAN_PRICE_YEARLY || '499999'
+            }),
+            el('div', { class: 'help', text: 'Harga paket 12 bulan.' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Harga Awal / Coret Bulanan (Rp)', for: 'set_PLAN_PRICE_MONTHLY_ORIGINAL' }),
+            el('input', {
+              type: 'number', id: 'set_PLAN_PRICE_MONTHLY_ORIGINAL', min: '0', step: '1000',
+              value: settings.PLAN_PRICE_MONTHLY_ORIGINAL || '0'
+            }),
+            el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Harga Awal / Coret Tahunan (Rp)', for: 'set_PLAN_PRICE_YEARLY_ORIGINAL' }),
+            el('input', {
+              type: 'number', id: 'set_PLAN_PRICE_YEARLY_ORIGINAL', min: '0', step: '1000',
+              value: settings.PLAN_PRICE_YEARLY_ORIGINAL || '0'
+            }),
+            el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
+          ])
+        ]),
+        el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
+        el('h4', { style: 'margin:0 0 10px 0;font-size:14px;font-weight:600' }, 'Kupon / Voucher Promo'),
+        el('div', { class: 'form-grid', style: 'grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px' }, [
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Kode Kupon / Voucher', for: 'set_PROMO_COUPON_CODE' }),
+            el('input', {
+              type: 'text', id: 'set_PROMO_COUPON_CODE', placeholder: 'Contoh: HEMAT20',
+              value: settings.PROMO_COUPON_CODE || ''
+            }),
+            el('div', { class: 'help', text: 'Kosongkan jika tidak ada kupon promo aktif.' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Diskon Kupon (%)', for: 'set_PROMO_COUPON_PERCENT' }),
+            el('input', {
+              type: 'number', id: 'set_PROMO_COUPON_PERCENT', min: '0', max: '100', step: '1',
+              value: settings.PROMO_COUPON_PERCENT || '0'
+            }),
+            el('div', { class: 'help', text: 'Persentase potongan harga (0 - 100%).' })
+          ])
+        ]),
+        el('div', { class: 'form-actions' }, [
+          el('button', { type: 'button', class: 'btn btn-primary', id: 'btnSavePricing' }, 'Simpan Tarif & Kupon')
+        ])
+      ],
+      'tag'
+    );
+
     const paywuzCard = settingModal('paywuz', 'Payment Gateway (Paywuz)',
       'Pengaturan API Key, Webhook, dan metode pembayaran otomatis Paywuz', [
       el('div', { class: 'alert alert-info', style: 'margin-bottom:14px' }, [
@@ -803,42 +867,6 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
           el('option', { value: 'production', selected: settings.PAYWUZ_ENV === 'production' ? 'selected' : null }, 'Production (Transaksi Asli / Live)')
         ]),
         el('div', { class: 'help', text: 'Pilih Sandbox untuk uji coba transaksi simulasi, atau Production untuk menerima pembayaran riil.' })
-      ]),
-      el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
-      el('h4', { style: 'margin:0 0 10px 0;font-size:14px;font-weight:600' }, 'Tarif Harga Paket Langganan'),
-      el('div', { class: 'form-grid', style: 'grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px' }, [
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Harga Paket Bulanan (Rp)', for: 'set_PLAN_PRICE_MONTHLY' }),
-          el('input', {
-            type: 'number', id: 'set_PLAN_PRICE_MONTHLY', min: '1000', step: '1000',
-            value: settings.PLAN_PRICE_MONTHLY || '49999'
-          }),
-          el('div', { class: 'help', text: 'Harga paket per bulan untuk checkout & dashboard (default: 49999).' })
-        ]),
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Harga Paket Tahunan (Rp)', for: 'set_PLAN_PRICE_YEARLY' }),
-          el('input', {
-            type: 'number', id: 'set_PLAN_PRICE_YEARLY', min: '1000', step: '1000',
-            value: settings.PLAN_PRICE_YEARLY || '499999'
-          }),
-          el('div', { class: 'help', text: 'Harga paket 12 bulan (default: 499999).' })
-        ]),
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Harga Awal / Coret Bulanan (Rp)', for: 'set_PLAN_PRICE_MONTHLY_ORIGINAL' }),
-          el('input', {
-            type: 'number', id: 'set_PLAN_PRICE_MONTHLY_ORIGINAL', min: '0', step: '1000',
-            value: settings.PLAN_PRICE_MONTHLY_ORIGINAL || '0'
-          }),
-          el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
-        ]),
-        el('div', { class: 'form-row' }, [
-          el('label', { text: 'Harga Awal / Coret Tahunan (Rp)', for: 'set_PLAN_PRICE_YEARLY_ORIGINAL' }),
-          el('input', {
-            type: 'number', id: 'set_PLAN_PRICE_YEARLY_ORIGINAL', min: '0', step: '1000',
-            value: settings.PLAN_PRICE_YEARLY_ORIGINAL || '0'
-          }),
-          el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
-        ])
       ]),
       el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
       el('h4', { style: 'margin:0 0 10px 0;font-size:14px;font-weight:600' }, 'Pengaturan Saluran Pembayaran (Saklar QRIS)'),
@@ -895,7 +923,7 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
     }
     const sections = [
       accountCard, ownerCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
-      paywuzCard, sessionBackupCard, opsCard, auditCard,
+      pricingCard, paywuzCard, sessionBackupCard, opsCard, auditCard,
     ];
     const node = el('div', {}, [
       el('div', { class: 'grid setting-grid' }, sections.filter(function (s) {
@@ -1113,18 +1141,16 @@ function wirePengaturan() {
     });
   }
 
-  const btnSavePaywuz = $id('btnSavePaywuz');
-  if (btnSavePaywuz) {
-    btnSavePaywuz.addEventListener('click', function () {
+  const btnSavePricing = $id('btnSavePricing');
+  if (btnSavePricing) {
+    btnSavePricing.addEventListener('click', function () {
       const btn = this;
-      const apiKey = (val('set_PAYWUZ_API_KEY') || '').trim();
-      const env = val('set_PAYWUZ_ENV') || 'sandbox';
       const monthly = parseInt(val('set_PLAN_PRICE_MONTHLY') || '49999', 10);
       const yearly = parseInt(val('set_PLAN_PRICE_YEARLY') || '499999', 10);
       const monthlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_MONTHLY_ORIGINAL') || '0', 10) || 0);
       const yearlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_YEARLY_ORIGINAL') || '0', 10) || 0);
-      const qrisEnabled = val('set_PAYWUZ_QRIS_ENABLED') || '1';
-      const qrisStatus = val('set_PAYWUZ_QRIS_STATUS') || 'maintenance';
+      const couponCode = (val('set_PROMO_COUPON_CODE') || '').trim().toUpperCase();
+      const couponPct = Math.max(0, Math.min(100, parseInt(val('set_PROMO_COUPON_PERCENT') || '0', 10) || 0));
 
       if (isNaN(monthly) || monthly < 1000) {
         Toast.warn('Harga bulanan minimal Rp 1.000');
@@ -1135,13 +1161,33 @@ function wirePengaturan() {
         return;
       }
 
-      const patch = {
-        PAYWUZ_API_KEY: apiKey,
-        PAYWUZ_ENV: env,
+      btn.disabled = true;
+      Api.updateSettings({
         PLAN_PRICE_MONTHLY: String(monthly),
         PLAN_PRICE_YEARLY: String(yearly),
         PLAN_PRICE_MONTHLY_ORIGINAL: String(monthlyOrig),
         PLAN_PRICE_YEARLY_ORIGINAL: String(yearlyOrig),
+        PROMO_COUPON_CODE: couponCode,
+        PROMO_COUPON_PERCENT: String(couponPct)
+      }).then(function () {
+        btn.disabled = false;
+        Toast.ok('Tarif paket & kupon promo berhasil disimpan.');
+      }).catch(function (err) {
+        btn.disabled = false;
+        Toast.apiError(err);
+      });
+    });
+  }
+
+  const btnSavePaywuz = $id('btnSavePaywuz');
+  if (btnSavePaywuz) {
+    btnSavePaywuz.addEventListener('click', function () {
+      const btn = this;
+      const apiKey = (val('set_PAYWUZ_API_KEY') || '').trim();
+      const env = val('set_PAYWUZ_ENV') || 'sandbox';
+      const patch = {
+        PAYWUZ_API_KEY: apiKey,
+        PAYWUZ_ENV: env,
         PAYWUZ_QRIS_ENABLED: qrisEnabled,
         PAYWUZ_QRIS_STATUS: qrisStatus
       };

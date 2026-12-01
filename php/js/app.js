@@ -448,6 +448,16 @@ Router.register('/blast', PageBlast);
               el.style.display = 'none';
             }
           });
+          const mBadge = document.querySelector('.pricing-card:not(.featured) .pricing-badge-discount');
+          if (mBadge) {
+            if (mOrig > mAmount) {
+              const pct = Math.max(1, Math.round(((mOrig - mAmount) / mOrig) * 100));
+              mBadge.textContent = 'Hemat ' + pct + '%';
+              mBadge.style.display = '';
+            } else {
+              mBadge.style.display = 'none';
+            }
+          }
 
           const yCards = document.querySelectorAll('.pricing-card.featured .pricing-amount');
           yCards.forEach(function (el) { el.textContent = 'Rp ' + yAmount.toLocaleString('id-ID'); });
@@ -461,6 +471,16 @@ Router.register('/blast', PageBlast);
               el.style.display = 'none';
             }
           });
+          const yBadge = document.querySelector('.pricing-card.featured .pricing-badge-discount');
+          if (yBadge) {
+            if (yOrig > yAmount) {
+              const pct = Math.max(1, Math.round(((yOrig - yAmount) / yOrig) * 100));
+              yBadge.textContent = 'Diskon ' + pct + '%';
+              yBadge.style.display = '';
+            } else {
+              yBadge.style.display = 'none';
+            }
+          }
 
           const savingNote = document.querySelector('.pricing-saving-note');
           if (savingNote) {
