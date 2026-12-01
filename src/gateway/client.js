@@ -16,6 +16,9 @@ const { cfg } = require('../config');
 /** Status code yang TIDAK boleh di-retry. Lain dari itu coba lagi. */
 const NO_RETRY_STATUS = [400, 401, 403, 404, 405, 409, 422];
 
+/** Rem bersama saat api.php mengembalikan 429 supaya puluhan request paralel tidak ikut menabrak kuota. */
+let rateLimitedUntil = 0;
+
 /** Minimal yang dianggap sukses. */
 function ok(res) {
   return res.status >= 200 && res.status < 300;
@@ -53,6 +56,11 @@ async function request(method, path, body, opts) {
 
   while (attempt <= maxRetries) {
     try {
+      const waitGateMs = rateLimitedUntil - Date.now();
+      if (waitGateMs > 0) {
+        await sleep(Math.min(waitGateMs, 60000));
+      }
+
       const controller = new AbortController();
       const timeout = setTimeout(function () { controller.abort(); }, o.timeoutMs || cfg.httpTimeoutMs);
       if (o.signal) {
@@ -97,7 +105,9 @@ async function request(method, path, body, opts) {
       if (res.status === 429) {
         const retryAfter = (json && json.meta && json.meta.retry_after)
           || parseInt(res.headers.get('Retry-After') || '5', 10);
-        await sleep(Math.min(retryAfter, 60) * 1000);
+        const pauseMs = Math.min(Math.max(1, retryAfter), 60) * 1000;
+        rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + pauseMs);
+        await sleep(pauseMs);
         attempt++;
         lastErr = new ApiError('Rate limited, menunggu ' + retryAfter + 's', 429);
         continue;

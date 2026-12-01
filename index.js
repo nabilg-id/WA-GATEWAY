@@ -623,32 +623,56 @@ async function bootstrap() {
     console.error('  Lanjut boot - poller akan retry.');
   }
 
+  // 1b. Nyalakan Poller & Heartbeat lebih awal supaya klik QR / Restart dari dashboard
+  // langsung dilayani instan tanpa menunggu antrean boot puluhan device selesai.
+  Poller.start();
+  startHeartbeat();
+
   // 2. Sinkron daftar device dari api.php
   // Node TIDAK memakai /devices (itu route dashboard, butuh session login).
   // Route khusus Node adalah /gateway/devices yang diawai Bearer token.
   try {
     const items = await Gateway.listDevices();
-    const list = Array.isArray(items) ? items : (items && items.items) || [];
+    const list = (Array.isArray(items) ? items : (items && items.items) || []).slice();
     console.log(`[bootstrap] ${list.length} device terdaftar di api.php`);
 
+    // Prioritaskan device yang SUDAH pernah tertaut WhatsApp (punya creds.json registered)
+    // dan urutkan dari ID paling awal (device utama Superadmin / WA-Gateway jalan nomor #1!),
+    // sehingga tidak tertahan di belakang puluhan device demo kosong.
+    list.sort(function (a, b) {
+      const regA = SessionManager.hasRegisteredCreds(a.device_code) ? 0 : 1;
+      const regB = SessionManager.hasRegisteredCreds(b.device_code) ? 0 : 1;
+      if (regA !== regB) return regA - regB;
+      return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
+
     for (const d of list) {
-      // Device yang SENGAJA dimatikan operator tidak auto-start; operator
-      // harus klik "Restart" di dashboard yang membuat command
-      // restart_session.
-      //
-      // `offline` TIDAK ikut daftar skip itu. Status `offline` di-set
-      // otomatis oleh watchdog saat heartbeat basi - termasuk ketika Node
-      // saja yang mati. Kalau `offline` ikut dilewati, setiap restart Node
-      // membuat device tidak pernah connect lagi sampai operator menekan
-      // tombol manual. Itu_loop_: watchdog menandai offline, lalu bootstrap
-      // memakai status itu sebagai alasan tidak shredded.
-      //
-      // `disconnected` dan `failed` = operator berhenti / QR gagal, itu
-      // memang perludit Andres bredan manual.
       if (String(d.device_code || '').startsWith('CHROME_EXT')) {
         continue;
       }
-      if (d.status === 'disconnected' || d.status === 'failed') {
+
+      const hasCreds = SessionManager.hasRegisteredCreds(d.device_code);
+
+      // Device yang belum punya kredensial tertaut (device demo kosong yang belum scan QR)
+      // dan sedang tidak baru saja dibuat ('initializing') cukup masuk mode standby hemat RAM.
+      // Begitu user membuka modal Scan QR atau klik Muat ulang, poller otomatis menyalakannya.
+      if (!hasCreds && d.status !== 'initializing') {
+        if (d.status === 'disconnected' || d.status === 'failed') {
+          console.log(`[bootstrap] lewati ${d.device_code} (status: ${d.status})`);
+          continue;
+        }
+        console.log(`[bootstrap] standby ${d.device_code} (${d.name}) - belum tertaut WA, tunggu klik QR`);
+        Gateway.reportQr(d.device_code, null).catch(function () {});
+        if (d.status !== 'offline') {
+          Gateway.reportStatus(d.device_code, 'offline', 'Belum tertaut. Klik QR untuk menyiapkan kode baru.').catch(function () {});
+        }
+        continue;
+      }
+
+      // Jika device masih punya kredensial tertaut di disk (misal WA-Gateway sempat terdampak
+      // error jaringan / restart sebelumnya sehingga statusnya sempat failed/disconnected),
+      // pulihkan koneksinya secara otomatis! Sedangkan device tanpa creds tetap dilewati di atas.
+      if (!hasCreds && (d.status === 'disconnected' || d.status === 'failed')) {
         console.log(`[bootstrap] lewati ${d.device_code} (status: ${d.status})`);
         continue;
       }
@@ -670,8 +694,7 @@ async function bootstrap() {
     console.error('  Device yang sudah ada tetap bisa dibuat dari dashboard.');
   }
 
-  // 3. Mulai poller command queue
-  Poller.start();
+  // 3. Pastikan poller command queue aktif
   console.log('[bootstrap] poller command queue dimulai (' + cfg.pollIntervalSec + 's)');
 
   // 4. Mulai worker message queue
@@ -684,33 +707,29 @@ async function bootstrap() {
   //    walau device sudah online.
   ScheduleDispatcher.start();
   console.log('[bootstrap] dispatcher jadwal (WA SCHEDULE) dimulai');
-
-  // 6. Heartbeat status: tiap 30 detik, lapor status + last_seen
-  // supaya dashboard tahu Node masih jalan.
-  startHeartbeat();
 }
 
+let heartbeatTimer = null;
 function startHeartbeat() {
-  setInterval(async function () {
-    // Lapor SEMUA sesi yang hidup, bukan hanya yang 'connected'.
-    //
-    // Kalau hanya 'connected' yang dilapor, device yang sedang menunggu
-    // scan QR tidak pernah memperbarui last_seen_at. Setelah beberapa menit
-    // PHP menganggapnya stale dan menandai offline - padahal QR-nya
-    // masih berlaku dan Node-nya masih jalan.
-    //
-    // Status yang dilapor harus status sebenarnya. Men报告会
-    // 'connected' untuk device yang Sebenarnya waiting_scan/connecting
-    // membuat dashboard berbohong.
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(async function () {
+    // Lapor sesi yang hidup namun hanya jika belum melapor dalam 38 detik terakhir,
+    // supaya tidak menghabiskan kuota GATEWAY_RATE_LIMIT (429) di api.php!
+    const now = Date.now();
     const active = SessionManager.listActive();
     for (const item of active) {
+      if (item.lastReportedAt && (now - item.lastReportedAt) < 38000) {
+        continue;
+      }
       const code = item.device_code;
       const status = item.status;
       try {
         await Gateway.reportStatus(code, status, status === 'connected' ? 'Heartbeat' : null);
+        SessionManager.touchReported(code);
       } catch (e) { /* diam - heartbeat gagal tidak fatal */ }
+      await sleep(150);
     }
-  }, 30000);
+  }, 45000);
 }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }

@@ -82,6 +82,35 @@ async function resolveLiveWaVersion() {
   return [2, 3000, 1056653580];
 }
 
+/** Cek apakah device sudah punya kredensial WhatsApp tertaut di disk. */
+function hasRegisteredCreds(deviceCode) {
+  if (!deviceCode || String(deviceCode).startsWith('CHROME_EXT')) {
+    return false;
+  }
+  try {
+    const credsFile = path.join(SESSIONS_DIR, String(deviceCode), 'creds.json');
+    if (!fs.existsSync(credsFile)) return false;
+    const parsed = JSON.parse(fs.readFileSync(credsFile, 'utf8'));
+    return !!(parsed && (parsed.registered === true || (parsed.me && parsed.me.id)));
+  } catch (_) {
+    return false;
+  }
+}
+
+function cleanupSocket(sock) {
+  if (!sock) return;
+  try {
+    if (sock.ev && typeof sock.ev.removeAllListeners === 'function') {
+      sock.ev.removeAllListeners('connection.update');
+      sock.ev.removeAllListeners('creds.update');
+      sock.ev.removeAllListeners('messages.upsert');
+    }
+  } catch (_) { /* abaikan */ }
+  try {
+    sock.end(undefined);
+  } catch (_) { /* abaikan */ }
+}
+
 /** Sinkron mulai/restart - cegah panggilan paralel untuk code yang sama. */
 async function start(deviceCode, displayName) {
   if (String(deviceCode || '').startsWith('CHROME_EXT')) {
@@ -114,6 +143,11 @@ async function start(deviceCode, displayName) {
 async function _startInternal(deviceCode, sessionPath, displayName) {
   const entry = sessions.get(deviceCode);
   if (!entry) return;
+
+  if (entry.sock) {
+    cleanupSocket(entry.sock);
+    entry.sock = null;
+  }
 
   const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
   const version = await resolveLiveWaVersion();
@@ -155,6 +189,7 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
         // detik lagi, dan QR yang sedang user scan jadi tidak berlaku -
         // user akan endless scan QR yang selalu kedaluwarsa.
         cancelTimers(entry);
+        entry.connecting = false;
         entry.status = 'waiting_scan';
         entry.attempts = 0;
         entry.throttled = 0;
@@ -168,8 +203,11 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
     }
 
     if (connection === 'connecting') {
+      const prevStatus = entry.status;
       entry.status = 'connecting';
-      await reportStatusSafe(deviceCode, 'connecting');
+      if (prevStatus !== 'connecting' && prevStatus !== 'reconnecting') {
+        await reportStatusSafe(deviceCode, 'connecting');
+      }
     }
 
     if (connection === 'open') {
@@ -178,6 +216,12 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
       entry.attempts = 0;   // backoff direset setelah berhasil
       entry.throttled = 0;  // throttle juga sudah selesai
       cancelTimers(entry);
+      // Reset hitungan konflik 440 hanya jika koneksi bertahan stabil minimal 15 detik
+      entry.stableTimer = setTimeout(function () {
+        entry.conflicts = 0;
+        entry.stableTimer = null;
+      }, 15000);
+      if (entry.stableTimer.unref) entry.stableTimer.unref();
       // QR tidak relevan lagi setelah connect
       await reportQrSafe(deviceCode, null);
       const phone = sock.user && sock.user.id ? sock.user.id.split(':')[0] : null;
@@ -192,20 +236,42 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
     }
 
     if (connection === 'close') {
+      entry.connecting = false;
+      if (entry.stableTimer) {
+        clearTimeout(entry.stableTimer);
+        entry.stableTimer = null;
+      }
       const statusCode = lastDisconnect && lastDisconnect.error
         ? lastDisconnect.error.output && lastDisconnect.error.output.statusCode
         : null;
-      const isIntentional = lastDisconnect && lastDisconnect.error
-        ? lastDisconnect.error.message === 'Intentional Logout'
-        : false;
+      const errMsg = lastDisconnect && lastDisconnect.error && lastDisconnect.error.message
+        ? String(lastDisconnect.error.message)
+        : '';
+      const isIntentional = errMsg === 'Intentional Logout';
 
       // Selalu catat penyebabnya. Tanpa ini, nomor yang gagal karena
       // throttle WhatsApp terlihat sama saja dengan yang gagal karena
       // jaringan, jadi tidak bisa dibedakan dari dashboard.
       const reason = lastDisconnect && lastDisconnect.error
-        ? `${statusCode || '?'} ${lastDisconnect.error.message}`
+        ? `${statusCode || '?'} ${errMsg}`
         : 'penutupan tidak diketahui';
       console.log(`[${deviceCode}] koneksi tertutup: ${reason}`);
+
+      const isRegistered = !!(state.creds && (state.creds.registered === true || (state.creds.me && state.creds.me.id)))
+        || hasRegisteredCreds(deviceCode);
+
+      // Jika device BELUM pernah tertaut (belum scan QR) dan jatah QR habis (408 QR refs attempts ended),
+      // hentikan loop reconnect otomatis supaya puluhan device demo tidak memakan RAM VPS 24 jam nonstop.
+      // Begitu user membuka modal Scan QR atau klik Muat ulang, poller otomatis menyalakannya lagi.
+      if (!isRegistered && (statusCode === 408 || errMsg.indexOf('QR refs attempts ended') !== -1)) {
+        cancelTimers(entry);
+        cleanupSocket(sock);
+        sessions.delete(deviceCode);
+        await reportQrSafe(deviceCode, null);
+        await reportStatusSafe(deviceCode, 'offline', 'Waktu scan QR habis. Klik QR / Muat ulang untuk membuat QR baru.');
+        console.log(`[${deviceCode}] QR timeout (belum di-scan), masuk mode standby hemat RAM.`);
+        return;
+      }
 
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut
         && statusCode !== 401
@@ -256,6 +322,35 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
           return;
         }
 
+        // 440 (connectionReplaced / conflict): Nomor WA ini dibuka bersamaan oleh sesi gateway lain.
+        // Jangan ping-pong tiap 3 detik karena akan menghabiskan rate limit api.php dan WA!
+        if (statusCode === DisconnectReason.connectionReplaced || statusCode === 440) {
+          entry.conflicts = (entry.conflicts || 0) + 1;
+          if (entry.conflicts >= 4) {
+            cancelTimers(entry);
+            cleanupSocket(sock);
+            sessions.delete(deviceCode);
+            await reportStatusSafe(deviceCode, 'offline',
+              'Sesi bentrok (440): Nomor WA aktif di perangkat/gateway lain. Klik Restart untuk mengambil alih.');
+            console.warn(`[${deviceCode}] Konflik 440 beruntun (${entry.conflicts}x). Berhenti auto-reconnect agar tidak sikut-sikutan.`);
+            return;
+          }
+          const conflictWaitMs = Math.min(15000 * entry.conflicts, 60000);
+          entry.status = 'reconnecting';
+          await reportStatusSafe(deviceCode, 'reconnecting',
+            'Sesi WA bentrok (440), mencoba ulang dalam ' + Math.round(conflictWaitMs / 1000) + ' detik');
+          console.log(`[${deviceCode}] konflik sesi (440) ke-${entry.conflicts}, tunggu ${Math.round(conflictWaitMs / 1000)} detik...`);
+          const cTimer = setTimeout(function () {
+            if (!sessions.has(deviceCode)) return;
+            _startInternal(deviceCode, sessionPath, displayName).catch(function (e) {
+              console.error(`[${deviceCode}] reconnect pasca-440 gagal:`, e.message);
+            });
+          }, conflictWaitMs);
+          if (cTimer.unref) cTimer.unref();
+          entry.timer = cTimer;
+          return;
+        }
+
         // Backoff eksponensial untuk error lain (jaringan putus, dll).
         entry.status = 'reconnecting';
         entry.attempts = (entry.attempts || 0) + 1;
@@ -293,11 +388,7 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
           console.log(`[${deviceCode}] folder auth dihapus.`);
         } catch (e) { /* abaikan */ }
 
-        // Kalau bukan intentional, Node bisa tetap dapat command create_session
-        // lagi dari dashboard (kalau user klik "Add Device" ulang).
-        if (isIntentional) {
-          sessions.delete(deviceCode);
-        }
+        sessions.delete(deviceCode);
       }
     }
   });
@@ -319,24 +410,35 @@ async function _startInternal(deviceCode, sessionPath, displayName) {
 /** Hentikan dan logout sesi (dipanggil saat command delete_session). */
 async function stop(deviceCode, opts) {
   const entry = sessions.get(deviceCode);
-  if (entry && entry.sock) {
+  if (entry) {
     cancelTimers(entry);
+    if (entry.sock) {
+      try {
+        if (opts && opts.logout) {
+          await entry.sock.logout();
+        } else {
+          cleanupSocket(entry.sock);
+        }
+      } catch (e) { /* abaikan */ }
+    }
+  }
+  if (opts && opts.logout) {
     try {
-      if (opts && opts.logout) {
-        await entry.sock.logout();
-      } else {
-        await entry.sock.end(undefined);
-      }
-    } catch (e) { /* abaikan */ }
+      fs.rmSync(path.join(SESSIONS_DIR, String(deviceCode)), { recursive: true, force: true });
+    } catch (_) { /* abaikan */ }
   }
   sessions.delete(deviceCode);
-  await reportStatusSafe(deviceCode, 'disconnected', 'Device dihapus dari dashboard');
+  if (!(opts && opts.silent)) {
+    await reportStatusSafe(deviceCode, 'disconnected', (opts && opts.note) || 'Device dihapus dari dashboard');
+  }
 }
 
 /** Restart: stop tanpa logout lalu start lagi. */
 async function restart(deviceCode) {
-  await stop(deviceCode, { logout: false });
-  await sleep(1500);
+  await stop(deviceCode, { logout: false, silent: true });
+  await reportQrSafe(deviceCode, null);
+  await reportStatusSafe(deviceCode, 'initializing', 'Memuat ulang sesi WhatsApp...');
+  await sleep(1000);
   await start(deviceCode, deviceCode);
 }
 
@@ -379,12 +481,14 @@ async function requestPairingCode(deviceCode, phoneNumber) {
   return code;
 }
 
-/** Paksa ambil QR ulang. */
+/** Paksa ambil QR ulang (nyalakan sesi baru meski sebelumnya standby/mati). */
 async function requestQr(deviceCode) {
   const entry = sessions.get(deviceCode);
-  if (entry && entry.sock) {
-    // Tidak ada API langsusng; reconnect akan trigger QR baru.
+  if (entry && (entry.sock || entry.timer)) {
     await restart(deviceCode);
+  } else {
+    await reportQrSafe(deviceCode, null);
+    await start(deviceCode, deviceCode);
   }
 }
 
@@ -422,11 +526,17 @@ function cancelTimers(entry) {
     clearTimeout(entry.timer);
     entry.timer = null;
   }
+  if (entry && entry.stableTimer) {
+    clearTimeout(entry.stableTimer);
+    entry.stableTimer = null;
+  }
 }
 
 async function reportStatusSafe(deviceCode, status, note, phone) {
   try {
     await Gateway.reportStatus(deviceCode, status, note, phone);
+    const entry = sessions.get(deviceCode);
+    if (entry) entry.lastReportedAt = Date.now();
   } catch (e) {
     // Status gagal dilaporkan tidak boleh menjatuhkan koneksi.
     console.warn(`[${deviceCode}] gagal report status ${status}:`, e.message);
@@ -482,7 +592,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
  */
 const SessionManager = {
   start, stop, restart, rename, requestQr, requestPairingCode, sendDirect,
-  get, isConnected,
+  get, isConnected, hasRegisteredCreds,
 
   listConnected: function () {
     return Array.from(sessions.keys()).filter(function (code) {
@@ -500,8 +610,17 @@ const SessionManager = {
    */
   listActive: function () {
     return Array.from(sessions.entries()).map(function (entry) {
-      return { device_code: entry[0], status: entry[1].status };
+      return {
+        device_code: entry[0],
+        status: entry[1].status,
+        lastReportedAt: entry[1].lastReportedAt || 0,
+      };
     });
+  },
+
+  touchReported: function (deviceCode) {
+    const entry = sessions.get(deviceCode);
+    if (entry) entry.lastReportedAt = Date.now();
   },
 
   list: function () {

@@ -40,7 +40,7 @@ final class RateLimit
             case self::PROFILE_ADMIN:
                 return Settings::getInt('ADMIN_RATE_LIMIT', 240); // 60 terlalu rendah: polling dashboard ikut terhitung dan memicu 429
             case self::PROFILE_GATEWAY:
-                return Settings::getInt('GATEWAY_RATE_LIMIT', 120);
+                return Settings::getInt('GATEWAY_RATE_LIMIT', 600);
             case self::PROFILE_LOGIN:
                 return 10; // percobaan login per menit per IP+username
             case self::PROFILE_REGISTER:

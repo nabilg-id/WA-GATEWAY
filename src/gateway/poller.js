@@ -20,11 +20,12 @@ let stopped = false;
 // Jeda khusus untuk putaran berikutnya. null = pakai interval normal.
 let nextMs = null;
 
-/** Mulai polling command queue. */
+/** Mulai polling command queue (tick awal dipercepat 400ms agar tombol QR langsung responsif). */
 function start() {
   stopped = false;
   nextMs = null;
-  schedule(cfg.pollIntervalSec * 1000);
+  if (timer) { clearTimeout(timer); timer = null; }
+  schedule(400);
 }
 
 /** Hentikan polling. */
