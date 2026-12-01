@@ -73,9 +73,7 @@ function searchToggle(o) {
   ]);
   input.addEventListener('input', function () {
     clearTimeout(timer);
-    if (input.value === '') {
-      o.onSearch();
-    }
+    timer = setTimeout(function () { o.onSearch(); }, 350);
   });
   input.addEventListener('blur', function () {
     if (!input.value) wrap.classList.remove('open');
