@@ -233,9 +233,6 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
             'payments' => $pMap[$d] ?? 0,
         ];
     }
-            'messages' => $mMap[$d] ?? 0,
-        ];
-    }
 
     ApiResponse::ok([
         'users_today'        => $usersToday,
