@@ -208,6 +208,19 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
     foreach ($mRows as $r) {
         $mMap[(string) $r['d']] = (int) $r['c'];
     }
+    $pMap = [];
+    try {
+        $pRows = Db::fetchAll(
+            "SELECT DATE(created_at) AS d, COUNT(*) AS c
+               FROM invoices
+              WHERE status = 'paid' AND created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+              GROUP BY DATE(created_at)"
+        );
+        foreach ($pRows as $r) {
+            $pMap[(string) $r['d']] = (int) $r['c'];
+        }
+    } catch (\Throwable $e) {
+    }
 
     $days = [];
     for ($i = 6; $i >= 0; $i--) {
@@ -216,6 +229,10 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
             'date'     => $d,
             'label'    => date('d/m', strtotime($d)),
             'users'    => $uMap[$d] ?? 0,
+            'messages' => $mMap[$d] ?? 0,
+            'payments' => $pMap[$d] ?? 0,
+        ];
+    }
             'messages' => $mMap[$d] ?? 0,
         ];
     }

@@ -543,6 +543,7 @@ PageHome.renderSuperadmin = function () {
       if (!days.length) return null;
       const maxU = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.users || 0; })));
       const maxM = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.messages || 0; })));
+      const maxP = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.payments || 0; })));
       const w = 560;
       const h = 120;
       const padX = 28;
@@ -558,6 +559,11 @@ PageHome.renderSuperadmin = function () {
         const y = h - padY - (((d.messages || 0) / maxM) * (h - padY * 2));
         return x.toFixed(1) + ',' + y.toFixed(1);
       }).join(' ');
+      const ptsP = days.map(function (d, i) {
+        const x = padX + i * stepX;
+        const y = h - padY - (((d.payments || 0) / maxP) * (h - padY * 2));
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
       const svgWrap = el('div', { style: 'overflow-x:auto;-webkit-overflow-scrolling:touch;' });
       const dotsU = days.map(function (d, i) {
         const x = (padX + i * stepX).toFixed(1);
@@ -569,24 +575,31 @@ PageHome.renderSuperadmin = function () {
         const y = (h - padY - (((d.messages || 0) / maxM) * (h - padY * 2))).toFixed(1);
         return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#2563eb"><title>Pesan ' + d.label + ': ' + (d.messages || 0) + '</title></circle>';
       }).join('');
+      const dotsP = days.map(function (d, i) {
+        const x = (padX + i * stepX).toFixed(1);
+        const y = (h - padY - (((d.payments || 0) / maxP) * (h - padY * 2))).toFixed(1);
+        return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#f59e0b"><title>Pembayaran ' + d.label + ': ' + (d.payments || 0) + '</title></circle>';
+      }).join('');
       svgWrap.innerHTML =
         '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;min-width:340px;height:130px;display:block;">' +
         '<line x1="' + padX + '" y1="' + (h - padY) + '" x2="' + (w - padX) + '" y2="' + (h - padY) + '" stroke="rgba(148,163,184,0.35)" stroke-width="1"/>' +
         '<polyline fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsU + '"/>' +
         '<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsM + '"/>' +
-        dotsU + dotsM +
+        '<polyline fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsP + '"/>' +
+        dotsU + dotsM + dotsP +
         '</svg>' +
         '<div style="display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:6px;text-align:center;min-width:340px;margin-top:4px;">' +
         days.map(function (d) {
-          return '<div><div style="font-size:11px;color:var(--text-muted);">' + d.label + '</div><div style="font-size:10px;color:var(--text-muted);">' + (d.users || 0) + 'u / ' + (d.messages || 0) + 'p</div></div>';
+          return '<div><div style="font-size:11px;color:var(--text-muted);">' + d.label + '</div><div style="font-size:10px;color:var(--text-muted);">' + (d.users || 0) + 'u / ' + (d.messages || 0) + 'p / ' + (d.payments || 0) + 'tx</div></div>';
         }).join('') +
         '</div>';
       return el('div', { class: 'card', style: 'margin-bottom:14px;padding:14px 18px;' }, [
         el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;' }, [
-          el('strong', { text: 'Grafik Line 7 Hari Terakhir (User Daftar & Pesan Terkirim)' }),
+          el('strong', { text: 'Grafik Line 7 Hari Terakhir (User, Pesan & Pembayaran)' }),
           el('div', { style: 'display:flex;gap:12px;font-size:12px;' }, [
             el('span', { style: 'color:#16a34a;font-weight:600;', text: '● User Daftar' }),
-            el('span', { style: 'color:#2563eb;font-weight:600;', text: '● Pesan Terkirim' })
+            el('span', { style: 'color:#2563eb;font-weight:600;', text: '● Pesan Terkirim' }),
+            el('span', { style: 'color:#f59e0b;font-weight:600;', text: '● Pembayaran' })
           ])
         ]),
         svgWrap
