@@ -284,6 +284,7 @@ const PageDevices = {
 
         function tick() {
           if (stopped) return;
+          clearTimeout(timer);
           Promise.all([
             Api.devices(devicesQuery()),
             Api.devices({ limit: DEVICE_ALL_LIMIT })
@@ -301,16 +302,24 @@ const PageDevices = {
           });
         }
 
+        PageDevices._reloadTable = tick;
         tick();
         return function () {
           stopped = true;
           clearTimeout(timer);
+          PageDevices._reloadTable = null;
         };
       }
     };
   },
 
-  refresh: function () { Router.resolve(); }
+  refresh: function () {
+    if (typeof PageDevices._reloadTable === 'function') {
+      PageDevices._reloadTable();
+    } else {
+      Router.resolve();
+    }
+  }
 };
 
 /* --------------------------------------------------------------- stats -- */
