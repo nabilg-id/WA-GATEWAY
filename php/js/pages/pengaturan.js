@@ -823,7 +823,11 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
           el('button', { type: 'button', class: 'btn btn-sm btn-secondary', id: 'btnAddCoupon' }, '+ Tambah Kupon')
         ]),
         el('div', { class: 'help', style: 'margin-bottom:10px' }, 'Isi Kuota Maks = 1 untuk sistem rebutan (cepat-cepatan). Jika sudah dipakai 1x, user berikutnya otomatis ditolak.'),
-        el('div', { id: 'couponListWrap', style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px' }),
+        el('div', {
+          id: 'couponListWrap',
+          'data-coupons': settings.PROMO_COUPONS || (settings.PROMO_COUPON_CODE ? JSON.stringify([{ code: settings.PROMO_COUPON_CODE, percent: parseInt(settings.PROMO_COUPON_PERCENT || '0', 10) || 0, max_uses: 0, used_count: 0 }]) : '[]'),
+          style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px'
+        }),
         el('div', { class: 'form-actions' }, [
           el('button', { type: 'button', class: 'btn btn-primary', id: 'btnSavePricing' }, 'Simpan Tarif & Kupon')
         ])
@@ -1131,17 +1135,11 @@ function wirePengaturan() {
   const couponListWrap = $id('couponListWrap');
   const btnAddCoupon = $id('btnAddCoupon');
   let couponRows = [];
-  try {
-    const parsed = JSON.parse(settings.PROMO_COUPONS || '[]');
-    if (Array.isArray(parsed)) couponRows = parsed;
-  } catch (_) {}
-  if (!couponRows.length && settings.PROMO_COUPON_CODE) {
-    couponRows.push({
-      code: settings.PROMO_COUPON_CODE,
-      percent: parseInt(settings.PROMO_COUPON_PERCENT || '0', 10) || 0,
-      max_uses: 0,
-      used_count: 0
-    });
+  if (couponListWrap) {
+    try {
+      const parsed = JSON.parse(couponListWrap.getAttribute('data-coupons') || '[]');
+      if (Array.isArray(parsed)) couponRows = parsed;
+    } catch (_) {}
   }
 
   function renderCouponRows() {
