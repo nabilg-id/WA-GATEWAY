@@ -882,15 +882,24 @@ PageHome.openTransactionsModal = function () {
         dailyMap[day] = (dailyMap[day] || 0) + (Number(t.amount) || 0);
       });
       const days = Object.keys(dailyMap).sort();
+      const vals = days.map(function (d) { return dailyMap[d]; });
+      const totalPaid = vals.reduce(function (a, b) { return a + b; }, 0);
+      const chartBox = el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px;' }, [
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;' }, [
+          el('strong', { style: 'font-size:13px;', text: 'Grafik Pembayaran Masuk (Paid)' }),
+          el('span', { class: 'badge badge-ok', text: 'Total: Rp ' + fmtNum(totalPaid) })
+        ])
+      ]);
       if (days.length > 0) {
-        const vals = days.map(function (d) { return dailyMap[d]; });
         const maxVal = Math.max.apply(null, vals) || 1;
         const W = 560, H = 90, P = 14;
-        const pts = days.map(function (d, i) {
-          const x = days.length === 1 ? W / 2 : P + (i / (days.length - 1)) * (W - P * 2);
-          const y = H - P - (dailyMap[d] / maxVal) * (H - P * 2);
-          return x.toFixed(1) + ',' + y.toFixed(1);
-        }).join(' ');
+        const pts = days.length === 1
+          ? (P + ',' + (H / 2) + ' ' + (W - P) + ',' + (H / 2))
+          : days.map(function (d, i) {
+              const x = P + (i / (days.length - 1)) * (W - P * 2);
+              const y = H - P - (dailyMap[d] / maxVal) * (H - P * 2);
+              return x.toFixed(1) + ',' + y.toFixed(1);
+            }).join(' ');
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         svg.setAttribute('style', 'width:100%;height:90px;display:block;');
@@ -900,19 +909,15 @@ PageHome.openTransactionsModal = function () {
         poly.setAttribute('stroke-width', '2.5');
         poly.setAttribute('points', pts);
         svg.appendChild(poly);
-        const totalPaid = vals.reduce(function (a, b) { return a + b; }, 0);
-        wrap.appendChild(el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px;' }, [
-          el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;' }, [
-            el('strong', { style: 'font-size:13px;', text: 'Grafik Pembayaran Masuk (Paid)' }),
-            el('span', { class: 'badge badge-ok', text: 'Total: Rp ' + fmtNum(totalPaid) })
-          ]),
-          svg,
-          el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;font-size:11px;margin-top:4px;' }, [
-            el('span', { text: days[0] }),
-            el('span', { text: days[days.length - 1] })
-          ])
+        chartBox.appendChild(svg);
+        chartBox.appendChild(el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;font-size:11px;margin-top:4px;' }, [
+          el('span', { text: days[0] }),
+          el('span', { text: days[days.length - 1] })
         ]));
+      } else {
+        chartBox.appendChild(el('div', { class: 'cell-sub', style: 'padding:12px 0;text-align:center;', text: 'Belum ada transaksi berstatus PAID pada halaman ini.' }));
       }
+      wrap.appendChild(chartBox);
       const rows = items.map(function (t) {
         const badgeCls = t.status === 'paid' ? 'badge badge-ok' : (t.status === 'pending' ? 'badge badge-warn' : 'badge badge-err');
         return el('tr', {}, [
