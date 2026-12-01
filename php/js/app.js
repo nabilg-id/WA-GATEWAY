@@ -433,12 +433,34 @@ Router.register('/blast', PageBlast);
         if (cfg && cfg.plans) {
           const mAmount = (cfg.plans.monthly && cfg.plans.monthly.amount) || 49999;
           const yAmount = (cfg.plans.yearly && cfg.plans.yearly.amount) || 499999;
+          const mOrig = (cfg.plans.monthly && cfg.plans.monthly.original_amount) || 0;
+          const yOrig = (cfg.plans.yearly && cfg.plans.yearly.original_amount) || 0;
           
           const mCards = document.querySelectorAll('.pricing-card:not(.featured) .pricing-amount');
           mCards.forEach(function (el) { el.textContent = 'Rp ' + mAmount.toLocaleString('id-ID'); });
 
+          const mOrigCards = document.querySelectorAll('.pricing-card:not(.featured) .pricing-original-price');
+          mOrigCards.forEach(function (el) {
+            if (mOrig > mAmount) {
+              el.textContent = 'Rp ' + mOrig.toLocaleString('id-ID') + ' / bulan';
+              el.style.display = '';
+            } else {
+              el.style.display = 'none';
+            }
+          });
+
           const yCards = document.querySelectorAll('.pricing-card.featured .pricing-amount');
           yCards.forEach(function (el) { el.textContent = 'Rp ' + yAmount.toLocaleString('id-ID'); });
+
+          const yOrigCards = document.querySelectorAll('.pricing-card.featured .pricing-original-price');
+          yOrigCards.forEach(function (el) {
+            if (yOrig > yAmount) {
+              el.textContent = 'Rp ' + yOrig.toLocaleString('id-ID') + ' / tahun';
+              el.style.display = '';
+            } else {
+              el.style.display = 'none';
+            }
+          });
 
           const savingNote = document.querySelector('.pricing-saving-note');
           if (savingNote) {
