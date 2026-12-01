@@ -818,25 +818,12 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
           ])
         ]),
         el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
-        el('h4', { style: 'margin:0 0 10px 0;font-size:14px;font-weight:600' }, 'Kupon / Voucher Promo'),
-        el('div', { class: 'form-grid', style: 'grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px' }, [
-          el('div', { class: 'form-row' }, [
-            el('label', { text: 'Kode Kupon / Voucher', for: 'set_PROMO_COUPON_CODE' }),
-            el('input', {
-              type: 'text', id: 'set_PROMO_COUPON_CODE', placeholder: 'Contoh: HEMAT20',
-              value: settings.PROMO_COUPON_CODE || ''
-            }),
-            el('div', { class: 'help', text: 'Kosongkan jika tidak ada kupon promo aktif.' })
-          ]),
-          el('div', { class: 'form-row' }, [
-            el('label', { text: 'Diskon Kupon (%)', for: 'set_PROMO_COUPON_PERCENT' }),
-            el('input', {
-              type: 'number', id: 'set_PROMO_COUPON_PERCENT', min: '0', max: '100', step: '1',
-              value: settings.PROMO_COUPON_PERCENT || '0'
-            }),
-            el('div', { class: 'help', text: 'Persentase potongan harga (0 - 100%).' })
-          ])
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px' }, [
+          el('h4', { style: 'margin:0;font-size:14px;font-weight:600' }, 'Daftar Kupon / Voucher Promo'),
+          el('button', { type: 'button', class: 'btn btn-sm btn-secondary', id: 'btnAddCoupon' }, '+ Tambah Kupon')
         ]),
+        el('div', { class: 'help', style: 'margin-bottom:10px' }, 'Isi Kuota Maks = 1 untuk sistem rebutan (cepat-cepatan). Jika sudah dipakai 1x, user berikutnya otomatis ditolak.'),
+        el('div', { id: 'couponListWrap', style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:14px' }),
         el('div', { class: 'form-actions' }, [
           el('button', { type: 'button', class: 'btn btn-primary', id: 'btnSavePricing' }, 'Simpan Tarif & Kupon')
         ])
@@ -1141,6 +1128,64 @@ function wirePengaturan() {
     });
   }
 
+  const couponListWrap = $id('couponListWrap');
+  const btnAddCoupon = $id('btnAddCoupon');
+  let couponRows = [];
+  try {
+    const parsed = JSON.parse(settings.PROMO_COUPONS || '[]');
+    if (Array.isArray(parsed)) couponRows = parsed;
+  } catch (_) {}
+  if (!couponRows.length && settings.PROMO_COUPON_CODE) {
+    couponRows.push({
+      code: settings.PROMO_COUPON_CODE,
+      percent: parseInt(settings.PROMO_COUPON_PERCENT || '0', 10) || 0,
+      max_uses: 0,
+      used_count: 0
+    });
+  }
+
+  function renderCouponRows() {
+    if (!couponListWrap) return;
+    couponListWrap.innerHTML = '';
+    if (!couponRows.length) {
+      couponListWrap.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada kupon promo. Klik "+ Tambah Kupon" untuk membuat.' }));
+      return;
+    }
+    couponRows.forEach(function (c, idx) {
+      const row = el('div', { style: 'display:grid;grid-template-columns:1.3fr 0.8fr 0.9fr auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;' }, [
+        el('input', {
+          type: 'text', placeholder: 'KODE (mis: FLASH1)', value: c.code || '',
+          style: 'text-transform:uppercase;',
+          oninput: function () { couponRows[idx].code = this.value.toUpperCase(); }
+        }),
+        el('input', {
+          type: 'number', min: '1', max: '100', placeholder: 'Diskon %', value: String(c.percent || ''),
+          oninput: function () { couponRows[idx].percent = Math.max(0, Math.min(100, parseInt(this.value || '0', 10) || 0)); }
+        }),
+        el('div', {}, [
+          el('input', {
+            type: 'number', min: '0', placeholder: 'Kuota (0=∞)', value: String(c.max_uses != null ? c.max_uses : 1),
+            oninput: function () { couponRows[idx].max_uses = Math.max(0, parseInt(this.value || '0', 10) || 0); }
+          }),
+          el('div', { class: 'cell-sub', style: 'font-size:11px;margin-top:2px;', text: 'Terpakai: ' + (c.used_count || 0) })
+        ]),
+        el('button', {
+          type: 'button', class: 'btn btn-sm btn-danger',
+          onclick: function () { couponRows.splice(idx, 1); renderCouponRows(); }
+        }, 'Hapus')
+      ]);
+      couponListWrap.appendChild(row);
+    });
+  }
+  renderCouponRows();
+
+  if (btnAddCoupon) {
+    btnAddCoupon.addEventListener('click', function () {
+      couponRows.push({ code: '', percent: 10, max_uses: 1, used_count: 0 });
+      renderCouponRows();
+    });
+  }
+
   const btnSavePricing = $id('btnSavePricing');
   if (btnSavePricing) {
     btnSavePricing.addEventListener('click', function () {
@@ -1149,8 +1194,6 @@ function wirePengaturan() {
       const yearly = parseInt(val('set_PLAN_PRICE_YEARLY') || '499999', 10);
       const monthlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_MONTHLY_ORIGINAL') || '0', 10) || 0);
       const yearlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_YEARLY_ORIGINAL') || '0', 10) || 0);
-      const couponCode = (val('set_PROMO_COUPON_CODE') || '').trim().toUpperCase();
-      const couponPct = Math.max(0, Math.min(100, parseInt(val('set_PROMO_COUPON_PERCENT') || '0', 10) || 0));
 
       if (isNaN(monthly) || monthly < 1000) {
         Toast.warn('Harga bulanan minimal Rp 1.000');
@@ -1161,17 +1204,27 @@ function wirePengaturan() {
         return;
       }
 
+      const cleanCoupons = couponRows
+        .map(function (c) {
+          return {
+            code: String(c.code || '').trim().toUpperCase(),
+            percent: Math.max(0, Math.min(100, parseInt(c.percent || 0, 10) || 0)),
+            max_uses: Math.max(0, parseInt(c.max_uses != null ? c.max_uses : 0, 10) || 0),
+            used_count: Math.max(0, parseInt(c.used_count || 0, 10) || 0)
+          };
+        })
+        .filter(function (c) { return c.code !== '' && c.percent > 0; });
+
       btn.disabled = true;
       Api.updateSettings({
         PLAN_PRICE_MONTHLY: String(monthly),
         PLAN_PRICE_YEARLY: String(yearly),
         PLAN_PRICE_MONTHLY_ORIGINAL: String(monthlyOrig),
         PLAN_PRICE_YEARLY_ORIGINAL: String(yearlyOrig),
-        PROMO_COUPON_CODE: couponCode,
-        PROMO_COUPON_PERCENT: String(couponPct)
+        PROMO_COUPONS: JSON.stringify(cleanCoupons)
       }).then(function () {
         btn.disabled = false;
-        Toast.ok('Tarif paket & kupon promo berhasil disimpan.');
+        Toast.ok('Tarif paket & daftar kupon promo berhasil disimpan.');
       }).catch(function (err) {
         btn.disabled = false;
         Toast.apiError(err);

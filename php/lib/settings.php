@@ -143,6 +143,7 @@ final class Settings
             'PLAN_PRICE_YEARLY_ORIGINAL',
             'PROMO_COUPON_CODE',
             'PROMO_COUPON_PERCENT',
+            'PROMO_COUPONS',
         ];
     }
 

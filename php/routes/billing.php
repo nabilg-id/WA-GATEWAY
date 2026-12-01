@@ -162,15 +162,48 @@ $R->post('/api/v1/billing/create', function (array $p): void {
     $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
     $amount = ($plan === 'yearly') ? $yearlyPrice : $monthlyPrice;
 
-    // Validasi & terapkan kupon promo jika diisi
+    // Validasi & terapkan kupon promo jika diisi (support multi-kupon + kuota)
     $couponInput = strtoupper(trim((string) ($body['coupon_code'] ?? $body['voucher'] ?? '')));
     if ($couponInput !== '') {
-        $activeCoupon = strtoupper(trim((string) Settings::get('PROMO_COUPON_CODE', '')));
-        $couponPct = max(0, min(100, Settings::getInt('PROMO_COUPON_PERCENT', 0)));
-        if ($activeCoupon === '' || $couponPct <= 0 || !hash_equals($activeCoupon, $couponInput)) {
-            ApiResponse::validation(['fields' => ['coupon_code' => 'Kode kupon tidak valid atau sudah kedaluwarsa.']]);
+        $couponsRaw = (string) Settings::get('PROMO_COUPONS', '[]');
+        $coupons = json_decode($couponsRaw, true);
+        if (!is_array($coupons)) {
+            $coupons = [];
         }
-        $amount = max(1000, (int) round($amount * (100 - $couponPct) / 100));
+
+        $matchedIdx = null;
+        foreach ($coupons as $idx => $c) {
+            if (!is_array($c)) continue;
+            $cCode = strtoupper(trim((string) ($c['code'] ?? '')));
+            if ($cCode !== '' && hash_equals($cCode, $couponInput)) {
+                $matchedIdx = $idx;
+                break;
+            }
+        }
+
+        if ($matchedIdx !== null) {
+            $c = $coupons[$matchedIdx];
+            $pct = max(0, min(100, (int) ($c['percent'] ?? 0)));
+            $maxUses = max(0, (int) ($c['max_uses'] ?? 0));
+            $usedCount = max(0, (int) ($c['used_count'] ?? 0));
+            if ($pct <= 0) {
+                ApiResponse::validation(['fields' => ['coupon_code' => 'Kode kupon tidak valid.']]);
+            }
+            if ($maxUses > 0 && $usedCount >= $maxUses) {
+                ApiResponse::validation(['fields' => ['coupon_code' => 'Kuota kupon sudah habis / expired.']]);
+            }
+            $amount = max(1000, (int) round($amount * (100 - $pct) / 100));
+            $coupons[$matchedIdx]['used_count'] = $usedCount + 1;
+            Settings::set('PROMO_COUPONS', json_encode(array_values($coupons)));
+        } else {
+            // Fallback ke single-coupon lama jika ada
+            $activeCoupon = strtoupper(trim((string) Settings::get('PROMO_COUPON_CODE', '')));
+            $couponPct = max(0, min(100, Settings::getInt('PROMO_COUPON_PERCENT', 0)));
+            if ($activeCoupon === '' || $couponPct <= 0 || !hash_equals($activeCoupon, $couponInput)) {
+                ApiResponse::validation(['fields' => ['coupon_code' => 'Kode kupon tidak valid atau sudah kedaluwarsa.']]);
+            }
+            $amount = max(1000, (int) round($amount * (100 - $couponPct) / 100));
+        }
     }
 
     // Generate Order ID Unik (Contoh: WAGW-202611-1234ABCD)
