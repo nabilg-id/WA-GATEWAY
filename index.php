@@ -9,7 +9,7 @@ $monthlyOriginalPrice = 0;
 $yearlyOriginalPrice = 0;
 
 try {
-    $BASE = __DIR__ . '/php';
+    $BASE = is_file(__DIR__ . '/app/config.php') ? (__DIR__ . '/app') : (__DIR__ . '/php');
     $cfgFile = $BASE . '/config.php';
     if (is_file($cfgFile)) {
         $CFG = require $cfgFile;
