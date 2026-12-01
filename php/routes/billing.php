@@ -162,6 +162,17 @@ $R->post('/api/v1/billing/create', function (array $p): void {
     $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
     $amount = ($plan === 'yearly') ? $yearlyPrice : $monthlyPrice;
 
+    // Validasi & terapkan kupon promo jika diisi
+    $couponInput = strtoupper(trim((string) ($body['coupon_code'] ?? $body['voucher'] ?? '')));
+    if ($couponInput !== '') {
+        $activeCoupon = strtoupper(trim((string) Settings::get('PROMO_COUPON_CODE', '')));
+        $couponPct = max(0, min(100, Settings::getInt('PROMO_COUPON_PERCENT', 0)));
+        if ($activeCoupon === '' || $couponPct <= 0 || !hash_equals($activeCoupon, $couponInput)) {
+            ApiResponse::validation(['fields' => ['coupon_code' => 'Kode kupon tidak valid atau sudah kedaluwarsa.']]);
+        }
+        $amount = max(1000, (int) round($amount * (100 - $couponPct) / 100));
+    }
+
     // Generate Order ID Unik (Contoh: WAGW-202611-1234ABCD)
     $orderId = 'WAGW-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
 
