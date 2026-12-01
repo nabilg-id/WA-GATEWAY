@@ -60,13 +60,22 @@ function searchToggle(o) {
   const wrap = el('div', { class: 'search-toggle' + (o.value ? ' open' : '') }, [
     el('button', {
       class: 'btn btn-sm btn-icon', type: 'button', title: o.label, 'aria-label': o.label,
-      onclick: function () { wrap.classList.add('open'); input.focus(); }
+      onclick: function () {
+        if (!wrap.classList.contains('open')) {
+          wrap.classList.add('open');
+          input.focus();
+        } else {
+          o.onSearch();
+        }
+      }
     }, [icon('search', 14)]),
     input
   ]);
   input.addEventListener('input', function () {
     clearTimeout(timer);
-    timer = setTimeout(function () { o.onSearch(); }, 550);
+    if (input.value === '') {
+      o.onSearch();
+    }
   });
   input.addEventListener('blur', function () {
     if (!input.value) wrap.classList.remove('open');
