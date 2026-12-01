@@ -788,7 +788,15 @@ PageHome.renderSuperadmin = function () {
                 el('strong', { style: 'color:var(--text);', text: (u.device_online || 0) + ' on' }),
                 ' / ' + (u.device_count || 0) + ' dari ' + maxDev + ' WA'
               ]),
-              el('div', { class: 'cell-sub', text: (u.staff_count || 0) + '/' + maxStaff + ' Staf · ' + fmtNum(u.messages_sent || 0) + ' pesan keluar' })
+              el('div', { class: 'cell-sub' }, [
+                (u.staff_count || 0) + '/' + maxStaff + ' Staf · ',
+                el('button', {
+                  type: 'button',
+                  class: 'link-btn',
+                  style: 'font-size:inherit;padding:0;',
+                  onclick: function () { PageHome.openUserMessagesModal(u); }
+                }, fmtNum(u.messages_sent || 0) + ' pesan keluar')
+              ])
             ]),
             el('td', { 'data-label': 'Asal Akses' }, [
               el('div', { class: 'cell-sub mono', text: (u.last_ip || '-') + (u.last_location ? ' · ' + u.last_location : '') }),
@@ -875,10 +883,10 @@ PageHome.openTransactionsModal = function () {
   const wrap = el('div', { style: 'min-height:200px;' });
 
   function load() {
-    wrap.innerHTML = '';
+    clear(wrap);
     wrap.appendChild(el('div', { class: 'cell-sub', text: 'Memuat riwayat transaksi...' }));
     Api.get('/billing/transactions?limit=' + limit + '&offset=' + offset).then(function (res) {
-      wrap.innerHTML = '';
+      clear(wrap);
       const items = (res && res.items) ? res.items : [];
       const total = (res && res.total) ? res.total : 0;
       if (!items.length) {
@@ -898,7 +906,7 @@ PageHome.openTransactionsModal = function () {
       const vals = days.map(function (d) { return dailyMap[d]; });
       const totalPaid = vals.reduce(function (a, b) { return a + b; }, 0);
       const chartBox = el('div', { class: 'card', style: 'padding:12px;margin-bottom:12px;' }, [
-        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;' }, [
+        el('div', { style: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;' }, [
           el('strong', { style: 'font-size:13px;', text: 'Grafik Pembayaran Masuk (Paid)' }),
           el('span', { class: 'badge badge-ok', text: 'Total: Rp ' + fmtNum(totalPaid) })
         ])
@@ -934,18 +942,18 @@ PageHome.openTransactionsModal = function () {
       const rows = items.map(function (t) {
         const badgeCls = t.status === 'paid' ? 'badge badge-ok' : (t.status === 'pending' ? 'badge badge-warn' : 'badge badge-err');
         return el('tr', {}, [
-          el('td', {}, [
-            el('div', { style: 'font-weight:600;', text: t.order_id || '-' }),
+          el('td', { 'data-label': 'Order ID' }, [
+            el('div', { style: 'font-weight:600;word-break:break-all;', text: t.order_id || '-' }),
             el('div', { class: 'cell-sub', text: t.created_at || '-' })
           ]),
-          el('td', {}, [
+          el('td', { 'data-label': 'User' }, [
             el('div', { text: t.user_name || t.username || ('User #' + t.user_id) }),
             el('div', { class: 'cell-sub', text: '@' + (t.username || '-') })
           ]),
-          el('td', { text: (t.plan || '-').toUpperCase() }),
-          el('td', { text: 'Rp ' + fmtNum(t.amount || 0) }),
-          el('td', { text: t.payment_method || '-' }),
-          el('td', {}, el('span', { class: badgeCls, text: (t.status || '-').toUpperCase() }))
+          el('td', { 'data-label': 'Paket', text: (t.plan || '-').toUpperCase() }),
+          el('td', { 'data-label': 'Nominal', text: 'Rp ' + fmtNum(t.amount || 0) }),
+          el('td', { 'data-label': 'Metode', text: t.payment_method || '-' }),
+          el('td', { 'data-label': 'Status' }, el('span', { class: badgeCls, text: (t.status || '-').toUpperCase() }))
         ]);
       });
       wrap.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
@@ -962,22 +970,75 @@ PageHome.openTransactionsModal = function () {
         }));
       }
     }).catch(function (err) {
-      wrap.innerHTML = '';
+      clear(wrap);
       wrap.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat transaksi.' }));
     });
   }
 
   PageHome.openSuperadminModal('Riwayat Transaksi User (Super Admin)', {
     render: function () {
-      setTimeout(function () {
-        const m = $id('saQuickModal');
-        const body = m ? (m.querySelector('.modal-body') || m.lastElementChild) : null;
-        if (body) {
-          body.innerHTML = '';
-          body.appendChild(wrap);
-        }
-        load();
-      }, 0);
+      return {
+        node: wrap,
+        mount: function () { load(); }
+      };
+    }
+  });
+};
+
+PageHome.openUserMessagesModal = function (u) {
+  if (!u || !u.id) return;
+  let offset = 0;
+  const limit = 25;
+  const wrap = el('div', { style: 'min-height:180px;' });
+
+  function load() {
+    clear(wrap);
+    wrap.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan keluar...' }));
+    Api.get('/superadmin/users/' + encodeURIComponent(u.id) + '/messages?limit=' + limit + '&offset=' + offset).then(function (res) {
+      clear(wrap);
+      const items = (res && res.items) ? res.items : [];
+      const total = (res && res.total) ? res.total : 0;
+      if (!items.length) {
+        wrap.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan keluar untuk user ini.' }));
+        return;
+      }
+      const rows = items.map(function (m) {
+        const txt = String(m.text || m.body || m.message || '-');
+        const shortTxt = txt.length > 140 ? txt.slice(0, 140) + '...' : txt;
+        return el('tr', {}, [
+          el('td', { 'data-label': 'Waktu' }, [
+            el('div', { text: m.created_at || '-' }),
+            el('div', { class: 'cell-sub', text: m.device_name || m.device_code || '-' })
+          ]),
+          el('td', { 'data-label': 'Tujuan', class: 'mono', text: m.target || m.to_number || m.remote_jid || '-' }),
+          el('td', { 'data-label': 'Pesan', style: 'word-break:break-word;max-width:360px;', text: shortTxt }),
+          el('td', { 'data-label': 'Status' }, statusBadge(m.status || 'sent'))
+        ]);
+      });
+      wrap.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', {}, 'Waktu & Device'), el('th', {}, 'Tujuan'), el('th', {}, 'Pesan'), el('th', {}, 'Status')
+        ])),
+        el('tbody', {}, rows)
+      ])));
+      if (typeof pagerBar === 'function') {
+        wrap.appendChild(pagerBar({
+          total: total, limit: limit, offset: offset,
+          onChange: function (p) { offset = p.offset; load(); }
+        }));
+      }
+    }).catch(function (err) {
+      clear(wrap);
+      wrap.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat pesan keluar.' }));
+    });
+  }
+
+  PageHome.openSuperadminModal('Pesan Keluar - @' + (u.username || u.id), {
+    render: function () {
+      return {
+        node: wrap,
+        mount: function () { load(); }
+      };
     }
   });
 };

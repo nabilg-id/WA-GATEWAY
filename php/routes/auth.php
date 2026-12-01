@@ -725,6 +725,43 @@ $R->get('/api/v1/accounts/{id}/activity', function (array $p): void {
     ApiResponse::ok(['items' => $rows]);
 });
 
+$R->get('/api/v1/superadmin/users/{id}/messages', function (array $p): void {
+    Auth::requireSuperAdmin();
+    $uid = (int) $p['id'];
+    $q = Validate::query();
+    $limit = Validate::limit($q, 30, 100);
+    $offset = max(0, (int) ($q['offset'] ?? 0));
+
+    $total = (int) Db::fetchValue(
+        "SELECT COUNT(*)
+           FROM messages m
+           INNER JOIN devices d ON d.id = m.device_id
+          WHERE d.created_by = ?
+            AND m.direction = 'out'
+            AND (m.text IS NULL OR m.text NOT LIKE '%FEEDBACK BROADCAST MASUK%')",
+        [$uid]
+    );
+
+    $rows = Db::fetchAll(
+        "SELECT m.*, d.name AS device_name, d.device_code
+           FROM messages m
+           INNER JOIN devices d ON d.id = m.device_id
+          WHERE d.created_by = ?
+            AND m.direction = 'out'
+            AND (m.text IS NULL OR m.text NOT LIKE '%FEEDBACK BROADCAST MASUK%')
+          ORDER BY m.id DESC
+          " . Db::limit($limit, $offset),
+        [$uid]
+    );
+
+    ApiResponse::ok([
+        'items'  => $rows,
+        'total'  => $total,
+        'limit'  => $limit,
+        'offset' => $offset,
+    ]);
+});
+
 $R->post('/api/v1/accounts/{id}/block', function (array $p): void {
     $curUser = Auth::requireSuperAdmin();
     Auth::requireCsrf();
