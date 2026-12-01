@@ -501,11 +501,4 @@ $R->get('/api/v1/billing/transactions', function (array $p): void {
     ]);
 });
 
-    ApiResponse::ok([
-        'order_id' => $orderId,
-        'deleted'  => true,
-        'status'   => 'cancelled'
-    ]);
-});
-
 
