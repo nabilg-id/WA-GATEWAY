@@ -66,13 +66,17 @@ function searchToggle(o) {
   ]);
   input.addEventListener('input', function () {
     clearTimeout(timer);
-    timer = setTimeout(function () { o.onSearch(); }, 300);
+    timer = setTimeout(function () { o.onSearch(); }, 550);
   });
   input.addEventListener('blur', function () {
     if (!input.value) wrap.classList.remove('open');
   });
   input.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(timer);
+      o.onSearch();
+    } else if (e.key === 'Escape') {
       input.value = '';
       input.blur();
       wrap.classList.remove('open');
