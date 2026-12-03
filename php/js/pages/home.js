@@ -773,12 +773,19 @@ PageHome.renderSuperadmin = function () {
                 text: 'Pesan',
                 onclick: function () { PageHome.openDeviceMessagesModal(dv); }
               }),
-              el('a', {
-                href: '#/inbox',
+              el('button', {
+                type: 'button',
                 class: 'btn btn-sm',
-                style: 'padding:2px 8px;font-size:11px;text-decoration:none;',
+                style: 'padding:2px 8px;font-size:11px;',
                 text: 'Inbox',
-                onclick: function () { window._inboxPresetDeviceId = String(dv.id || ''); }
+                onclick: function () {
+                  window._inboxPresetDeviceId = String(dv.id || '');
+                  if (typeof PageInbox !== 'undefined') {
+                    PageHome.openSuperadminModal('Inbox Chat - ' + (dv.name || dv.device_code || ('#' + dv.id)), PageInbox);
+                  } else {
+                    Router.go('/inbox');
+                  }
+                }
               }),
               el('button', {
                 type: 'button',
@@ -1370,13 +1377,18 @@ PageHome.openSuperadminModal = async function (title, pageObj) {
   if (existing) existing.remove();
 
   let cleanup = null;
+  const onEsc = function (e) {
+    if (e.key === 'Escape') closeModal();
+  };
   const closeModal = function () {
+    document.removeEventListener('keydown', onEsc);
     if (typeof cleanup === 'function') {
       try { cleanup(); } catch (_) {}
     }
     const m = $id('saQuickModal');
     if (m) m.remove();
   };
+  document.addEventListener('keydown', onEsc);
 
   const body = el('div', { style: 'padding:18px;overflow-y:auto;flex:1;' }, loadingState('Memuat ' + title + '...'));
   const modal = el('div', {
