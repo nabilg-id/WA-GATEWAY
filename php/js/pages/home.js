@@ -1520,11 +1520,10 @@ PageHome.openDeviceMessagesModal = function (dv) {
       const rows = items.map(function (m) {
         const peer = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || '-';
         const txt = String(m.body || m.message || m.text || m.message_text || '(kosong / media)');
-        const shortTxt = txt.length > 140 ? txt.slice(0, 140) + '...' : txt;
         return el('tr', {}, [
           el('td', { 'data-label': 'Waktu', text: m.created_at || '-' }),
           el('td', { 'data-label': 'Nomor', class: 'mono', text: peer }),
-          el('td', { 'data-label': 'Pesan', style: 'word-break:break-word;max-width:340px;', text: shortTxt }),
+          el('td', { 'data-label': 'Pesan', style: 'white-space:pre-wrap;word-break:break-word;max-width:420px;', text: txt }),
           el('td', { 'data-label': 'Status' }, statusBadge(m.status || 'sent'))
         ]);
       });
