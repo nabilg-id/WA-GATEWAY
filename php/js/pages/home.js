@@ -1002,8 +1002,7 @@ PageHome.renderSuperadmin = function () {
           return btns;
         })())
       ])
-    ]),
-    PageHome.renderGlobalMessagesCard()
+    ])
   ]));
 };
 
