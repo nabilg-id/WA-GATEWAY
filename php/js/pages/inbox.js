@@ -238,12 +238,13 @@ const PageInbox = {
     }
 
     listEl.innerHTML = chats.map(function (c, idx) {
-      const phone = c.phone || c.remote_jid || c.contact_phone || '';
-      const name = c.contact_name || c.name || phone || 'Tanpa Nama';
-      const preview = c.last_message || c.message || '';
-      const time = self._formatTime(c.last_time || c.updated_at || c.created_at || '');
+      const chatJid = c.chat_jid || c.remote_jid || '';
+      const phone = c.sender_phone || c.phone || c.contact_phone || (chatJid ? chatJid.replace(/@.*/, '') : '');
+      const name = c.sender_name || c.contact_name || c.name || phone || 'Tanpa Nama';
+      const preview = c.last_text || c.last_message || c.message || '';
+      const time = self._formatTime(c.last_at || c.last_time || c.updated_at || c.created_at || '');
       const isActive = self._activeChat &&
-        String(self._activeChat.phone || self._activeChat.remote_jid || '') === String(phone) &&
+        String(self._activeChat.chat_jid || self._activeChat.phone || '') === String(chatJid || phone) &&
         String(self._activeChat.device_id || '') === String(c.device_id || '');
       return (
         '<button type="button" class="inbox-chat-item' + (isActive ? ' is-active' : '') + '" data-chat-idx="' + idx + '">' +
@@ -295,13 +296,13 @@ const PageInbox = {
     if (!box || !chat) return;
 
     const params = new URLSearchParams();
-    const phone = chat.phone || chat.remote_jid || chat.contact_phone || '';
+    const chatJid = chat.chat_jid || chat.remote_jid || (chat.sender_phone ? chat.sender_phone + '@s.whatsapp.net' : '') || (chat.phone ? chat.phone + '@s.whatsapp.net' : '');
     if (chat.device_id) params.set('device_id', chat.device_id);
-    if (phone) params.set('phone', phone);
+    if (chatJid) params.set('chat_jid', chatJid);
 
     try {
       const res = await Api.get('/inbox/messages?' + params.toString());
-      const msgs = Array.isArray(res && res.messages) ? res.messages : (Array.isArray(res && res.data) ? res.data : []);
+      const msgs = Array.isArray(res && res.items) ? res.items : (Array.isArray(res && res.messages) ? res.messages : (Array.isArray(res && res.data) ? res.data : []));
       const wasAtBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 60;
 
       if (!msgs.length) {
