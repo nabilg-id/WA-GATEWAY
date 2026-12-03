@@ -336,6 +336,7 @@ $R->get('/api/v1/billing/status/{orderId}', function (array $p): void {
                 });
                 $inv['status'] = 'paid';
                 $inv['paid_at'] = date('Y-m-d H:i:s');
+                notifyUpgradeWhatsapp((int) $inv['user_id'], (string) $inv['order_id'], (string) $inv['plan'], (int) ($inv['amount'] ?? 0));
             }
         }
     }
