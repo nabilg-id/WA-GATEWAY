@@ -225,7 +225,7 @@ if ($isGatewayPath) {
 $R = Router::make();
 
 // Rute dipisah per area di php/routes/. Setiap file memakai $R dari sini.
-foreach (['auth', 'devices', 'replies', 'messages', 'contacts', 'send', 'schedule', 'gateway', 'settings', 'cron', 'blast', 'servers', 'sessions_backup', 'reports', 'billing', 'app_customizer', 'judol', 'tracker'] as $__routeFile) {
+foreach (['auth', 'devices', 'replies', 'messages', 'contacts', 'send', 'schedule', 'gateway', 'settings', 'cron', 'blast', 'servers', 'sessions_backup', 'reports', 'billing', 'app_customizer', 'judol', 'tracker', 'inbox'] as $__routeFile) {
     require __DIR__ . '/routes/' . $__routeFile . '.php';
 }
 unset($__routeFile);

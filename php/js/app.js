@@ -431,6 +431,7 @@
 
       Router.register('/home', PageHome);
       if (typeof PageSuperadmin !== 'undefined') Router.register('/superadmin', PageSuperadmin);
+      if (typeof PageInbox !== 'undefined') Router.register('/inbox', PageInbox);
       Router.register('/devices', PageDevices);
 Router.register('/kirim', PageKirim);
 Router.register('/blast', PageBlast);

@@ -1,0 +1,362 @@
+'use strict';
+
+const PageInbox = {
+  title: 'Inbox Chat',
+  subtitle: 'Pantau dan balas percakapan WhatsApp secara langsung',
+  _pollTimer: null,
+  _searchTimer: null,
+  _activeChat: null,
+  _chats: [],
+  _devices: [],
+  _campaigns: [],
+  _sending: false,
+
+  render() {
+    const user = typeof WagwStore !== 'undefined' ? WagwStore.user : null;
+    if (!user || user.role !== 'superadmin') {
+      const denied = el('div', { class: 'card' });
+      denied.innerHTML =
+        '<div class="card-body" style="text-align:center;padding:32px;">' +
+        '<h3>Akses Ditolak</h3>' +
+        '<p class="muted" style="margin-top:6px;">Halaman Inbox Chat hanya tersedia untuk Superadmin.</p>' +
+        '</div>';
+      return denied;
+    }
+
+    const wrap = el('div', { class: 'inbox-page' });
+    wrap.innerHTML =
+      '<div class="card inbox-topbar">' +
+        '<div class="card-body inbox-topbar-row">' +
+          '<div class="inbox-filter-group">' +
+            '<label class="form-label" for="inbox-device">Device</label>' +
+            '<select id="inbox-device" class="form-input">' +
+              '<option value="">Semua Device</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="inbox-filter-group">' +
+            '<label class="form-label" for="inbox-campaign">Campaign</label>' +
+            '<select id="inbox-campaign" class="form-input">' +
+              '<option value="">Semua Campaign</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="inbox-filter-group inbox-search-group">' +
+            '<label class="form-label" for="inbox-search">Cari Kontak / Nomor / Pesan</label>' +
+            '<input id="inbox-search" class="form-input" type="search" placeholder="Ketik nama, nomor HP, atau isi pesan..." />' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="inbox-shell" id="inbox-shell">' +
+        '<aside class="inbox-list card" aria-label="Daftar Chat">' +
+          '<div class="inbox-list-head">' +
+            '<span>Percakapan</span>' +
+            '<button id="inbox-refresh-btn" class="btn btn-sm btn-secondary" type="button">Muat Ulang</button>' +
+          '</div>' +
+          '<div class="inbox-list-body" id="inbox-chat-list">' +
+            '<div class="inbox-empty">Memuat daftar chat...</div>' +
+          '</div>' +
+        '</aside>' +
+        '<section class="inbox-room card" aria-label="Ruang Chat">' +
+          '<div class="inbox-room-head" id="inbox-room-head">' +
+            '<button id="inbox-back-btn" class="btn btn-sm btn-secondary inbox-back-btn" type="button">← Kembali</button>' +
+            '<div class="inbox-room-peer">' +
+              '<div class="inbox-room-name" id="inbox-room-name">Pilih percakapan</div>' +
+              '<div class="inbox-room-sub" id="inbox-room-sub">Klik chat di sebelah kiri untuk mulai membalas</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="inbox-messages" id="inbox-messages">' +
+            '<div class="inbox-empty">Belum ada percakapan dipilih.</div>' +
+          '</div>' +
+          '<form class="inbox-composer" id="inbox-composer">' +
+            '<textarea id="inbox-reply-input" class="form-input inbox-reply-input" rows="1" placeholder="Tulis balasan... (Enter untuk kirim, Shift+Enter baris baru)" disabled></textarea>' +
+            '<button id="inbox-send-btn" class="btn btn-primary" type="submit" disabled>Kirim</button>' +
+          '</form>' +
+        '</section>' +
+      '</div>';
+
+    this._bind(wrap);
+    this._loadFilters();
+    this._loadChats();
+    this._startPolling();
+    return wrap;
+  },
+
+  unmount() {
+    if (this._pollTimer) {
+      clearInterval(this._pollTimer);
+      this._pollTimer = null;
+    }
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
+  },
+
+  _bind(wrap) {
+    const self = this;
+    const deviceSel = wrap.querySelector('#inbox-device');
+    const campaignSel = wrap.querySelector('#inbox-campaign');
+    const searchInput = wrap.querySelector('#inbox-search');
+    const refreshBtn = wrap.querySelector('#inbox-refresh-btn');
+    const backBtn = wrap.querySelector('#inbox-back-btn');
+    const composer = wrap.querySelector('#inbox-composer');
+    const replyInput = wrap.querySelector('#inbox-reply-input');
+
+    if (deviceSel) {
+      deviceSel.addEventListener('change', function () {
+        self._loadChats();
+      });
+    }
+    if (campaignSel) {
+      campaignSel.addEventListener('change', function () {
+        self._loadChats();
+      });
+    }
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        clearTimeout(self._searchTimer);
+        self._searchTimer = setTimeout(function () {
+          self._loadChats();
+        }, 300);
+      });
+    }
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function () {
+        self._loadChats();
+        if (self._activeChat) self._loadMessages(self._activeChat, true);
+      });
+    }
+    if (backBtn) {
+      backBtn.addEventListener('click', function () {
+        const shell = $id('inbox-shell');
+        if (shell) shell.classList.remove('is-room-open');
+      });
+    }
+    if (replyInput) {
+      replyInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          self._sendReply();
+        }
+      });
+    }
+    if (composer) {
+      composer.addEventListener('submit', function (e) {
+        e.preventDefault();
+        self._sendReply();
+      });
+    }
+  },
+
+  _startPolling() {
+    const self = this;
+    if (this._pollTimer) clearInterval(this._pollTimer);
+    this._pollTimer = setInterval(function () {
+      if (self._activeChat) {
+        self._loadMessages(self._activeChat, false);
+      }
+    }, 5000);
+  },
+
+  async _loadFilters() {
+    try {
+      const [devRes, campRes] = await Promise.all([
+        Api.get('/inbox/devices').catch(function () { return null; }),
+        Api.get('/inbox/campaigns').catch(function () { return null; })
+      ]);
+
+      const devSel = $id('inbox-device');
+      if (devSel && devRes) {
+        const list = Array.isArray(devRes.devices) ? devRes.devices : (Array.isArray(devRes.data) ? devRes.data : []);
+        this._devices = list;
+        devSel.innerHTML = '<option value="">Semua Device</option>' + list.map(function (d) {
+          const id = d.id || d.device_id || '';
+          const label = d.name || d.phone || d.label || ('Device #' + id);
+          return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
+        }).join('');
+      }
+
+      const campSel = $id('inbox-campaign');
+      if (campSel && campRes) {
+        const list = Array.isArray(campRes.campaigns) ? campRes.campaigns : (Array.isArray(campRes.data) ? campRes.data : []);
+        this._campaigns = list;
+        campSel.innerHTML = '<option value="">Semua Campaign</option>' + list.map(function (c) {
+          const id = c.id || c.campaign_id || '';
+          const label = c.name || c.title || ('Campaign #' + id);
+          return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
+        }).join('');
+      }
+    } catch (e) {
+      // Abaikan error filter awal agar daftar chat tetap bisa dimuat
+    }
+  },
+
+  async _loadChats() {
+    const listEl = $id('inbox-chat-list');
+    if (!listEl) return;
+
+    const params = new URLSearchParams();
+    const deviceId = ($id('inbox-device') && $id('inbox-device').value) || '';
+    const campaignId = ($id('inbox-campaign') && $id('inbox-campaign').value) || '';
+    const q = ($id('inbox-search') && $id('inbox-search').value.trim()) || '';
+    if (deviceId) params.set('device_id', deviceId);
+    if (campaignId) params.set('campaign_id', campaignId);
+    if (q) params.set('q', q);
+
+    try {
+      const qs = params.toString();
+      const res = await Api.get('/inbox/chats' + (qs ? '?' + qs : ''));
+      const chats = Array.isArray(res && res.chats) ? res.chats : (Array.isArray(res && res.data) ? res.data : []);
+      this._chats = chats;
+      this._renderChatList(chats);
+    } catch (err) {
+      listEl.innerHTML = '<div class="inbox-empty">Gagal memuat chat: ' + esc(err && err.message ? err.message : 'Unknown error') + '</div>';
+    }
+  },
+
+  _renderChatList(chats) {
+    const listEl = $id('inbox-chat-list');
+    if (!listEl) return;
+    const self = this;
+
+    if (!chats.length) {
+      listEl.innerHTML = '<div class="inbox-empty">Tidak ada percakapan ditemukan.</div>';
+      return;
+    }
+
+    listEl.innerHTML = chats.map(function (c, idx) {
+      const phone = c.phone || c.remote_jid || c.contact_phone || '';
+      const name = c.contact_name || c.name || phone || 'Tanpa Nama';
+      const preview = c.last_message || c.message || '';
+      const time = self._formatTime(c.last_time || c.updated_at || c.created_at || '');
+      const isActive = self._activeChat &&
+        String(self._activeChat.phone || self._activeChat.remote_jid || '') === String(phone) &&
+        String(self._activeChat.device_id || '') === String(c.device_id || '');
+      return (
+        '<button type="button" class="inbox-chat-item' + (isActive ? ' is-active' : '') + '" data-chat-idx="' + idx + '">' +
+          '<div class="inbox-chat-top">' +
+            '<span class="inbox-chat-name">' + esc(name) + '</span>' +
+            '<span class="inbox-chat-time">' + esc(time) + '</span>' +
+          '</div>' +
+          '<div class="inbox-chat-sub">' + esc(phone) + '</div>' +
+          '<div class="inbox-chat-preview">' + esc(preview) + '</div>' +
+        '</button>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('.inbox-chat-item').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const idx = parseInt(btn.getAttribute('data-chat-idx'), 10);
+        const chat = self._chats[idx];
+        if (chat) self._openChat(chat);
+      });
+    });
+  },
+
+  _openChat(chat) {
+    this._activeChat = chat;
+    const shell = $id('inbox-shell');
+    if (shell) shell.classList.add('is-room-open');
+
+    const nameEl = $id('inbox-room-name');
+    const subEl = $id('inbox-room-sub');
+    const replyInput = $id('inbox-reply-input');
+    const sendBtn = $id('inbox-send-btn');
+
+    const phone = chat.phone || chat.remote_jid || chat.contact_phone || '';
+    const name = chat.contact_name || chat.name || phone || 'Tanpa Nama';
+    if (nameEl) nameEl.textContent = name;
+    if (subEl) subEl.textContent = phone + (chat.device_name ? ' • ' + chat.device_name : '');
+    if (replyInput) {
+      replyInput.disabled = false;
+      replyInput.focus();
+    }
+    if (sendBtn) sendBtn.disabled = false;
+
+    this._renderChatList(this._chats);
+    this._loadMessages(chat, true);
+  },
+
+  async _loadMessages(chat, scrollToBottom) {
+    const box = $id('inbox-messages');
+    if (!box || !chat) return;
+
+    const params = new URLSearchParams();
+    const phone = chat.phone || chat.remote_jid || chat.contact_phone || '';
+    if (chat.device_id) params.set('device_id', chat.device_id);
+    if (phone) params.set('phone', phone);
+
+    try {
+      const res = await Api.get('/inbox/messages?' + params.toString());
+      const msgs = Array.isArray(res && res.messages) ? res.messages : (Array.isArray(res && res.data) ? res.data : []);
+      const wasAtBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 60;
+
+      if (!msgs.length) {
+        box.innerHTML = '<div class="inbox-empty">Belum ada pesan di percakapan ini.</div>';
+        return;
+      }
+
+      const self = this;
+      box.innerHTML = msgs.map(function (m) {
+        const dir = (m.direction || m.type || '').toLowerCase() === 'out' || m.from_me ? 'out' : 'in';
+        const text = m.message || m.body || m.text || '';
+        const time = self._formatTime(m.created_at || m.timestamp || '');
+        return (
+          '<div class="inbox-msg-row inbox-msg-' + dir + '">' +
+            '<div class="inbox-bubble inbox-bubble-' + dir + '">' +
+              '<div class="inbox-bubble-text">' + esc(text).replace(/\n/g, '<br>') + '</div>' +
+              '<div class="inbox-bubble-time">' + esc(time) + '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      if (scrollToBottom || wasAtBottom) {
+        box.scrollTop = box.scrollHeight;
+      }
+    } catch (err) {
+      if (scrollToBottom) {
+        box.innerHTML = '<div class="inbox-empty">Gagal memuat pesan: ' + esc(err && err.message ? err.message : 'Unknown error') + '</div>';
+      }
+    }
+  },
+
+  async _sendReply() {
+    if (this._sending || !this._activeChat) return;
+    const input = $id('inbox-reply-input');
+    const btn = $id('inbox-send-btn');
+    if (!input) return;
+
+    const text = input.value.trim();
+    if (!text) return;
+
+    const phone = this._activeChat.phone || this._activeChat.remote_jid || this._activeChat.contact_phone || '';
+    this._sending = true;
+    if (btn) btn.disabled = true;
+
+    try {
+      await Api.post('/inbox/send', {
+        device_id: this._activeChat.device_id || '',
+        phone: phone,
+        message: text
+      });
+      input.value = '';
+      await this._loadMessages(this._activeChat, true);
+      this._loadChats();
+    } catch (err) {
+      if (typeof Toast !== 'undefined') {
+        Toast.error('Gagal mengirim pesan: ' + (err && err.message ? err.message : 'Unknown error'));
+      }
+    } finally {
+      this._sending = false;
+      if (btn) btn.disabled = false;
+      input.focus();
+    }
+  },
+
+  _formatTime(val) {
+    if (!val) return '';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return String(val);
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  }
+};
