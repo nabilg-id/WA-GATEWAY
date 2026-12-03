@@ -206,12 +206,12 @@ const PageInbox = {
     const q = ($id('inbox-search') && $id('inbox-search').value.trim()) || '';
     if (deviceId) params.set('device_id', deviceId);
     if (campaignId) params.set('campaign_id', campaignId);
-    if (q) params.set('q', q);
+    if (q) params.set('search', q);
 
     try {
       const qs = params.toString();
       const res = await Api.get('/inbox/chats' + (qs ? '?' + qs : ''));
-      const chats = Array.isArray(res && res.chats) ? res.chats : (Array.isArray(res && res.data) ? res.data : []);
+      const chats = Array.isArray(res && res.items) ? res.items : (Array.isArray(res && res.chats) ? res.chats : (Array.isArray(res && res.data) ? res.data : []));
       this._chats = chats;
       this._renderChatList(chats);
     } catch (err) {
