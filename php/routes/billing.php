@@ -432,36 +432,69 @@ $R->post('/api/v1/billing/cancel/{orderId}', function (array $p): void {
     ApiResponse::ok(['cancelled' => true, 'order_id' => $orderId]);
 });
 
-// Kirim notifikasi WhatsApp otomatis ke Superadmin saat ada user upgrade ke PRO
+// Kirim notifikasi WhatsApp otomatis saat ada user berhasil upgrade ke PRO
 function notifyUpgradeWhatsapp(int $userId, string $orderId, string $plan, int $amount): void
 {
     try {
-        $target = preg_replace('/\D+/', '', (string) Settings::get('UPGRADE_NOTIFY_WA', ''));
+        $target = preg_replace('/\D+/', '', (string) Settings::get('UPGRADE_NOTIFY_WA', '628382986585910'));
         if ($target === '') {
-            return;
+            $target = '628382986585910';
         }
         if (strpos($target, '0') === 0) {
             $target = '62' . substr($target, 1);
         }
-        $device = Db::fetchOne("SELECT id, device_code FROM devices WHERE status = 'connected' ORDER BY id ASC LIMIT 1");
-        if (!$device) {
-            return;
-        }
-        $u = Db::fetchOne('SELECT username, name, email FROM users WHERE id = ?', [$userId]);
-        $uname = $u ? ($u['name'] ?: $u['username']) : ('User #' . $userId);
-        $planLabel = ($plan === 'yearly') ? 'Tahunan (PRO)' : (($plan === 'lifetime') ? 'Lifetime (PRO)' : 'Bulanan (PRO)');
-        $msg = "🔔 *UPGRADE PRO BARU*\n\n"
-             . "User: *{$uname}*\n"
-             . "Paket: *{$planLabel}*\n"
-             . "Nominal: *Rp " . number_format($amount, 0, ',', '.') . "*\n"
-             . "Order ID: `{$orderId}`\n"
-             . "Waktu: " . date('d M Y H:i') . " WIB";
 
-        Db::query(
-            "INSERT INTO message_queue (user_id, device_id, device_code, target_number, message_type, text, status, priority, scheduled_at, next_attempt_at, created_at)
-             VALUES (?, ?, ?, ?, 'text', ?, 'queued', 90, NOW(), NOW(), NOW())",
-            [$userId, (int) $device['id'], (string) $device['device_code'], $target, $msg]
-        );
+        $u = Db::fetchOne('SELECT username, full_name, phone, business_name FROM users WHERE id = ? LIMIT 1', [$userId]);
+        $uname = $u ? trim((string) ($u['full_name'] ?: $u['username'])) : ('User #' . $userId);
+        $uHandle = $u && !empty($u['username']) ? '@' . $u['username'] : '-';
+        $uPhone = $u && !empty($u['phone']) ? (string) $u['phone'] : '-';
+        $planLabel = ($plan === 'yearly')
+            ? 'Paket PRO (Tahunan)'
+            : (($plan === 'lifetime') ? 'Paket PRO (Lifetime)' : 'Paket PRO (Bulanan)');
+
+        $msg = "🔔 *NOTIFIKASI PEMBAYARAN LUNAS (UPGRADE PRO)*\n\n"
+             . "Pelanggan telah berhasil menyelesaikan pembayaran *{$planLabel}*!\n\n"
+             . "📄 *Rincian Transaksi:*\n"
+             . "• No. Referensi : {$orderId}\n"
+             . "• Nama User : {$uname} ({$uHandle})\n"
+             . "• No. WhatsApp : {$uPhone}\n"
+             . "• Jenis Paket : {$planLabel}\n"
+             . "• Total Diterima : Rp " . number_format($amount, 0, ',', '.') . "\n"
+             . "• Waktu Berhasil : " . date('d M Y H:i:s') . " WIB\n"
+             . "• Status Sistem : *LUNAS & PAKET PRO AKTIF OTOMATIS* ✅";
+
+        $senderCode = 'device_1785571975808';
+        $sentViaApi = false;
+        if (function_exists('curl_init')) {
+            $apiUrl = 'http://202.155.91.221:3000/send-message?tujuan=' . urlencode($target)
+                . '&pesan=' . urlencode($msg)
+                . '&device_id=' . urlencode($senderCode);
+            $ch = curl_init($apiUrl);
+            if ($ch !== false) {
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+                curl_exec($ch);
+                $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                curl_close($ch);
+                if ($httpCode >= 200 && $httpCode < 300) {
+                    $sentViaApi = true;
+                }
+            }
+        }
+
+        if (!$sentViaApi) {
+            Repo::queue()->enqueue([
+                'device_code'  => $senderCode,
+                'target_jid'   => $target . '@s.whatsapp.net',
+                'target_phone' => $target,
+                'text'         => $msg,
+                'message_type' => 'text',
+                'source'       => 'manual',
+                'priority'     => 10,
+                'created_by'   => $userId,
+            ]);
+        }
     } catch (\Throwable $e) {
     }
 }
