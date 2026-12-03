@@ -166,10 +166,11 @@ const PageInbox = {
     const self = this;
     if (this._pollTimer) clearInterval(this._pollTimer);
     this._pollTimer = setInterval(function () {
+      self._loadChats();
       if (self._activeChat) {
         self._loadMessages(self._activeChat, false);
       }
-    }, 5000);
+    }, 2500);
   },
 
   async _loadFilters() {
