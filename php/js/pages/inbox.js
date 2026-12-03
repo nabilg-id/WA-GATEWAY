@@ -347,15 +347,16 @@ const PageInbox = {
     const text = input.value.trim();
     if (!text) return;
 
-    const phone = this._activeChat.phone || this._activeChat.remote_jid || this._activeChat.contact_phone || '';
+    const chat = this._activeChat;
+    const chatJid = chat.chat_jid || chat.remote_jid || (chat.sender_phone ? chat.sender_phone + '@s.whatsapp.net' : '') || (chat.phone ? chat.phone + '@s.whatsapp.net' : '');
     this._sending = true;
     if (btn) btn.disabled = true;
 
     try {
       await Api.post('/inbox/send', {
-        device_id: this._activeChat.device_id || '',
-        phone: phone,
-        message: text
+        device_id: chat.device_id || '',
+        chat_jid: chatJid,
+        text: text
       });
       input.value = '';
       await this._loadMessages(this._activeChat, true);
