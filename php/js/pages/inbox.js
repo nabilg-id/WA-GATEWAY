@@ -189,6 +189,11 @@ const PageInbox = {
           const label = d.name || d.phone || d.label || ('Device #' + id);
           return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
         }).join('');
+        if (window._inboxPresetDeviceId) {
+          devSel.value = window._inboxPresetDeviceId;
+          window._inboxPresetDeviceId = '';
+          this._loadChats();
+        }
       }
 
       const campSel = $id('inbox-campaign');

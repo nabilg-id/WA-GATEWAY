@@ -758,10 +758,36 @@ PageHome.renderSuperadmin = function () {
             el('div', { class: 'cell-sub', style: 'color:#0284c7;font-weight:600;', text: 'Pemilik: ' + ownerTxt }),
             el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' }, [
               el('span', { text: dv.last_seen_at ? ('Aktif ' + fmtAgo(dv.last_seen_at)) : 'Belum pernah aktif' }),
-              el('strong', { style: 'color:var(--accent);', text: fmtNum(dv.sent_today || 0) + ' kirim hari ini' })
-            ]),
-            isOnline ? el('div', { style: 'margin-top:4px;display:flex;justify-content:flex-end;' }, [
               el('button', {
+                type: 'button',
+                class: 'link-btn',
+                style: 'font-size:inherit;padding:0;color:var(--accent);font-weight:700;',
+                onclick: function () { PageHome.openDeviceMessagesModal(dv); }
+              }, fmtNum(dv.sent_today || 0) + ' kirim hari ini')
+            ]),
+            el('div', { style: 'margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;' }, [
+              el('button', {
+                type: 'button',
+                class: 'btn btn-sm',
+                style: 'padding:2px 8px;font-size:11px;',
+                text: 'Pesan',
+                onclick: function () { PageHome.openDeviceMessagesModal(dv); }
+              }),
+              el('a', {
+                href: '#/inbox',
+                class: 'btn btn-sm',
+                style: 'padding:2px 8px;font-size:11px;text-decoration:none;',
+                text: 'Inbox',
+                onclick: function () { window._inboxPresetDeviceId = String(dv.id || ''); }
+              }),
+              el('button', {
+                type: 'button',
+                class: 'btn btn-sm',
+                style: 'padding:2px 8px;font-size:11px;',
+                text: 'Detail Full',
+                onclick: function () { PageHome.openDeviceFullModal(dv); }
+              }),
+              isOnline ? el('button', {
                 type: 'button',
                 class: 'btn btn-sm btn-danger',
                 style: 'padding:2px 8px;font-size:11px;',
@@ -780,8 +806,8 @@ PageHome.renderSuperadmin = function () {
                     }).catch(Toast.apiError);
                   });
                 }
-              })
-            ]) : null
+              }) : null
+            ])
           ]);
         })) : el('div', { class: 'cell-sub', style: 'padding:12px 0;text-align:center;', text: 'Tidak ada perangkat pada filter ini.' })
       ]);
@@ -1442,6 +1468,102 @@ PageHome.openUserFullModal = function (u) {
   document.body.appendChild(modal);
 };
 
+
+PageHome.openDeviceMessagesModal = function (dv) {
+  if (!dv || !dv.id) return;
+  let offset = 0;
+  let dirFilter = 'out';
+  const limit = 25;
+  const wrap = el('div', { style: 'min-height:200px;' });
+
+  function load() {
+    clear(wrap);
+    wrap.appendChild(el('div', { style: 'display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;' }, [
+      ['out', 'Pesan Keluar'],
+      ['in', 'Pesan Masuk']
+    ].map(function (t) {
+      return el('button', {
+        type: 'button',
+        class: dirFilter === t[0] ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
+        text: t[1],
+        onclick: function () { dirFilter = t[0]; offset = 0; load(); }
+      });
+    })));
+    const listBox = el('div', {}, el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
+    wrap.appendChild(listBox);
+
+    Api.get('/devices/' + encodeURIComponent(dv.id) + '/messages?direction=' + encodeURIComponent(dirFilter) + '&limit=' + limit + '&offset=' + offset).then(function (res) {
+      clear(listBox);
+      const items = (res && res.items) ? res.items : [];
+      const total = (res && res.total) ? res.total : 0;
+      if (!items.length) {
+        listBox.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan pada tab ini.' }));
+        return;
+      }
+      const rows = items.map(function (m) {
+        const peer = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || '-';
+        const txt = String(m.body || m.message || m.text || m.message_text || '(kosong / media)');
+        const shortTxt = txt.length > 140 ? txt.slice(0, 140) + '...' : txt;
+        return el('tr', {}, [
+          el('td', { 'data-label': 'Waktu', text: m.created_at || '-' }),
+          el('td', { 'data-label': 'Nomor', class: 'mono', text: peer }),
+          el('td', { 'data-label': 'Pesan', style: 'word-break:break-word;max-width:340px;', text: shortTxt }),
+          el('td', { 'data-label': 'Status' }, statusBadge(m.status || 'sent'))
+        ]);
+      });
+      listBox.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', {}, 'Waktu'), el('th', {}, 'Nomor'), el('th', {}, 'Pesan'), el('th', {}, 'Status')
+        ])),
+        el('tbody', {}, rows)
+      ])));
+      if (typeof pagerBar === 'function') {
+        listBox.appendChild(pagerBar({
+          total: total, limit: limit, offset: offset,
+          onChange: function (p) { offset = p.offset; load(); }
+        }));
+      }
+    }).catch(function (err) {
+      clear(listBox);
+      listBox.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat pesan.' }));
+    });
+  }
+
+  PageHome.openSuperadminModal('Pesan Device - ' + (dv.name || dv.device_code || ('#' + dv.id)), {
+    render: function () {
+      return {
+        node: wrap,
+        mount: function () { load(); }
+      };
+    }
+  });
+};
+
+PageHome.openDeviceFullModal = function (dv) {
+  if (!dv) return;
+  const rows = [
+    ['ID Device', '#' + (dv.id || '-')],
+    ['Nama Device', dv.name || '-'],
+    ['Device Code', dv.device_code || '-'],
+    ['Nomor WhatsApp', dv.pretty_phone || dv.phone_number || 'Belum tertaut'],
+    ['Status', dv.status || '-'],
+    ['Pemilik', '@' + (dv.owner_username || 'sistem') + (dv.owner_name ? ' (' + dv.owner_name + ')' : '')],
+    ['Terkirim Hari Ini', fmtNum(dv.sent_today || 0) + ' pesan'],
+    ['Terakhir Aktif', dv.last_seen_at ? fmtDateTime(dv.last_seen_at) : '-'],
+    ['Catatan Gateway', dv.gateway_status_note || '-']
+  ];
+  const wrap = el('div', { style: 'display:flex;flex-direction:column;gap:8px;' }, rows.map(function (r) {
+    return el('div', { class: 'kv' }, [
+      el('span', { class: 'k', text: r[0] }),
+      el('span', { class: 'v', text: String(r[1]) })
+    ]);
+  }));
+  PageHome.openSuperadminModal('Detail Full Device - ' + (dv.name || dv.device_code || ('#' + dv.id)), {
+    render: function () {
+      return { node: wrap, mount: function () {} };
+    }
+  });
+};
 
 const PageSuperadmin = {
   render: async function () {
