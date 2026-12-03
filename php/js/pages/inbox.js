@@ -278,10 +278,12 @@ const PageInbox = {
     const replyInput = $id('inbox-reply-input');
     const sendBtn = $id('inbox-send-btn');
 
-    const phone = chat.phone || chat.remote_jid || chat.contact_phone || '';
-    const name = chat.contact_name || chat.name || phone || 'Tanpa Nama';
+    const chatJid = chat.chat_jid || chat.remote_jid || '';
+    const phone = chat.sender_phone || chat.phone || chat.contact_phone || (chatJid ? chatJid.replace(/@.*/, '') : '');
+    const name = chat.chat_name || chat.sender_name || chat.contact_name || chat.name || phone || 'Tanpa Nama';
+    const devLabel = (chat.device_name || chat.device_code || 'Device #' + (chat.device_id || '?')) + (chat.owner_username ? ' (@' + chat.owner_username + ')' : '');
     if (nameEl) nameEl.textContent = name;
-    if (subEl) subEl.textContent = phone + (chat.device_name ? ' • ' + chat.device_name : '');
+    if (subEl) subEl.textContent = (phone || '-') + ' · via ' + devLabel;
     if (replyInput) {
       replyInput.disabled = false;
       replyInput.focus();
