@@ -87,6 +87,7 @@ $R->get('/api/v1/inbox/chats', function (array $p): void {
         "SELECT lm.chat_jid, c.total, c.last_at,
                 lm.text AS last_text, lm.direction AS last_direction,
                 lm.sender_name, lm.sender_phone, lm.device_id,
+                d.name AS device_name, d.device_code, u.username AS owner_username,
                 COALESCE(ct.display_name, (
                     SELECT x.sender_name FROM messages x
                     WHERE x.chat_jid = lm.chat_jid AND x.device_id = lm.device_id
