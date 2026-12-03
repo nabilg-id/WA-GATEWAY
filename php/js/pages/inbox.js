@@ -36,9 +36,10 @@ const PageInbox = {
       '<div class="card inbox-topbar">' +
         '<div class="card-body inbox-topbar-row">' +
           '<div class="inbox-filter-group">' +
-            '<label class="form-label" for="inbox-device-search">Device (Cari Nama / Nomor / @User)</label>' +
-            '<input id="inbox-device-search" class="form-input" list="inbox-device-list" placeholder="Semua Device (ketik untuk cari)..." autocomplete="off" />' +
-            '<datalist id="inbox-device-list"></datalist>' +
+            '<label class="form-label" for="inbox-device-btn">Device</label>' +
+            '<button id="inbox-device-btn" class="form-input" type="button" style="text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;">' +
+              '<span id="inbox-device-btn-text">Semua Device</span><span>▾</span>' +
+            '</button>' +
             '<input type="hidden" id="inbox-device" value="" />' +
           '</div>' +
           '<div class="inbox-filter-group">' +
@@ -197,27 +198,120 @@ const PageInbox = {
     }
   },
 
+  _openDeviceModal() {
+    const self = this;
+    const existing = $id('inboxDevicePickerModal');
+    if (existing) existing.remove();
+
+    const onEsc = function (e) {
+      if (e.key === 'Escape') close();
+    };
+    const close = function () {
+      document.removeEventListener('keydown', onEsc);
+      const m = $id('inboxDevicePickerModal');
+      if (m) m.remove();
+    };
+    document.addEventListener('keydown', onEsc);
+
+    const modal = el('div', {
+      id: 'inboxDevicePickerModal',
+      style: 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:12px;'
+    });
+    modal.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'inboxDevicePickerModal') close();
+    });
+
+    const box = el('div', {
+      style: 'background:var(--bg-card,#fff);color:var(--text,#111827);border-radius:14px;width:100%;max-width:560px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.3);overflow:hidden;'
+    });
+    box.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border,#e5e7eb);">' +
+        '<strong style="font-size:15px;">Pilih Device</strong>' +
+        '<button type="button" id="inboxDevModalClose" class="btn btn-sm btn-secondary">✕ Tutup</button>' +
+      '</div>' +
+      '<div style="padding:12px 16px;border-bottom:1px solid var(--border,#e5e7eb);display:flex;gap:8px;">' +
+        '<input type="search" id="inboxDevModalSearch" class="form-input" placeholder="Cari nama device, nomor HP, atau @username..." style="flex:1;" />' +
+        '<button type="button" id="inboxDevModalAll" class="btn btn-sm btn-secondary">Semua Device</button>' +
+      '</div>' +
+      '<div id="inboxDevModalList" style="padding:10px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>';
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const searchEl = box.querySelector('#inboxDevModalSearch');
+    const listEl = box.querySelector('#inboxDevModalList');
+    const closeBtn = box.querySelector('#inboxDevModalClose');
+    const allBtn = box.querySelector('#inboxDevModalAll');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+
+    const selectDevice = async function (dev) {
+      const devSel = $id('inbox-device');
+      const btnTxt = $id('inbox-device-btn-text');
+      const newId = dev ? String(dev.id) : '';
+      if (devSel) devSel.value = newId;
+      if (btnTxt) btnTxt.textContent = dev ? self._deviceLabel(dev) : 'Semua Device';
+      close();
+      await self._loadCampaigns(newId);
+      self._loadChats();
+    };
+
+    if (allBtn) {
+      allBtn.addEventListener('click', function () { selectDevice(null); });
+    }
+
+    const renderList = function (q) {
+      const kw = String(q || '').trim().toLowerCase();
+      const filtered = self._devices.filter(function (d) {
+        if (!kw) return true;
+        return self._deviceLabel(d).toLowerCase().indexOf(kw) !== -1;
+      });
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="cell-sub" style="padding:16px;text-align:center;">Device tidak ditemukan.</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      filtered.forEach(function (d) {
+        const isConn = d.status === 'connected';
+        const row = el('button', {
+          type: 'button',
+          class: 'btn',
+          style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;text-align:left;width:100%;border:1px solid var(--border,#e5e7eb);background:var(--bg-2,#f9fafb);border-radius:10px;'
+        }, [
+          el('div', { style: 'min-width:0;' }, [
+            el('div', { style: 'font-weight:700;font-size:13px;', text: d.name || ('Device #' + d.id) }),
+            el('div', { class: 'cell-sub mono', text: (d.phone_number || 'Belum tertaut') + (d.owner_username ? ' · @' + d.owner_username : '') })
+          ]),
+          el('span', {
+            class: 'badge ' + (isConn ? 'badge-ok' : 'badge-muted'),
+            text: isConn ? 'Connected' : (d.status || 'offline')
+          })
+        ]);
+        row.addEventListener('click', function () { selectDevice(d); });
+        listEl.appendChild(row);
+      });
+    };
+
+    renderList('');
+    if (searchEl) {
+      searchEl.focus();
+      searchEl.addEventListener('input', function () { renderList(searchEl.value); });
+    }
+  },
+
   async _loadFilters() {
     try {
       const presetId = window._inboxPresetDeviceId || '';
       const devRes = await Api.get('/inbox/devices').catch(function () { return null; });
-      const devListEl = $id('inbox-device-list');
-      const devSearchEl = $id('inbox-device-search');
       const devSel = $id('inbox-device');
+      const btnTxt = $id('inbox-device-btn-text');
       if (devRes) {
         const list = Array.isArray(devRes.items) ? devRes.items : (Array.isArray(devRes.devices) ? devRes.devices : (Array.isArray(devRes.data) ? devRes.data : []));
         this._devices = list;
-        const self = this;
-        if (devListEl) {
-          devListEl.innerHTML = list.map(function (d) {
-            return '<option value="' + esc(self._deviceLabel(d)) + '"></option>';
-          }).join('');
-        }
         if (presetId && devSel) {
           devSel.value = presetId;
           window._inboxPresetDeviceId = '';
           const matched = list.find(function (d) { return String(d.id) === String(presetId); });
-          if (matched && devSearchEl) devSearchEl.value = self._deviceLabel(matched);
+          if (matched && btnTxt) btnTxt.textContent = this._deviceLabel(matched);
         }
       }
       await this._loadCampaigns(devSel ? devSel.value : '');
