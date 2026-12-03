@@ -176,24 +176,48 @@ $R->post('/api/v1/inbox/send', function (array $p): void {
         ApiResponse::validation(['fields' => ['text' => 'Pesan maksimal 4096 karakter.']]);
     }
 
-    $queueId = Repo::queue()->enqueue([
-        'device_code'  => $device['device_code'],
-        'target_jid'   => $jid,
-        'target_phone' => Validate::normalizePhone($jid),
-        'text'         => $text,
-        'source'       => 'manual',
-        'priority'     => 10,
-        'created_by'   => (int) $user['id'],
-    ]);
+    $targetPhone = Validate::normalizePhone($jid) ?: preg_replace('/@.*/', '', $jid);
+    $sentViaApi = false;
+    if (function_exists('curl_init')) {
+        $apiUrl = 'http://202.155.91.221:3000/send-message?tujuan=' . urlencode((string) $targetPhone)
+            . '&pesan=' . urlencode($text)
+            . '&device_id=' . urlencode((string) $device['device_code']);
+        $ch = curl_init($apiUrl);
+        if ($ch !== false) {
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+            curl_exec($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($httpCode >= 200 && $httpCode < 300) {
+                $sentViaApi = true;
+            }
+        }
+    }
 
-    Audit::log('inbox.send', 'message_queue', (string) $queueId, [
+    $queueId = null;
+    if (!$sentViaApi) {
+        $queueId = Repo::queue()->enqueue([
+            'device_code'  => $device['device_code'],
+            'target_jid'   => $jid,
+            'target_phone' => $targetPhone,
+            'text'         => $text,
+            'source'       => 'manual',
+            'priority'     => 10,
+            'created_by'   => (int) $user['id'],
+        ]);
+    }
+
+    Audit::log('inbox.send', 'message_queue', (string) ($queueId ?? 0), [
         'device_code' => $device['device_code'],
         'target_jid'  => $jid,
+        'direct_api'  => $sentViaApi,
     ]);
 
     ApiResponse::ok([
         'queue_id' => $queueId,
-        'status'   => 'queued',
+        'status'   => $sentViaApi ? 'sent' : 'queued',
         'device'   => $device['device_code'],
         'to'       => $jid,
     ], null, 201);
