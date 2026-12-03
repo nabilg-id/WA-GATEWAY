@@ -53,17 +53,17 @@ $R->get('/api/v1/inbox/chats', function (array $p): void {
     $q = Validate::query();
 
     $deviceId = (int) ($q['device_id'] ?? 0);
-    if ($deviceId <= 0) {
-        ApiResponse::validation(['fields' => ['device_id' => 'Device ID wajib diisi.']]);
-    }
 
     $where  = [
-        'm.device_id = ?',
         "m.chat_jid NOT LIKE '%@g.us'",
         "m.chat_jid NOT LIKE '%@newsletter'",
         "m.chat_jid NOT LIKE '%@broadcast'",
     ];
-    $params = [$deviceId];
+    $params = [];
+    if ($deviceId > 0) {
+        $where[]  = 'm.device_id = ?';
+        $params[] = $deviceId;
+    }
 
     if (!empty($q['campaign_id'])) {
         $campaignId = (int) $q['campaign_id'];
