@@ -140,6 +140,8 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
   int _yearlyPrice = 499999;
   int _monthlyOriginalPrice = 0;
   int _yearlyOriginalPrice = 0;
+  String _monthlyLabel = 'Unlimited Pesan';
+  String _yearlyLabel = 'Unlimited Pesan';
 
   final NumberFormat _idrFmt = NumberFormat.currency(
     locale: 'id_ID',
@@ -166,6 +168,12 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
         _yearlyPrice = (y['amount'] as num?)?.toInt() ?? 499999;
         _monthlyOriginalPrice = (m['original_amount'] as num?)?.toInt() ?? 0;
         _yearlyOriginalPrice = (y['original_amount'] as num?)?.toInt() ?? 0;
+        _monthlyLabel = (d['PRO_MONTHLY_LABEL']?.toString().trim().isNotEmpty == true)
+            ? d['PRO_MONTHLY_LABEL'].toString().trim()
+            : 'Unlimited Pesan';
+        _yearlyLabel = (d['PRO_YEARLY_LABEL']?.toString().trim().isNotEmpty == true)
+            ? d['PRO_YEARLY_LABEL'].toString().trim()
+            : 'Unlimited Pesan';
         _qrisEnabled = d['qris_enabled'] != false;
         if (!_qrisEnabled && _selectedMethod == 'QRIS') {
           _selectedMethod = 'BCAVA';
@@ -466,10 +474,10 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
                   savingNote: 'Setara ${_idrFmt.format((_yearlyPrice / 12).round())}/bln · Hemat 2 Bulan!',
                   badgeText: 'PALING HEMAT & POPULER',
                   isFeatured: true,
-                  features: const [
+                  features: [
                     'Hingga 5 Device WhatsApp Aktif Bersamaan',
                     'Hingga 30 Staf Operator CS Terintegrasi',
-                    'Kuota 25.000 Pesan Broadcast / Bulan',
+                    _yearlyLabel,
                     'Auto Reply AI Unlimited (gunakan API Key sendiri)',
                     'Sinkronisasi Web, Chrome Extension & Android',
                   ],
@@ -491,10 +499,10 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
                   savingNote: 'Fleksibel diperpanjang setiap bulan',
                   badgeText: null,
                   isFeatured: false,
-                  features: const [
+                  features: [
                     'Hingga 3 Device WhatsApp Aktif',
                     'Hingga 10 Staf Operator CS',
-                    'Kuota 10.000 Pesan Broadcast / Bulan',
+                    _monthlyLabel,
                     'Auto Reply AI Unlimited (gunakan API Key sendiri)',
                     'Sinkronisasi Web, Chrome Extension & Android',
                   ],

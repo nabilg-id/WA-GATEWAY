@@ -241,50 +241,60 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 16),
 
-          // 1b. BANNER CEPAT UPGRADE PRO (Khusus Akun Free / Demo agar mudah diakses dari Home)
+          // 1b. BANNER INFO PAKET FREE & UPGRADE PRO (Khusus Akun Free / Demo)
           if (user != null && user.hasProAccess != true && user.role != 'superadmin' && user.role != 'operator') ...[
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () async {
-                AppHaptics.selectionClick();
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const UpgradeScreen()),
-                );
-                if (mounted) home.silentRefresh();
-              },
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF065F46), Color(0xFF15803D)],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF065F46), Color(0xFF15803D)],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
                 ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.workspace_premium_rounded, color: Color(0xFFFCD34D), size: 24),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Upgrade ke WA-Blast Pro',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
-                          ),
-                          Text(
-                            'Hingga 5 WA, 30 Staf CS & 25.000 Pesan/Bln (QRIS & VA Instan)',
-                            style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 11.5),
-                          ),
-                        ],
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFCD34D), size: 26),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'Paket Free: Maksimal 10 pesan, 1 device, & 1 staf. Upgrade ke PRO untuk kuota lebih besar!',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                        height: 1.35,
                       ),
                     ),
-                    Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 15),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton(
+                    onPressed: () async {
+                      AppHaptics.selectionClick();
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+                      );
+                      if (mounted) home.silentRefresh();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFCD34D),
+                      foregroundColor: const Color(0xFF064E3B),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: const Text(
+                      'Upgrade',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

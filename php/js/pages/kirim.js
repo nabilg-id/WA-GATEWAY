@@ -107,11 +107,13 @@ const PageKirim = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Pesan' }),
           el('div', { class: 'card-tools' }, [
-            searchToggle({
-              id: 'kirimSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari riwayat pesan',
-              onSearch: function () { PageKirim.paging.offset = 0; refreshSender(); }
-            }),
-            dateFilterGroup('kirimFrom', 'kirimTo', function () { PageKirim.paging.offset = 0; refreshSender(); }, 'Filter Riwayat Pesan'),
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () {
+                const d = $id('kirimFilterDrawer');
+                if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
+              }
+            }, [icon('filter', 14), 'Filter']),
             el('button', {
               class: 'btn btn-primary btn-sm', type: 'button',
               onclick: openSendMessageModal
@@ -121,6 +123,13 @@ const PageKirim = {
               title: 'Refresh Data', 'aria-label': 'Refresh Data'
             }, [icon('refresh', 14), el('span', { class: 'btn-text', text: 'Refresh' })])
           ])
+        ]),
+        el('div', { id: 'kirimFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+          searchToggle({
+            id: 'kirimSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari riwayat pesan',
+            onSearch: function () { PageKirim.paging.offset = 0; refreshSender(); }
+          }),
+          dateFilterGroup('kirimFrom', 'kirimTo', function () { PageKirim.paging.offset = 0; refreshSender(); }, 'Filter Riwayat Pesan')
         ]),
         el('div', { id: 'senderHistory' }, sendHistoryTable(history && history.items)),
         el('div', { id: 'senderPager' }, senderPager((history && history.total) || 0))

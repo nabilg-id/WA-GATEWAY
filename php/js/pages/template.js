@@ -73,22 +73,31 @@ const PageTemplate = {
           el('div', { class: 'card-head' }, [
             el('h3', { text: 'List Template Pesan' }),
             el('div', { class: 'card-tools' }, [
-              searchToggle({
-                id: 'tplSearch', placeholder: 'Cari nama atau isi...', label: 'Cari template',
-                value: PageTemplate.filter.q,
-                onSearch: function () {
-                  PageTemplate.filter.q = val('tplSearch');
-                  PageTemplate.paging.offset = 0;
-                  PageTemplate.load();
+              el('button', {
+                class: 'btn btn-sm', type: 'button',
+                onclick: function () {
+                  const d = $id('templateFilterDrawer');
+                  if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
                 }
-              }),
-              filterDatePicker('tplFrom', 'Dari', 'Dibuat dari tanggal',
-                function () { PageTemplate.paging.offset = 0; PageTemplate.load(); }),
-              filterDatePicker('tplTo', 'Sampai', 'Dibuat sampai tanggal',
-                function () { PageTemplate.paging.offset = 0; PageTemplate.load(); }),
+              }, [icon('filter', 14), 'Filter']),
               el('button', { class: 'btn btn-primary btn-sm', type: 'button',
                 onclick: function () { openTemplateModal(); } }, [icon('plus', 14), 'Buat Template Pesan'])
             ])
+          ]),
+          el('div', { id: 'templateFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+            searchToggle({
+              id: 'tplSearch', placeholder: 'Cari nama atau isi...', label: 'Cari template',
+              value: PageTemplate.filter.q,
+              onSearch: function () {
+                PageTemplate.filter.q = val('tplSearch');
+                PageTemplate.paging.offset = 0;
+                PageTemplate.load();
+              }
+            }),
+            filterDatePicker('tplFrom', 'Dari', 'Dibuat dari tanggal',
+              function () { PageTemplate.paging.offset = 0; PageTemplate.load(); }),
+            filterDatePicker('tplTo', 'Sampai', 'Dibuat sampai tanggal',
+              function () { PageTemplate.paging.offset = 0; PageTemplate.load(); })
           ]),
           el('div', { id: 'tplList' }, templateTable(data.items || [])),
           el('div', { id: 'tplPager' }, templatePager(data.total || 0))

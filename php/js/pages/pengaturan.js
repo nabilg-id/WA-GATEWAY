@@ -815,6 +815,38 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
               value: settings.PLAN_PRICE_YEARLY_ORIGINAL || '0'
             }),
             el('div', { class: 'help', text: 'Opsional (gimmick coret). Isi 0 jika tidak ingin menampilkan harga coret.' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Limit Pesan PRO Bulanan', for: 'set_PRO_MONTHLY_MESSAGE_LIMIT' }),
+            el('input', {
+              type: 'number', id: 'set_PRO_MONTHLY_MESSAGE_LIMIT', min: '0',
+              value: settings.PRO_MONTHLY_MESSAGE_LIMIT || '0'
+            }),
+            el('div', { class: 'help', text: '0 = Unlimited' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Label Fitur PRO Bulanan', for: 'set_PRO_MONTHLY_LABEL' }),
+            el('input', {
+              type: 'text', id: 'set_PRO_MONTHLY_LABEL', placeholder: 'Unlimited Pesan',
+              value: settings.PRO_MONTHLY_LABEL || ''
+            }),
+            el('div', { class: 'help', text: 'Ditampilkan pada kartu Paket Bulanan di modal upgrade.' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Limit Pesan PRO Tahunan', for: 'set_PRO_YEARLY_MESSAGE_LIMIT' }),
+            el('input', {
+              type: 'number', id: 'set_PRO_YEARLY_MESSAGE_LIMIT', min: '0',
+              value: settings.PRO_YEARLY_MESSAGE_LIMIT || '0'
+            }),
+            el('div', { class: 'help', text: '0 = Unlimited' })
+          ]),
+          el('div', { class: 'form-row' }, [
+            el('label', { text: 'Label Fitur PRO Tahunan', for: 'set_PRO_YEARLY_LABEL' }),
+            el('input', {
+              type: 'text', id: 'set_PRO_YEARLY_LABEL', placeholder: 'Unlimited Pesan',
+              value: settings.PRO_YEARLY_LABEL || ''
+            }),
+            el('div', { class: 'help', text: 'Ditampilkan pada kartu Paket Tahunan di modal upgrade.' })
           ])
         ]),
         el('hr', { style: 'margin:16px 0;border:0;border-top:1px solid var(--border)' }),
@@ -1200,6 +1232,10 @@ function wirePengaturan() {
       const yearly = parseInt(val('set_PLAN_PRICE_YEARLY') || '499999', 10);
       const monthlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_MONTHLY_ORIGINAL') || '0', 10) || 0);
       const yearlyOrig = Math.max(0, parseInt(val('set_PLAN_PRICE_YEARLY_ORIGINAL') || '0', 10) || 0);
+      const proMonthlyLimit = Math.max(0, parseInt(val('set_PRO_MONTHLY_MESSAGE_LIMIT') || '0', 10) || 0);
+      const proYearlyLimit = Math.max(0, parseInt(val('set_PRO_YEARLY_MESSAGE_LIMIT') || '0', 10) || 0);
+      const proMonthlyLabel = (val('set_PRO_MONTHLY_LABEL') || '').trim();
+      const proYearlyLabel = (val('set_PRO_YEARLY_LABEL') || '').trim();
 
       if (isNaN(monthly) || monthly < 1000) {
         Toast.warn('Harga bulanan minimal Rp 1.000');
@@ -1227,6 +1263,10 @@ function wirePengaturan() {
         PLAN_PRICE_YEARLY: String(yearly),
         PLAN_PRICE_MONTHLY_ORIGINAL: String(monthlyOrig),
         PLAN_PRICE_YEARLY_ORIGINAL: String(yearlyOrig),
+        PRO_MONTHLY_MESSAGE_LIMIT: String(proMonthlyLimit),
+        PRO_MONTHLY_LABEL: proMonthlyLabel,
+        PRO_YEARLY_MESSAGE_LIMIT: String(proYearlyLimit),
+        PRO_YEARLY_LABEL: proYearlyLabel,
         PROMO_COUPONS: JSON.stringify(cleanCoupons),
         UPGRADE_NOTIFY_WA: (val('set_UPGRADE_NOTIFY_WA') || '').trim()
       }).then(function () {

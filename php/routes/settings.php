@@ -30,11 +30,25 @@ $R->get('/api/v1/settings/public', function (array $p): void {
     $yearly          = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
     $monthlyOriginal = Settings::getInt('PLAN_PRICE_MONTHLY_ORIGINAL', 0);
     $yearlyOriginal  = Settings::getInt('PLAN_PRICE_YEARLY_ORIGINAL', 0);
+    $proMonthlyLimit = max(0, Settings::getInt('PRO_MONTHLY_MESSAGE_LIMIT', 0));
+    $proYearlyLimit  = max(0, Settings::getInt('PRO_YEARLY_MESSAGE_LIMIT', 0));
+    $proMonthlyLabel = trim((string) Settings::get('PRO_MONTHLY_LABEL', 'Unlimited Pesan'));
+    $proYearlyLabel  = trim((string) Settings::get('PRO_YEARLY_LABEL', 'Unlimited Pesan'));
+    if ($proMonthlyLabel === '') {
+        $proMonthlyLabel = 'Unlimited Pesan';
+    }
+    if ($proYearlyLabel === '') {
+        $proYearlyLabel = 'Unlimited Pesan';
+    }
     ApiResponse::ok([
         'PLAN_PRICE_MONTHLY'          => $monthly,
         'PLAN_PRICE_YEARLY'           => $yearly,
         'PLAN_PRICE_MONTHLY_ORIGINAL' => $monthlyOriginal,
         'PLAN_PRICE_YEARLY_ORIGINAL'  => $yearlyOriginal,
+        'PRO_MONTHLY_MESSAGE_LIMIT'   => $proMonthlyLimit,
+        'PRO_YEARLY_MESSAGE_LIMIT'    => $proYearlyLimit,
+        'PRO_MONTHLY_LABEL'           => $proMonthlyLabel,
+        'PRO_YEARLY_LABEL'            => $proYearlyLabel,
         'formatted_monthly'           => 'Rp ' . number_format($monthly, 0, ',', '.'),
         'formatted_yearly'            => 'Rp ' . number_format($yearly, 0, ',', '.'),
         'formatted_monthly_original'  => $monthlyOriginal > $monthly ? 'Rp ' . number_format($monthlyOriginal, 0, ',', '.') : '',
@@ -53,6 +67,7 @@ $R->put('/api/v1/settings', function (array $p): void {
         $allowed = array_values(array_diff($allowed, [
             'PAYWUZ_API_KEY', 'PAYWUZ_ENV', 'PAYWUZ_DEFAULT_METHOD', 'ALLOW_REGISTER',
             'PLAN_PRICE_MONTHLY', 'PLAN_PRICE_YEARLY', 'PLAN_PRICE_MONTHLY_ORIGINAL', 'PLAN_PRICE_YEARLY_ORIGINAL',
+            'PRO_MONTHLY_MESSAGE_LIMIT', 'PRO_YEARLY_MESSAGE_LIMIT', 'PRO_MONTHLY_LABEL', 'PRO_YEARLY_LABEL',
             'PROMO_COUPON_CODE', 'PROMO_COUPON_PERCENT', 'PROMO_COUPONS', 'UPGRADE_NOTIFY_WA',
             'PAYWUZ_QRIS_STATUS', 'PAYWUZ_QRIS_ENABLED'
         ]));

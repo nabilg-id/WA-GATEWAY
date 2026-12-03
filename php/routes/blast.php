@@ -74,16 +74,22 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
             'Tidak ada nomor tujuan yang sah (kosong, tidak valid, atau semuanya di blacklist).']]);
     }
 
-    // Pembatasan Paket Free: Kuota pengiriman harian broadcast/schedule maksimal 10 pesan/hari (kontak tidak dibatasi)
-    if (!Auth::hasProAccess($user)) {
-        $count = count($filtered['items']);
+    // Pembatasan Paket Free: Kuota pengiriman harian broadcast/schedule maksimal 10 pesan/hari.
+    // Jika melebihi sisa kuota, pesan dalam kuota tetap dikirim, sisanya ditandai tertunda (pending_upgrade).
+    $isPro = Auth::hasProAccess($user);
+    $queuedCount = count($filtered['items']);
+    $pendingUpgradeCount = 0;
+    $remainingQuota = $queuedCount;
+
+    if (!$isPro) {
         $todaySent = (int) Db::fetchValue(
             "SELECT COUNT(*) FROM message_queue WHERE created_by = ? AND source IN ('broadcast', 'schedule') AND DATE(created_at) = CURDATE()",
             [(int) $user['id']]
         );
-        if ($todaySent + $count > 10) {
-            $sisa = max(0, 10 - $todaySent);
-            ApiResponse::fail("Batas kuota broadcast harian Paket Free adalah 10 pesan/hari ({$sisa} pesan tersisa hari ini). Upgrade ke Paket Pro atau Lifetime untuk blast tanpa batas.", 403);
+        $remainingQuota = max(0, 10 - $todaySent);
+        if ($queuedCount > $remainingQuota) {
+            $pendingUpgradeCount = $queuedCount - $remainingQuota;
+            $queuedCount = $remainingQuota;
         }
     }
 
@@ -99,11 +105,29 @@ $R->post('/api/v1/blast/campaigns', function (array $p): void {
         'created_by'      => (int) $user['id'],
     ], $recipients);
 
+    if ($pendingUpgradeCount > 0) {
+        $batchLike = 'blast\\_' . (int) $campaign['id'] . '\\_%';
+        Db::execute(
+            "UPDATE scheduled_messages
+             SET status = 'cancelled', error = 'Tertunda: kuota Free habis. Upgrade ke PRO untuk mengirim.'
+             WHERE batch_code LIKE ? AND import_row > ?",
+            [$batchLike, $remainingQuota]
+        );
+    }
+
+    $campaign['queued_count'] = $queuedCount;
+    $campaign['pending_upgrade_count'] = $pendingUpgradeCount;
+    if ($pendingUpgradeCount > 0) {
+        $campaign['message'] = 'Sebagian pesan tertunda (pending) karena batas paket Free. Jika ingin pesannya terkirim silahkan upgrade ke PRO.';
+    }
+
     Audit::log('blast.campaign_created', 'broadcast_campaigns', (string) $campaign['id'], [
-        'name'           => $name,
-        'device_code'    => $deviceCode,
-        'total_contacts' => $campaign['total_contacts'],
-        'skipped'        => $campaign['skipped'],
+        'name'                  => $name,
+        'device_code'           => $deviceCode,
+        'total_contacts'        => $campaign['total_contacts'],
+        'queued_count'          => $queuedCount,
+        'pending_upgrade_count' => $pendingUpgradeCount,
+        'skipped'               => $campaign['skipped'],
     ]);
 
     ApiResponse::ok($campaign, null, 201);
@@ -462,17 +486,120 @@ $R->get('/api/v1/blast/stats', function (array $p): void {
 });
 
 // ---------------------------------------------------------------------------
+// POST /api/v1/blast/{id}/release-pending - Kirim ulang pesan yang tertunda setelah upgrade PRO
+// ---------------------------------------------------------------------------
+$releasePendingHandler = function (array $p): void {
+    $user = Auth::require();
+    $cid = (int) $p['id'];
+    $campaign = Db::fetchOne('SELECT id, created_by FROM broadcast_campaigns WHERE id = ?', [$cid]);
+    if ($campaign === null || !Auth::bolehLihatPemilik($user, $campaign['created_by'] ?? null)) {
+        ApiResponse::notFound('Kampanye tidak ditemukan.');
+    }
+
+    if (!Auth::hasProAccess($user)) {
+        ApiResponse::fail('Akun Anda masih dalam paket Free. Upgrade ke PRO untuk mengirim pesan yang tertunda.', 403);
+    }
+
+    $body = Validate::body();
+    $scheduledAt = Validate::str($body, 'scheduled_at', '');
+    if ($scheduledAt !== '' && strtotime($scheduledAt) === false) {
+        ApiResponse::validation(['fields' => ['scheduled_at' => 'Format tanggal jadwal tidak valid.']]);
+    }
+
+    $batchLike = 'blast\\_' . $cid . '\\_%';
+    $pendingNote = 'Tertunda: kuota Free habis. Upgrade ke PRO untuk mengirim.';
+
+    if ($scheduledAt !== '') {
+        $schedStr = date('Y-m-d H:i:s', strtotime($scheduledAt));
+        $releasedCount = Db::execute(
+            "UPDATE scheduled_messages
+             SET status = 'pending', error = NULL, scheduled_at = ?
+             WHERE batch_code LIKE ? AND status = 'cancelled' AND error = ?",
+            [$schedStr, $batchLike, $pendingNote]
+        );
+    } else {
+        $releasedCount = Db::execute(
+            "UPDATE scheduled_messages
+             SET status = 'pending', error = NULL
+             WHERE batch_code LIKE ? AND status = 'cancelled' AND error = ?",
+            [$batchLike, $pendingNote]
+        );
+    }
+
+    Audit::log('blast.pending_released', 'broadcast_campaigns', (string) $cid, [
+        'released_count' => $releasedCount,
+    ]);
+
+    ApiResponse::ok([
+        'campaign_id'    => $cid,
+        'released_count' => $releasedCount,
+    ]);
+};
+
+$R->post('/api/v1/blast/{id}/release-pending', $releasePendingHandler);
+$R->post('/api/v1/blast/campaigns/{id}/release-pending', $releasePendingHandler);
+
+// ---------------------------------------------------------------------------
 // GET /api/v1/blast/campaigns/{id}/recipients - Daftar kontak dalam kampanye
 // ---------------------------------------------------------------------------
 $R->get('/api/v1/blast/campaigns/{id}/recipients', function (array $p): void {
-    Auth::require();
+    $user = Auth::require();
     $cid = (int) $p['id'];
     $q = Validate::query();
     $status = Validate::str($q, 'status', '');
     $limit  = Validate::limit($q, 50, 200);
     $offset = max(0, Validate::int($q, 'offset', 0));
 
-    $res = BlastRepo::listRecipients($cid, $status, $limit, $offset, Auth::require());
+    $res = BlastRepo::listRecipients($cid, $status, $limit, $offset, $user);
+
+    if (!empty($res['items'])) {
+        $campaignCreatedAt = Db::fetchValue('SELECT created_at FROM broadcast_campaigns WHERE id = ?', [$cid]);
+        if ($campaignCreatedAt !== null) {
+            $phones = [];
+            $jids = [];
+            foreach ($res['items'] as $item) {
+                $ph = (string) ($item['phone'] ?? '');
+                if ($ph !== '') {
+                    $phones[] = $ph;
+                    $jids[] = $ph . '@s.whatsapp.net';
+                }
+            }
+            $replyMap = [];
+            if (!empty($phones)) {
+                $phPlaceholders = implode(',', array_fill(0, count($phones), '?'));
+                $jidPlaceholders = implode(',', array_fill(0, count($jids), '?'));
+                $msgs = Db::fetchAll(
+                    "SELECT sender_phone, chat_jid, text, created_at
+                     FROM messages
+                     WHERE direction = 'in'
+                       AND created_at >= ?
+                       AND (sender_phone IN ({$phPlaceholders}) OR chat_jid IN ({$jidPlaceholders}))
+                     ORDER BY created_at DESC",
+                    array_merge([$campaignCreatedAt], $phones, $jids)
+                );
+                foreach ($msgs as $m) {
+                    $sp = (string) ($m['sender_phone'] ?? '');
+                    $cj = (string) ($m['chat_jid'] ?? '');
+                    $cjPhone = str_contains($cj, '@') ? explode('@', $cj)[0] : $cj;
+                    if ($sp !== '' && !isset($replyMap[$sp])) {
+                        $replyMap[$sp] = $m;
+                    }
+                    if ($cjPhone !== '' && !isset($replyMap[$cjPhone])) {
+                        $replyMap[$cjPhone] = $m;
+                    }
+                }
+            }
+            foreach ($res['items'] as &$item) {
+                $ph = (string) ($item['phone'] ?? '');
+                $m = $replyMap[$ph] ?? null;
+                $item['replied'] = ($m !== null) || !empty($item['has_replied']);
+                $item['reply_text'] = $m['text'] ?? ($item['reply_text'] ?? null);
+                $item['reply_at'] = $m['created_at'] ?? ($item['first_reply_at'] ?? null);
+            }
+            unset($item);
+        }
+    }
+
     ApiResponse::ok($res);
 });
 

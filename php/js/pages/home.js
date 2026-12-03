@@ -47,44 +47,17 @@ const PageHome = {
       };
     }
 
-    const isSuper = !!(typeof WagwStore !== 'undefined' && WagwStore.user && WagwStore.user.role === 'superadmin');
-
-    const tabBar = isSuper ? el('div', { style: 'display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;' }, [
-      el('button', {
-        id: 'homeTabOverview',
-        type: 'button',
-        class: PageHome.activeTab === 'overview' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
-        onclick: function () { PageHome.switchTab('overview'); }
-      }, 'Ringkasan Saya'),
-      el('button', {
-        id: 'homeTabSuperadmin',
-        type: 'button',
-        class: PageHome.activeTab === 'superadmin' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
-        onclick: function () { PageHome.switchTab('superadmin'); }
-      }, 'Dashboard Superadmin')
-    ]) : null;
-
     return {
       node: el('div', {}, [
-        tabBar,
-        el('div', { id: 'homeOverviewPane', style: PageHome.activeTab === 'overview' ? '' : 'display:none;' }, [
+        el('div', { id: 'homeOverviewPane' }, [
           el('div', { id: 'homeGrid' }, loadingState('Memuat ringkasan...')),
           el('div', { id: 'homeBlastPerf', style: 'margin-top:16px;' }),
           chartShell()
-        ]),
-        isSuper ? el('div', { id: 'homeSuperadminPane', style: PageHome.activeTab === 'superadmin' ? '' : 'display:none;' }, loadingState('Klik tab Dashboard Superadmin untuk memuat...')) : null
+        ])
       ]),
       mount: function () {
-        if (isSuper && PageHome.activeTab === 'superadmin') {
-          PageHome.loadSuperadmin(false);
-        }
         PageHome.load();
-        return startPolling(function () {
-          if (isSuper && PageHome.activeTab === 'superadmin') {
-            return Promise.all([PageHome.load(), PageHome.loadSuperadmin(true)]);
-          }
-          return PageHome.load();
-        }, 10000);
+        return startPolling(PageHome.load, 10000);
       }
     };
   },
@@ -145,7 +118,7 @@ const PageHome = {
   }
 };
 
-/** Susunan kartu dari data ringkasan. Bagian yang belum termuat tampil 0. */
+/** Susunan ringkasan Home bergaya modern & responsif. */
 function homeGrid(d) {
   const sec = function (k) { return d[k] || {}; };
   const n = function (v) { return fmtNum(v || 0); };
@@ -157,42 +130,76 @@ function homeGrid(d) {
   const con = sec('contacts');
   const tpl = sec('template');
 
-  const cards = [
-    { title: 'Devices', route: '#/devices', attention: !!dev.attention, rows: [
-      ['Total Aktif', n(dev.total)],
-      ['Online (Siap Kirim)', n(dev.online)],
-      ['Menunggu QR / Sync', n(dev.waiting)],
-      ['Offline / Terputus', n(dev.offline)],
-      ['Ekstensi Chrome', n(dev.chrome_ext)],
-      ['Riwayat Dihapus', n(dev.deleted)]
-    ] },
-    { title: 'WA Sender', route: '#/kirim', attention: !!sen.attention, rows: [
-      ['Terkirim hari ini', n(sen.sent_today)], ['Antre saat ini', n(sen.queued)],
-      ['Gagal hari ini', n(sen.failed_today)], ['Total sepanjang waktu', n(sen.total_all)]
-    ] },
-    { title: 'Blast & Schedule', route: '#/blast', attention: !!bl.attention, rows: [
-      ['Kampanye berjalan', n(bl.running)], ['Total kampanye', n(bl.total)],
-      ['Pesan terjadwal', n(bl.pending)], ['Jadwal berikutnya', bl.next_at ? fmtDateTime(bl.next_at) : '-'],
-      ['Terkirim', n(bl.sent)], ['Gagal', n(bl.failed)]
-    ] },
-    { title: 'Antrean', route: '#/antrean', attention: !!an.attention, rows: [
-      ['Menunggu / Proses', n(an.pending)], ['Gagal', n(an.failed)],
-      ['Terkirim hari ini', n(an.sent_today)], ['Total antrean', n(an.total_all)]
-    ] },
-    { title: 'Bot Auto Reply', route: '#/bot', attention: !!bot.attention, rows: [
-      ['Rule aktif (Manual + AI)', n(bot.rules_active)],
-      ['Balasan hari ini', n(bot.replies_today)],
-      ['Total balasan otomatis', n(bot.total_all)]
-    ] },
-    { title: 'Contact Management', route: '#/contacts', attention: !!con.attention, rows: [
-      ['Total kontak tersimpan', n(con.total)], ['Diblokir (Blacklist)', n(con.blacklisted)]
-    ] },
-    { title: 'Template Pesan', route: '#/template', attention: !!tpl.attention, rows: [
-      ['Total template', n(tpl.total)], ['Siap dipakai (Aktif)', n(tpl.active)]
-    ] }
+  const u = (typeof WagwStore !== 'undefined' && WagwStore.user) ? WagwStore.user : {};
+  const displayName = u.full_name || u.username || 'Pengguna';
+  const tier = String(u.subscription_tier || 'demo').toUpperCase();
+  const dateLabel = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+  }).toUpperCase();
+
+  const step1Done = (Number(dev.online) || 0) > 0;
+  const step2Done = (Number(con.total) || 0) > 0;
+  const step3Done = (Number(sen.total_all) || 0) > 0 || (Number(bl.total) || 0) > 0;
+  const doneCount = (step1Done ? 1 : 0) + (step2Done ? 1 : 0) + (step3Done ? 1 : 0);
+  const pct = Math.round((doneCount / 3) * 100);
+
+  const steps = [
+    { num: 1, done: step1Done, title: 'Hubungkan perangkat WhatsApp', desc: 'Scan QR atau tautkan nomor agar gateway siap mengirim pesan.', btn: 'Kelola Devices', href: '#/devices' },
+    { num: 2, done: step2Done, title: 'Simpan kontak & daftar target', desc: 'Tambahkan kontak manual atau import Excel untuk target blast.', btn: 'Kelola Kontak', href: '#/contacts' },
+    { num: 3, done: step3Done, title: 'Kirim pesan atau jadwalkan blast', desc: 'Mulai kirim pesan tunggal, terjadwal, atau kampanye blast massal.', btn: 'Mulai Kirim', href: '#/kirim' }
   ];
 
-  return el('div', { class: 'grid grid-2 home-grid' }, cards.map(homeCard));
+  const kpis = [
+    { label: 'Device Online', val: n(dev.online) + ' / ' + n(dev.total), sub: n(dev.waiting) + ' menunggu QR · ' + n(dev.offline) + ' offline', href: '#/devices', badge: dev.attention ? 'Perlu dicek' : 'Normal', ok: !dev.attention },
+    { label: 'Terkirim Hari Ini', val: n(sen.sent_today), sub: n(sen.total_all) + ' total sepanjang waktu · ' + n(bl.running) + ' blast aktif', href: '#/kirim', badge: 'Aktif', ok: true },
+    { label: 'Antrean & Gagal', val: n(an.pending), sub: n(an.failed) + ' gagal · ' + n(an.sent_today) + ' terkirim hari ini', href: '#/antrean', badge: (Number(an.failed) || 0) > 0 ? 'Ada gagal' : 'Lancar', ok: (Number(an.failed) || 0) === 0 },
+    { label: 'Bot & Template Aktif', val: n(bot.rules_active) + ' / ' + n(tpl.active), sub: n(bot.replies_today) + ' balasan bot hari ini · ' + n(con.total) + ' kontak', href: '#/bot', badge: 'Siap', ok: true }
+  ];
+
+  return el('div', { class: 'home-modern-wrap' }, [
+    el('div', { class: 'home-hero-row' }, [
+      el('div', { class: 'home-hero-left' }, [
+        el('div', { class: 'home-hero-date', text: dateLabel }),
+        el('h2', { class: 'home-hero-title', text: 'Selamat datang, ' + displayName }),
+        el('div', { class: 'cell-sub', text: 'Ringkasan pengiriman WhatsApp & aktivitas perangkat Anda.' })
+      ]),
+      el('div', { class: 'home-quota-pill' }, [
+        el('div', { class: 'home-quota-kicker', text: 'Paket Aktif' }),
+        el('div', { class: 'home-quota-val', text: tier === 'DEMO' || tier === 'FREE' ? 'FREE / DEMO' : 'PRO (' + tier + ')' })
+      ])
+    ]),
+    el('div', { class: 'card home-onboard-card' }, [
+      el('div', { class: 'home-onboard-head' }, [
+        el('strong', { text: 'Langkah memulai' }),
+        el('span', { class: 'cell-sub', text: doneCount + ' dari 3 selesai' })
+      ]),
+      el('div', { class: 'home-onboard-bar' }, [
+        el('div', { class: 'home-onboard-fill', style: 'width:' + pct + '%;' })
+      ]),
+      el('div', { class: 'home-onboard-list' }, steps.map(function (s) {
+        return el('div', { class: 'home-onboard-item' }, [
+          el('div', { class: 'home-onboard-left' }, [
+            el('span', { class: 'home-step-dot' + (s.done ? ' done' : ''), text: s.done ? '✓' : String(s.num) }),
+            el('div', {}, [
+              el('div', { style: 'font-weight:600;font-size:13px;', text: s.title }),
+              el('div', { class: 'cell-sub', text: s.desc })
+            ])
+          ]),
+          el('a', { class: 'btn btn-sm', href: s.href, text: s.btn })
+        ]);
+      }))
+    ]),
+    el('div', { class: 'home-kpi-grid' }, kpis.map(function (k) {
+      return el('a', { class: 'card home-kpi-card', href: k.href, style: 'text-decoration:none;color:inherit;' }, [
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' }, [
+          el('span', { class: 'cell-sub', style: 'font-weight:600;', text: k.label }),
+          el('span', { class: 'badge ' + (k.ok ? 'badge-ok' : 'badge-warn'), text: k.badge })
+        ]),
+        el('div', { class: 'home-kpi-val', text: k.val }),
+        el('div', { class: 'cell-sub', text: k.sub })
+      ]);
+    }))
+  ]);
 }
 
 function homeCard(c) {
@@ -324,37 +331,118 @@ function chartSvg(list, seri) {
     svg.appendChild(angka);
   }
 
+  const keluarPts = [];
+  const masukSeriesPts = {};
+  masukSeri.forEach(function (s) { masukSeriesPts[s.key] = []; });
+
   list.forEach(function (b, i) {
-    const xKiri = PL + i * slot + slot * 0.12;
-    const xKanan = xKiri + barW + slot * 0.06;
-    const grup = svgNode('g', {});
-    const judul = svgNode('title', {});
-    judul.textContent = String((b && b.label) || '') + ' - ' + seri.map(function (s) {
-      return s.label + ' ' + fmtNum(Number(b && b[s.key]) || 0);
-    }).join(', ');
-    grup.appendChild(judul);
-
+    const cx = n === 1 ? (PL + plotW / 2) : (PL + (i / (n - 1)) * plotW);
     const keluar = Number(b && b.keluar) || 0;
-    if (keluar > 0) {
-      const h = plotH * keluar / maks;
-      grup.appendChild(svgNode('rect', { x: xKiri, y: PT + plotH - h, width: barW, height: h, rx: 2, class: 'home-chart-seg home-chart-seg-keluar' }));
-    }
+    const ky = PT + plotH - (plotH * keluar / maks);
+    keluarPts.push(cx.toFixed(1) + ',' + ky.toFixed(1));
 
-    let base = PT + plotH;
     masukSeri.forEach(function (s) {
       const v = Number(b && b[s.key]) || 0;
-      if (v <= 0) return;
-      const h = plotH * v / maks;
-      base -= h;
-      grup.appendChild(svgNode('rect', { x: xKanan, y: base, width: barW, height: h, rx: 2, class: 'home-chart-seg home-chart-seg-' + s.key }));
+      const sy = PT + plotH - (plotH * v / maks);
+      masukSeriesPts[s.key].push(cx.toFixed(1) + ',' + sy.toFixed(1));
     });
-    svg.appendChild(grup);
 
     if (i % langkah === 0) {
-      const label = svgNode('text', { x: PL + i * slot + slot / 2, y: H - 8, 'text-anchor': 'middle', class: 'home-chart-axis' });
+      const label = svgNode('text', { x: cx, y: H - 8, 'text-anchor': 'middle', class: 'home-chart-axis' });
       label.textContent = String((b && b.label) || '');
       svg.appendChild(label);
     }
+  });
+
+  const areaPts = [PL + ',' + (PT + plotH)].concat(keluarPts).concat([(n === 1 ? (PL + plotW / 2) : (PL + plotW)) + ',' + (PT + plotH)]);
+  svg.appendChild(svgNode('polygon', {
+    fill: 'rgba(22, 163, 74, 0.10)',
+    points: areaPts.join(' ')
+  }));
+
+  svg.appendChild(svgNode('polyline', {
+    fill: 'none', stroke: '#16a34a', 'stroke-width': '2.6', 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+    points: keluarPts.join(' ')
+  }));
+
+  const lineColors = { bot: '#3b82f6', blast: '#f59e0b' };
+  masukSeri.forEach(function (s) {
+    svg.appendChild(svgNode('polyline', {
+      fill: 'none', stroke: lineColors[s.key] || '#0ea5e9', 'stroke-width': '2.2', 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+      points: masukSeriesPts[s.key].join(' ')
+    }));
+  });
+
+  list.forEach(function (b, i) {
+    const cx = n === 1 ? (PL + plotW / 2) : (PL + (i / (n - 1)) * plotW);
+    const keluar = Number(b && b.keluar) || 0;
+    const ky = PT + plotH - (plotH * keluar / maks);
+    const totalBucket = seri.reduce(function (acc, s) { return acc + (Number(b && b[s.key]) || 0); }, 0);
+    const labelStr = String((b && b.label) || '');
+
+    const hit = svgNode('rect', {
+      x: (cx - Math.max(10, slot / 2)).toFixed(1),
+      y: PT,
+      width: Math.max(20, slot).toFixed(1),
+      height: plotH,
+      fill: 'transparent',
+      style: 'cursor:pointer;'
+    });
+
+    const showTip = function (ev) {
+      let tip = $id('homeChartFloatTip');
+      if (!tip) {
+        tip = el('div', {
+          id: 'homeChartFloatTip',
+          style: 'position:fixed;z-index:9999;pointer-events:none;background:rgba(15,23,42,0.95);color:#f8fafc;padding:10px 12px;border-radius:10px;font-size:12px;box-shadow:0 10px 25px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.12);min-width:170px;max-width:90vw;'
+        });
+        document.body.appendChild(tip);
+      }
+      clear(tip);
+      tip.appendChild(el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12);' }, [
+        el('strong', { style: 'font-size:12px;', text: labelStr }),
+        el('span', { style: 'font-size:11px;font-weight:700;color:#4ade80;', text: fmtNum(totalBucket) + ' total' })
+      ]));
+      seri.forEach(function (s) {
+        const col = s.key === 'keluar' ? '#16a34a' : (lineColors[s.key] || '#0ea5e9');
+        tip.appendChild(el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:3px;' }, [
+          el('span', { style: 'display:inline-flex;align-items:center;gap:6px;color:#cbd5e1;' }, [
+            el('span', { style: 'width:8px;height:8px;border-radius:999px;display:inline-block;background:' + col + ';' }),
+            s.label
+          ]),
+          el('strong', { text: fmtNum(Number(b && b[s.key]) || 0) })
+        ]));
+      });
+      tip.style.display = 'block';
+      const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
+      const clientX = pt.clientX || 0;
+      const clientY = pt.clientY || 0;
+      tip.style.left = Math.max(8, Math.min(window.innerWidth - 210, clientX + 12)) + 'px';
+      tip.style.top = Math.max(8, clientY - 95) + 'px';
+    };
+    const hideTip = function () {
+      const tip = $id('homeChartFloatTip');
+      if (tip) tip.style.display = 'none';
+    };
+    hit.addEventListener('mouseenter', showTip);
+    hit.addEventListener('mousemove', showTip);
+    hit.addEventListener('click', showTip);
+    hit.addEventListener('mouseleave', hideTip);
+    svg.appendChild(hit);
+
+    svg.appendChild(svgNode('circle', {
+      cx: cx.toFixed(1), cy: ky.toFixed(1), r: '4.5',
+      fill: '#16a34a', stroke: '#ffffff', 'stroke-width': '1.8', style: 'pointer-events:none;'
+    }));
+
+    masukSeri.forEach(function (s) {
+      const v = Number(b && b[s.key]) || 0;
+      const sy = PT + plotH - (plotH * v / maks);
+      svg.appendChild(svgNode('circle', {
+        cx: cx.toFixed(1), cy: sy.toFixed(1), r: '4',
+        fill: lineColors[s.key] || '#0ea5e9', stroke: '#ffffff', 'stroke-width': '1.6', style: 'pointer-events:none;'
+      }));
+    });
   });
   return svg;
 }
@@ -670,6 +758,7 @@ PageHome.renderSuperadmin = function () {
         ]),
         shown.length ? el('div', { class: 'grid grid-3' }, shown.map(function (dv) {
           const isOnline = dv.status === 'connected';
+          const isStale = isOnline && (dv.is_stale_connected || Number(dv.connected_days || 0) >= 7);
           const ownerTxt = dv.owner_username ? ('@' + dv.owner_username + (dv.owner_name ? ' (' + dv.owner_name + ')' : '')) : 'Tanpa pemilik';
           return el('div', {
             style: 'border:1px solid ' + (isOnline ? 'rgba(22,163,74,0.45)' : 'var(--border)') +
@@ -678,14 +767,42 @@ PageHome.renderSuperadmin = function () {
           }, [
             el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' }, [
               el('strong', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', text: dv.name || dv.device_code }),
-              statusBadge(dv.status || 'offline')
+              el('div', { style: 'display:flex;align-items:center;gap:4px;flex-shrink:0;' }, [
+                isStale ? el('span', {
+                  style: 'padding:1px 6px;border-radius:6px;background:rgba(245,158,11,0.16);color:#b45309;font-size:10px;font-weight:700;',
+                  text: '⚠ ' + (Number(dv.connected_days || 0) > 0 ? Number(dv.connected_days) + 'h' : '>7h')
+                }) : null,
+                statusBadge(dv.status || 'offline')
+              ])
             ]),
             el('div', { class: 'cell-sub mono', text: (dv.pretty_phone || 'Nomor belum tertaut') + ' · #' + dv.id }),
             el('div', { class: 'cell-sub', style: 'color:#0284c7;font-weight:600;', text: 'Pemilik: ' + ownerTxt }),
-            el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;' }, [
+            el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' }, [
               el('span', { text: dv.last_seen_at ? ('Aktif ' + fmtAgo(dv.last_seen_at)) : 'Belum pernah aktif' }),
               el('strong', { style: 'color:var(--accent);', text: fmtNum(dv.sent_today || 0) + ' kirim hari ini' })
-            ])
+            ]),
+            isOnline ? el('div', { style: 'margin-top:4px;display:flex;justify-content:flex-end;' }, [
+              el('button', {
+                type: 'button',
+                class: 'btn btn-sm btn-danger',
+                style: 'padding:2px 8px;font-size:11px;',
+                text: 'Disconnect',
+                onclick: function () {
+                  confirmDialog({
+                    title: 'Disconnect device "' + (dv.name || dv.device_code) + '"?',
+                    body: 'Sebelum diputus, pesan peringatan WhatsApp "Akun WA-Blast Anda Akan dinonaktifkan . jika ingin menggunakannya lagi upgrade ke PRO" akan dikirim ke user.',
+                    okText: 'Disconnect',
+                    danger: true
+                  }).then(function (yes) {
+                    if (!yes) return;
+                    Api.post('/devices/' + encodeURIComponent(dv.id) + '/disconnect', {}).then(function (r) {
+                      Toast.ok((r && r.message) || 'Device diputuskan.');
+                      PageHome.loadSuperadmin();
+                    }).catch(Toast.apiError);
+                  });
+                }
+              })
+            ]) : null
           ]);
         })) : el('div', { class: 'cell-sub', style: 'padding:12px 0;text-align:center;', text: 'Tidak ada perangkat pada filter ini.' })
       ]);
@@ -873,8 +990,165 @@ PageHome.renderSuperadmin = function () {
           return btns;
         })())
       ])
-    ])
+    ]),
+    PageHome.renderGlobalMessagesCard()
   ]));
+};
+
+PageHome.renderGlobalMessagesCard = function () {
+  const limit = 20;
+  let direction = PageHome.saMsgDirection || 'all';
+  let search = PageHome.saMsgSearch || '';
+  let offset = PageHome.saMsgOffset || 0;
+
+  const filterBar = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' });
+  const listWrap = el('div', { style: 'margin-top:12px;' });
+
+  function renderFilterButtons() {
+    clear(filterBar);
+    [
+      { key: 'all', label: 'Semua' },
+      { key: 'out', label: 'Keluar' },
+      { key: 'in', label: 'Masuk' }
+    ].forEach(function (opt) {
+      const active = direction === opt.key;
+      filterBar.appendChild(el('button', {
+        type: 'button',
+        class: active ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
+        onclick: function () {
+          if (direction === opt.key) return;
+          direction = opt.key;
+          offset = 0;
+          PageHome.saMsgDirection = direction;
+          PageHome.saMsgOffset = offset;
+          renderFilterButtons();
+          loadMessages();
+        }
+      }, opt.label));
+    });
+  }
+
+  const searchInput = el('input', {
+    type: 'search',
+    class: 'input',
+    placeholder: 'Cari nomor, pesan, device, atau @username...',
+    value: search,
+    style: 'min-width:240px;flex:1;',
+    onkeydown: function (e) {
+      if (e.key === 'Enter') {
+        search = String(searchInput.value || '').trim();
+        offset = 0;
+        PageHome.saMsgSearch = search;
+        PageHome.saMsgOffset = offset;
+        loadMessages();
+      }
+    }
+  });
+
+  function loadMessages() {
+    clear(listWrap);
+    listWrap.appendChild(el('div', { class: 'cell-sub', text: 'Memuat monitor pesan global...' }));
+    const url = '/superadmin/messages?direction=' + encodeURIComponent(direction)
+      + '&search=' + encodeURIComponent(search)
+      + '&limit=' + limit + '&offset=' + offset;
+    Api.get(url).then(function (res) {
+      clear(listWrap);
+      const items = (res && res.items) ? res.items : [];
+      const total = (res && res.total) ? res.total : 0;
+      if (!items.length) {
+        listWrap.appendChild(el('div', { class: 'cell-sub', text: 'Tidak ada pesan yang cocok.' }));
+        return;
+      }
+      const rows = items.map(function (m) {
+        const txt = String(m.text || m.body || m.message || '-');
+        const shortTxt = txt.length > 140 ? txt.slice(0, 140) + '...' : txt;
+        const peer = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || m.target || m.to_number || m.from_number || '-';
+        const owner = m.username ? ('@' + m.username) : (m.user_id ? ('#' + m.user_id) : '-');
+        const isIncoming = String(m.direction || '').toLowerCase() === 'in';
+        return el('tr', {}, [
+          el('td', { 'data-label': 'Waktu & Device' }, [
+            el('div', { text: m.created_at || '-' }),
+            el('div', { class: 'cell-sub', text: m.device_name || m.device_code || '-' })
+          ]),
+          el('td', { 'data-label': 'Pemilik', class: 'mono', text: owner }),
+          el('td', { 'data-label': 'Arah' }, el('span', {
+            class: isIncoming ? 'badge badge-info' : 'badge badge-primary',
+            text: isIncoming ? 'Masuk' : 'Keluar'
+          })),
+          el('td', { 'data-label': 'Tujuan/Pengirim', class: 'mono', text: peer }),
+          el('td', { 'data-label': 'Pesan', style: 'word-break:break-word;max-width:340px;', text: shortTxt }),
+          el('td', { 'data-label': 'Status' }, statusBadge(m.status || (isIncoming ? 'received' : 'sent')))
+        ]);
+      });
+      listWrap.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', {}, 'Waktu & Device'),
+          el('th', {}, 'Pemilik'),
+          el('th', {}, 'Arah'),
+          el('th', {}, 'Tujuan/Pengirim'),
+          el('th', {}, 'Pesan'),
+          el('th', {}, 'Status')
+        ])),
+        el('tbody', {}, rows)
+      ])));
+      if (typeof pagerBar === 'function') {
+        listWrap.appendChild(pagerBar({
+          total: total,
+          limit: limit,
+          offset: offset,
+          onChange: function (p) {
+            offset = p.offset;
+            PageHome.saMsgOffset = offset;
+            loadMessages();
+          }
+        }));
+      }
+    }).catch(function (err) {
+      clear(listWrap);
+      listWrap.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat monitor pesan.' }));
+    });
+  }
+
+  renderFilterButtons();
+  loadMessages();
+
+  return el('div', { class: 'card', style: 'margin-top:16px;' }, [
+    el('div', { class: 'card-header', style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;' }, [
+      el('div', {}, [
+        el('strong', { text: 'Monitor Pesan Global (Masuk & Keluar)' }),
+        el('div', { class: 'cell-sub', text: 'Pantau seluruh trafik pesan masuk dan keluar lintas device & user.' })
+      ]),
+      el('button', {
+        type: 'button',
+        class: 'btn btn-sm btn-secondary',
+        onclick: function () {
+          search = String(searchInput.value || '').trim();
+          PageHome.saMsgSearch = search;
+          loadMessages();
+        }
+      }, 'Refresh')
+    ]),
+    el('div', { style: 'padding:14px 16px;' }, [
+      el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;' }, [
+        filterBar,
+        el('div', { style: 'display:flex;gap:8px;flex:1;min-width:260px;max-width:460px;' }, [
+          searchInput,
+          el('button', {
+            type: 'button',
+            class: 'btn btn-sm btn-primary',
+            onclick: function () {
+              search = String(searchInput.value || '').trim();
+              offset = 0;
+              PageHome.saMsgSearch = search;
+              PageHome.saMsgOffset = offset;
+              loadMessages();
+            }
+          }, 'Cari')
+        ])
+      ]),
+      listWrap
+    ])
+  ]);
 };
 
 PageHome.openTransactionsModal = function () {
@@ -988,57 +1262,95 @@ PageHome.openTransactionsModal = function () {
 PageHome.openUserMessagesModal = function (u) {
   if (!u || !u.id) return;
   let offset = 0;
+  let direction = 'all';
   const limit = 25;
   const wrap = el('div', { style: 'min-height:180px;' });
+  const filterBar = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;' });
+  const listWrap = el('div', {});
+  wrap.appendChild(filterBar);
+  wrap.appendChild(listWrap);
+
+  function renderFilters() {
+    clear(filterBar);
+    [
+      { key: 'all', label: 'Semua' },
+      { key: 'out', label: 'Keluar' },
+      { key: 'in', label: 'Masuk' }
+    ].forEach(function (opt) {
+      const active = direction === opt.key;
+      filterBar.appendChild(el('button', {
+        type: 'button',
+        class: active ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
+        onclick: function () {
+          if (direction === opt.key) return;
+          direction = opt.key;
+          offset = 0;
+          renderFilters();
+          load();
+        }
+      }, opt.label));
+    });
+  }
 
   function load() {
-    clear(wrap);
-    wrap.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan keluar...' }));
-    Api.get('/superadmin/users/' + encodeURIComponent(u.id) + '/messages?limit=' + limit + '&offset=' + offset).then(function (res) {
-      clear(wrap);
+    clear(listWrap);
+    listWrap.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
+    const url = '/superadmin/users/' + encodeURIComponent(u.id)
+      + '/messages?direction=' + encodeURIComponent(direction)
+      + '&limit=' + limit + '&offset=' + offset;
+    Api.get(url).then(function (res) {
+      clear(listWrap);
       const items = (res && res.items) ? res.items : [];
       const total = (res && res.total) ? res.total : 0;
       if (!items.length) {
-        wrap.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan keluar untuk user ini.' }));
+        listWrap.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan untuk user ini.' }));
         return;
       }
       const rows = items.map(function (m) {
         const txt = String(m.text || m.body || m.message || '-');
         const shortTxt = txt.length > 140 ? txt.slice(0, 140) + '...' : txt;
         const tujuan = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || m.target || m.to_number || '-';
+        const isIncoming = String(m.direction || '').toLowerCase() === 'in';
         return el('tr', {}, [
           el('td', { 'data-label': 'Waktu' }, [
             el('div', { text: m.created_at || '-' }),
             el('div', { class: 'cell-sub', text: m.device_name || m.device_code || '-' })
           ]),
+          el('td', { 'data-label': 'Arah' }, el('span', {
+            class: isIncoming ? 'badge badge-info' : 'badge badge-primary',
+            text: isIncoming ? 'Masuk' : 'Keluar'
+          })),
           el('td', { 'data-label': 'Tujuan', class: 'mono', text: tujuan }),
           el('td', { 'data-label': 'Pesan', style: 'word-break:break-word;max-width:360px;', text: shortTxt }),
-          el('td', { 'data-label': 'Status' }, statusBadge(m.status || 'sent'))
+          el('td', { 'data-label': 'Status' }, statusBadge(m.status || (isIncoming ? 'received' : 'sent')))
         ]);
       });
-      wrap.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
+      listWrap.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
         el('thead', {}, el('tr', {}, [
-          el('th', {}, 'Waktu & Device'), el('th', {}, 'Tujuan'), el('th', {}, 'Pesan'), el('th', {}, 'Status')
+          el('th', {}, 'Waktu & Device'), el('th', {}, 'Arah'), el('th', {}, 'Tujuan'), el('th', {}, 'Pesan'), el('th', {}, 'Status')
         ])),
         el('tbody', {}, rows)
       ])));
       if (typeof pagerBar === 'function') {
-        wrap.appendChild(pagerBar({
+        listWrap.appendChild(pagerBar({
           total: total, limit: limit, offset: offset,
           onChange: function (p) { offset = p.offset; load(); }
         }));
       }
     }).catch(function (err) {
-      clear(wrap);
-      wrap.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat pesan keluar.' }));
+      clear(listWrap);
+      listWrap.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat pesan.' }));
     });
   }
 
-  PageHome.openSuperadminModal('Pesan Keluar - @' + (u.username || u.id), {
+  PageHome.openSuperadminModal('Riwayat Pesan - @' + (u.username || u.id), {
     render: function () {
       return {
         node: wrap,
-        mount: function () { load(); }
+        mount: function () {
+          renderFilters();
+          load();
+        }
       };
     }
   });
@@ -1149,4 +1461,28 @@ PageHome.openUserFullModal = function (u) {
     ])
   ]);
   document.body.appendChild(modal);
+};
+
+
+const PageSuperadmin = {
+  render: async function () {
+    const isSuper = !!(typeof WagwStore !== 'undefined' && WagwStore.user && WagwStore.user.role === 'superadmin');
+    if (!isSuper) {
+      return {
+        node: el('div', { class: 'card', style: 'padding:20px;' }, 'Akses ditolak: khusus Superadmin.'),
+        mount: function () {}
+      };
+    }
+    return {
+      node: el('div', {}, [
+        el('div', { id: 'homeSuperadminPane' }, loadingState('Memuat Dashboard Superadmin...'))
+      ]),
+      mount: function () {
+        PageHome.loadSuperadmin(false);
+        return startPolling(function () {
+          return PageHome.loadSuperadmin(true);
+        }, 10000);
+      }
+    };
+  }
 };

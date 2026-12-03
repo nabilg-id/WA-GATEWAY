@@ -48,7 +48,13 @@ const PageBlast = {
               el('div', { class: 'sub', id: 'blastCount', text: '' })
             ]),
             el('div', { class: 'card-tools' }, [
-              blastFilterBar(),
+              el('button', {
+                class: 'btn btn-sm', type: 'button',
+                onclick: function () {
+                  const d = $id('blastFilterDrawer');
+                  if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
+                }
+              }, [icon('filter', 14), 'Filter']),
               el('button', {
                 class: 'btn btn-primary btn-sm',
                 type: 'button',
@@ -64,6 +70,9 @@ const PageBlast = {
               el('button', { class: 'btn btn-sm', type: 'button', onclick: PageBlast.load },
                 [icon('refresh', 14), 'Refresh'])
             ])
+          ]),
+          el('div', { id: 'blastFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+            blastFilterBar()
           ]),
           el('div', { id: 'blastList' }, loadingState('Memuat...')),
           el('div', { id: 'blastPager' })
@@ -1075,6 +1084,9 @@ PageBlast.submit = function () {
     Toast.ok('"' + r.name + '" dijadwalkan untuk ' + fmtNum(r.total_contacts) + ' nomor'
       + (r.skipped ? ', ' + fmtNum(r.skipped) + ' nomor dilewati (tidak valid, dobel, atau blacklist)' : '')
       + '.');
+    if (Number(r.pending_upgrade_count) > 0) {
+      Toast.warn('Sebagian pesan tertunda (pending) karena limit paket Free. Upgrade ke PRO untuk mengirim sisanya.');
+    }
     Modal.close('modalBlast');
     PageBlast.load();
   }).catch(Toast.apiError).then(function () {
@@ -1194,6 +1206,11 @@ function refreshDetailLive(c) {
       }
     });
 
+    const u = (window.App && window.App.user) || {};
+    const isPro = !!(u.has_pro_access || u.subscription_tier === 'pro' || u.role === 'superadmin');
+    const hasPendingUpgrade = Number(c.pending_upgrade_count) > 0
+      || items.some(function (it) { return it.send_status === 'pending_upgrade'; });
+
     renderInto(live, el('div', {}, [
       el('div', { class: 'chips', style: 'margin-bottom:6px;align-items:center' }, [
         el('span', { class: 'badge badge-info', text: fmtNum(c.total_contacts || 0) + ' nomor' }),
@@ -1201,8 +1218,37 @@ function refreshDetailLive(c) {
         el('span', { class: 'badge badge-warn', text: fmtNum(c.failed_count || 0) + ' gagal' }),
         el('span', { class: 'badge badge-muted', text: fmtNum(c.pending_count || 0) + ' menunggu' }),
         el('span', { class: 'badge badge-info', text: fmtNum(replied) + ' membalas' }),
+        (hasPendingUpgrade && isPro)
+          ? el('button', {
+              class: 'btn btn-sm btn-primary',
+              type: 'button',
+              style: 'margin-left:auto',
+              onclick: function () {
+                const btn = this;
+                btn.disabled = true;
+                const req = (typeof Api.post === 'function')
+                  ? Api.post('/api/v1/blast/' + encodeURIComponent(c.id) + '/release-pending', {})
+                  : fetch('/api/v1/blast/' + encodeURIComponent(c.id) + '/release-pending', {
+                      method: 'POST',
+                      credentials: 'same-origin',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: '{}'
+                    }).then(function (resp) {
+                      if (!resp.ok) throw new Error('Gagal memproses permintaan (' + resp.status + ')');
+                      return resp.json();
+                    });
+                req.then(function () {
+                  Toast.ok('Pesan tertunda berhasil dijadwalkan ulang.');
+                  refreshDetailLive(c);
+                }).catch(function (err) {
+                  btn.disabled = false;
+                  if (Toast.apiError) Toast.apiError(err);
+                });
+              }
+            }, 'Kirim Sekarang / Jadwalkan Ulang')
+          : null,
         canStop(c)
-          ? el('button', { class: 'btn btn-sm btn-danger', type: 'button', style: 'margin-left:auto',
+          ? el('button', { class: 'btn btn-sm btn-danger', type: 'button', style: (hasPendingUpgrade && isPro) ? '' : 'margin-left:auto',
               onclick: function () { PageBlast.stop(c); } }, 'Hentikan')
           : null
       ]),
@@ -1318,7 +1364,8 @@ function renderOwnerSlot() {
 
 
 function detailRow(r) {
-  const replied = Number(r.has_replied) === 1;
+  const replied = Number(r.has_replied) === 1 || r.replied === true || Number(r.replied) === 1;
+  const replyText = r.reply_text || r.last_reply_text || '';
   const forwarded = Number(r.forwarded_to_owner) === 1;
   return el('tr', {}, [
     el('td', { class: 'nowrap', 'data-label': 'Nomor' }, [
@@ -1332,10 +1379,10 @@ function detailRow(r) {
     ]),
     el('td', { 'data-label': 'Balasan' }, replied
       ? el('div', {}, [
-          el('div', { text: truncate(r.last_reply_text || '', 80) }),
+          el('div', { text: 'Membalas: ' + truncate(replyText, 80) }),
           r.first_reply_at ? el('div', { class: 'cell-sub', text: fmtShort(r.first_reply_at) }) : null
         ])
-      : el('span', { class: 'cell-sub', text: '-' })),
+      : el('span', { class: 'cell-sub', text: 'Belum membalas' })),
     el('td', { class: 'actions', 'data-label': 'Aksi' }, replied
       ? el('button', {
           class: 'btn btn-sm', type: 'button', disabled: forwarded,

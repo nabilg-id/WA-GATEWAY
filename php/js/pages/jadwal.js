@@ -96,18 +96,27 @@ const PageJadwal = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Daftar Jadwal' }),
           el('div', { class: 'card-tools' }, [
-            searchToggle({
-              id: 'jadwalSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari jadwal',
-              onSearch: function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }
-            }),
-            filterDatePicker('jadwalFrom', 'Dari', 'Jadwal dari tanggal',
-              function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }),
-            filterDatePicker('jadwalTo', 'Sampai', 'Jadwal sampai tanggal',
-              function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }),
-            devSel, statusSel,
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () {
+                const d = $id('jadwalFilterDrawer');
+                if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
+              }
+            }, [icon('filter', 14), 'Filter']),
             el('button', { class: 'btn btn-sm', type: 'button',
               onclick: function () { PageJadwal.load(); } }, [icon('refresh', 14), 'Refresh'])
           ])
+        ]),
+        el('div', { id: 'jadwalFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+          searchToggle({
+            id: 'jadwalSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari jadwal',
+            onSearch: function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }
+          }),
+          filterDatePicker('jadwalFrom', 'Dari', 'Jadwal dari tanggal',
+            function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }),
+          filterDatePicker('jadwalTo', 'Sampai', 'Jadwal sampai tanggal',
+            function () { PageJadwal.filters.offset = 0; PageJadwal.load(); }),
+          devSel, statusSel
         ]),
         el('div', { id: 'jadwalTable' }, loadingState('Memuat jadwal...')),
         el('div', { id: 'jadwalPager' })

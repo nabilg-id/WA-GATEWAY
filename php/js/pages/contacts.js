@@ -70,29 +70,38 @@ const PageContacts = {
           el('div', { class: 'card-head' }, [
             el('h3', { text: 'Daftar Kontak' }),
             el('div', { class: 'card-tools' }, [
-              searchToggle({
-                id: 'cSearch', placeholder: 'Cari nomor atau nama...', label: 'Cari kontak',
-                value: PageContacts.filter.search,
-                onSearch: function () {
-                  PageContacts.filter.search = val('cSearch');
-                  PageContacts.paging.offset = 0;
-                  PageContacts.load();
+              el('button', {
+                class: 'btn btn-sm', type: 'button',
+                onclick: function () {
+                  const d = $id('contactsFilterDrawer');
+                  if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
                 }
-              }),
-              filterDatePicker('cFrom', 'Dari', 'Dibuat dari tanggal',
-                function () { PageContacts.paging.offset = 0; PageContacts.load(); }),
-              filterDatePicker('cTo', 'Sampai', 'Dibuat sampai tanggal',
-                function () { PageContacts.paging.offset = 0; PageContacts.load(); }),
-              contactFilterSelect('source', 'Semua sumber',
-                Object.keys(CONTACT_SOURCES).map(function (k) {
-                  return { value: k, label: CONTACT_SOURCES[k] };
-                })),
-              contactFilterSelect('category', 'Semua kategori', CONTACT_CATEGORIES),
+              }, [icon('filter', 14), 'Filter']),
               el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { openKategoriModal(); } }, 'Kelola Kategori'),
               el('button', {
                 class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { openContactModal(); }
               }, [icon('plus', 14), 'Buat Kontak'])
             ])
+          ]),
+          el('div', { id: 'contactsFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+            searchToggle({
+              id: 'cSearch', placeholder: 'Cari nomor atau nama...', label: 'Cari kontak',
+              value: PageContacts.filter.search,
+              onSearch: function () {
+                PageContacts.filter.search = val('cSearch');
+                PageContacts.paging.offset = 0;
+                PageContacts.load();
+              }
+            }),
+            filterDatePicker('cFrom', 'Dari', 'Dibuat dari tanggal',
+              function () { PageContacts.paging.offset = 0; PageContacts.load(); }),
+            filterDatePicker('cTo', 'Sampai', 'Dibuat sampai tanggal',
+              function () { PageContacts.paging.offset = 0; PageContacts.load(); }),
+            contactFilterSelect('source', 'Semua sumber',
+              Object.keys(CONTACT_SOURCES).map(function (k) {
+                return { value: k, label: CONTACT_SOURCES[k] };
+              })),
+            contactFilterSelect('category', 'Semua kategori', CONTACT_CATEGORIES)
           ]),
           el('div', { id: 'contactList' }, contactTable(data.items || [])),
           el('div', { id: 'contactPager' }, contactPager(data.total || 0))

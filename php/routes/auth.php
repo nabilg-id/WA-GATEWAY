@@ -731,27 +731,86 @@ $R->get('/api/v1/superadmin/users/{id}/messages', function (array $p): void {
     $q = Validate::query();
     $limit = Validate::limit($q, 30, 100);
     $offset = max(0, (int) ($q['offset'] ?? 0));
+    $direction = strtolower(trim((string) ($q['direction'] ?? 'all')));
+
+    $where = [
+        'd.created_by = ?',
+        "(m.text IS NULL OR m.text NOT LIKE '%FEEDBACK BROADCAST MASUK%')",
+    ];
+    $params = [$uid];
+    if ($direction === 'out' || $direction === 'in') {
+        $where[] = 'm.direction = ?';
+        $params[] = $direction;
+    }
+    $whereSql = implode(' AND ', $where);
 
     $total = (int) Db::fetchValue(
         "SELECT COUNT(*)
            FROM messages m
            INNER JOIN devices d ON d.id = m.device_id
-          WHERE d.created_by = ?
-            AND m.direction = 'out'
-            AND (m.text IS NULL OR m.text NOT LIKE '%FEEDBACK BROADCAST MASUK%')",
-        [$uid]
+          WHERE {$whereSql}",
+        $params
     );
 
     $rows = Db::fetchAll(
         "SELECT m.*, d.name AS device_name, d.device_code
            FROM messages m
            INNER JOIN devices d ON d.id = m.device_id
-          WHERE d.created_by = ?
-            AND m.direction = 'out'
-            AND (m.text IS NULL OR m.text NOT LIKE '%FEEDBACK BROADCAST MASUK%')
+          WHERE {$whereSql}
           ORDER BY m.id DESC
           " . Db::limit($limit, $offset),
-        [$uid]
+        $params
+    );
+
+    ApiResponse::ok([
+        'items'  => $rows,
+        'total'  => $total,
+        'limit'  => $limit,
+        'offset' => $offset,
+    ]);
+});
+
+$R->get('/api/v1/superadmin/messages', function (): void {
+    Auth::requireSuperAdmin();
+    $q = Validate::query();
+    $limit = Validate::limit($q, 25, 100);
+    $offset = max(0, (int) ($q['offset'] ?? 0));
+    $direction = strtolower(trim((string) ($q['direction'] ?? 'all')));
+    $search = trim((string) ($q['search'] ?? ''));
+
+    $where = ["(m.text IS NULL OR m.text NOT LIKE '%FEEDBACK BROADCAST MASUK%')"];
+    $params = [];
+
+    if ($direction === 'out' || $direction === 'in') {
+        $where[] = 'm.direction = ?';
+        $params[] = $direction;
+    }
+    if ($search !== '') {
+        $like = '%' . $search . '%';
+        $where[] = '(m.phone LIKE ? OR m.chat_jid LIKE ? OR m.text LIKE ? OR d.name LIKE ? OR d.device_code LIKE ? OR u.username LIKE ?)';
+        array_push($params, $like, $like, $like, $like, $like, $like);
+    }
+
+    $whereSql = implode(' AND ', $where);
+
+    $total = (int) Db::fetchValue(
+        "SELECT COUNT(*)
+           FROM messages m
+           INNER JOIN devices d ON d.id = m.device_id
+           LEFT JOIN users u ON u.id = d.created_by
+          WHERE {$whereSql}",
+        $params
+    );
+
+    $rows = Db::fetchAll(
+        "SELECT m.*, d.name AS device_name, d.device_code, u.username AS owner_username
+           FROM messages m
+           INNER JOIN devices d ON d.id = m.device_id
+           LEFT JOIN users u ON u.id = d.created_by
+          WHERE {$whereSql}
+          ORDER BY m.id DESC
+          " . Db::limit($limit, $offset),
+        $params
     );
 
     ApiResponse::ok([

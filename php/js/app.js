@@ -235,6 +235,55 @@
     const hasPro = !!(u.has_pro_access || u.role === 'superadmin');
     $all('.pro-only').forEach(function (el) { el.hidden = !hasPro; });
 
+    // Info banner untuk pengguna non-PRO (free / demo / kosong)
+    const isNonPro = u.role !== 'superadmin' && (!u.subscription_tier || u.subscription_tier === 'demo' || u.subscription_tier === 'free');
+    const appMain = $id('appMain');
+    if (appMain) {
+      let freeBanner = $id('freeTierBanner');
+      if (isNonPro) {
+        let dismissed = false;
+        try { dismissed = sessionStorage.getItem('wagw_free_banner_dismissed') === '1'; } catch (e) {}
+        if (!dismissed) {
+          if (!freeBanner) {
+            freeBanner = el('div', {
+              id: 'freeTierBanner',
+              class: 'card',
+              style: 'margin-bottom:14px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-left:4px solid var(--accent, #2563eb);background:var(--surface-alt, rgba(37,99,235,0.06));'
+            }, [
+              el('span', {
+                style: 'font-size:13.5px;line-height:1.45;',
+                text: 'Paket Free/Demo: Maksimal 10 pesan keluar, 1 device, & 1 staf. Upgrade ke PRO untuk kuota lebih besar!'
+              }),
+              el('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
+                el('button', {
+                  type: 'button',
+                  class: 'btn btn-primary btn-sm',
+                  text: 'Upgrade PRO',
+                  onclick: function () { Modal.open('modalUpgrade'); }
+                }),
+                el('button', {
+                  type: 'button',
+                  class: 'btn btn-ghost btn-sm',
+                  'aria-label': 'Tutup banner',
+                  text: '×',
+                  style: 'font-size:16px;line-height:1;padding:4px 8px;',
+                  onclick: function () {
+                    freeBanner.remove();
+                    try { sessionStorage.setItem('wagw_free_banner_dismissed', '1'); } catch (e) {}
+                  }
+                })
+              ])
+            ]);
+            appMain.prepend(freeBanner);
+          }
+        } else if (freeBanner) {
+          freeBanner.remove();
+        }
+      } else if (freeBanner) {
+        freeBanner.remove();
+      }
+    }
+
     // Notifikasi masa aktif H-3 sebelum paket PRO berakhir
     if (u.subscription_tier === 'pro' && u.subscription_until && u.role !== 'superadmin') {
       const expMs = new Date(String(u.subscription_until).replace(' ', 'T')).getTime();
@@ -381,6 +430,7 @@
       Api.setUnauthorizedHandler(logoutHandler);
 
       Router.register('/home', PageHome);
+      if (typeof PageSuperadmin !== 'undefined') Router.register('/superadmin', PageSuperadmin);
       Router.register('/devices', PageDevices);
 Router.register('/kirim', PageKirim);
 Router.register('/blast', PageBlast);
@@ -503,6 +553,20 @@ Router.register('/blast', PageBlast);
           if (btnYear) btnYear.setAttribute('data-msg', msgYear);
         }
       }).catch(function () {});
+
+      if (Api && typeof Api.publicSettings === 'function') {
+        Api.publicSettings().then(function (pub) {
+          if (!pub) return;
+          if (pub.PRO_MONTHLY_LABEL) {
+            const mFeat = document.querySelector('.pricing-card:not(.featured) .pricing-features-list li:first-child strong');
+            if (mFeat) mFeat.textContent = pub.PRO_MONTHLY_LABEL;
+          }
+          if (pub.PRO_YEARLY_LABEL) {
+            const yFeat = document.querySelector('.pricing-card.featured .pricing-features-list li:first-child strong');
+            if (yFeat) yFeat.textContent = pub.PRO_YEARLY_LABEL;
+          }
+        }).catch(function () {});
+      }
 
       startPolling(function () {
         if (document.hidden) throw new Error('skip');

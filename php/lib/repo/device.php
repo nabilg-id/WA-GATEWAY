@@ -201,7 +201,8 @@ final class DeviceRepo
                     (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out') AS message_count,
                     (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'in') AS message_in_count,
                     (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out' AND DATE(m.created_at) = CURDATE()) AS message_today_count,
-                    (SELECT COUNT(*) FROM message_queue mq WHERE mq.device_code = d.device_code AND mq.status IN ('pending', 'processing')) AS queue_pending_count
+                    (SELECT COUNT(*) FROM message_queue mq WHERE mq.device_code = d.device_code AND mq.status IN ('pending', 'processing')) AS queue_pending_count,
+                    (SELECT MAX(m.created_at) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out') AS last_out_at
              FROM devices d
              LEFT JOIN users u ON u.id = d.created_by
              WHERE {$whereSql}
@@ -235,6 +236,22 @@ final class DeviceRepo
             $rows[$i]['pretty_phone'] = $r['phone_number'] !== null
                 ? Validate::prettyPhone((string) $r['phone_number'])
                 : null;
+            $connectedDays = 0;
+            $isStaleConnected = false;
+            if (($r['status'] ?? '') === 'connected') {
+                $refTime = !empty($r['connected_at'])
+                    ? (string) $r['connected_at']
+                    : (!empty($r['updated_at']) ? (string) $r['updated_at'] : (string) ($r['created_at'] ?? ''));
+                $ts = $refTime !== '' ? strtotime($refTime) : false;
+                if ($ts !== false) {
+                    $connectedDays = (int) floor(max(0, time() - $ts) / 86400);
+                    $lastOutTs = !empty($r['last_out_at']) ? strtotime((string) $r['last_out_at']) : false;
+                    $idleOutDays = $lastOutTs !== false ? (int) floor(max(0, time() - $lastOutTs) / 86400) : $connectedDays;
+                    $isStaleConnected = $connectedDays >= 7 && $idleOutDays >= 7;
+                }
+            }
+            $rows[$i]['connected_days'] = $connectedDays;
+            $rows[$i]['is_stale_connected'] = $isStaleConnected;
             try {
                 $fb = (int) Db::fetchValue(
                     "SELECT COUNT(*) FROM messages WHERE device_id = ? AND direction = 'out' AND text LIKE '%FEEDBACK BROADCAST MASUK%'",

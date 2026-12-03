@@ -23,6 +23,8 @@ try {
         $yearlyPrice = Settings::getInt('PLAN_PRICE_YEARLY', 499999);
         $monthlyOriginalPrice = Settings::getInt('PLAN_PRICE_MONTHLY_ORIGINAL', 0);
         $yearlyOriginalPrice = Settings::getInt('PLAN_PRICE_YEARLY_ORIGINAL', 0);
+        $proMonthlyLabel = trim((string) Settings::get('PRO_MONTHLY_LABEL', 'Unlimited Pesan')) ?: 'Unlimited Pesan';
+        $proYearlyLabel = trim((string) Settings::get('PRO_YEARLY_LABEL', 'Unlimited Pesan')) ?: 'Unlimited Pesan';
     }
 } catch (\Throwable $e) {
     // Fallback ke harga default agar landing page tetap tampil
@@ -791,7 +793,7 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/ladjcfkfckghfmbbapahib
               <ul class="lp-list">
                 <li><span class="lp-check">&#10003;</span> Hingga 3 Device WhatsApp aktif</li>
                 <li><span class="lp-check">&#10003;</span> Hingga 10 Staf Operator CS</li>
-                <li><span class="lp-check">&#10003;</span> Kuota 10.000 pesan broadcast / bulan</li>
+                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($proMonthlyLabel ?? 'Unlimited Pesan') ?></li>
                 <li><span class="lp-check">&#10003;</span> Auto Reply AI Unlimited (gunakan API Key sendiri)</li>
                 <li><span class="lp-check">&#10003;</span> Sinkronisasi Chrome Extension &amp; Android</li>
               </ul>
@@ -810,7 +812,7 @@ $chromeExtUrl = 'https://chromewebstore.google.com/detail/ladjcfkfckghfmbbapahib
               <ul class="lp-list">
                 <li><span class="lp-check">&#10003;</span> Hingga 5 Device WhatsApp aktif</li>
                 <li><span class="lp-check">&#10003;</span> Hingga 30 Staf Operator CS</li>
-                <li><span class="lp-check">&#10003;</span> Kuota 25.000 pesan broadcast / bulan</li>
+                <li><span class="lp-check">&#10003;</span> <?= htmlspecialchars($proYearlyLabel ?? 'Unlimited Pesan') ?></li>
                 <li><span class="lp-check">&#10003;</span> Auto Reply AI Unlimited (gunakan API Key sendiri)</li>
                 <li><span class="lp-check">&#10003;</span> Sinkronisasi Chrome Extension &amp; Android</li>
               </ul>

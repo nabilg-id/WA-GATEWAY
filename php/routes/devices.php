@@ -662,6 +662,92 @@ $R->post('/api/v1/devices/{id}/pairing-code', function (array $p): void {
     ]);
 });
 
+$R->post('/api/v1/devices/{id}/disconnect', function (array $p): void {
+    $user = Auth::requireSuperAdmin();
+    Auth::requireCsrf();
+
+    $device = Repo::devices()->findById($p['id']);
+    if ($device === null) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+
+    // Cari nomor tujuan: phone_number device, atau fallback ke phone owner di tabel users
+    $rawPhone = trim((string) ($device['phone_number'] ?? ''));
+    if ($rawPhone === '' && !empty($device['created_by'])) {
+        $ownerPhone = Db::fetchValue(
+            'SELECT phone FROM users WHERE id = ? LIMIT 1',
+            [(int) $device['created_by']]
+        );
+        $rawPhone = trim((string) ($ownerPhone ?? ''));
+    }
+
+    $targetPhone = $rawPhone !== '' ? Validate::normalizePhone($rawPhone) : null;
+    $warningQueued = false;
+
+    if ($targetPhone !== null) {
+        $targetJid = $targetPhone . '@s.whatsapp.net';
+        if (Validate::isSendableJid($targetJid)) {
+            $senderCode = 'device_1785571975808';
+            $warnText = 'Akun WA-Blast Anda Akan dinonaktifkan . jika ingin menggunakannya lagi upgrade ke PRO';
+            $sentViaApi = false;
+            if (function_exists('curl_init')) {
+                $apiUrl = 'http://202.155.91.221:3000/send-message?tujuan=' . urlencode($targetPhone)
+                    . '&pesan=' . urlencode($warnText)
+                    . '&device_id=' . urlencode((string) $senderCode);
+                $ch = curl_init($apiUrl);
+                if ($ch !== false) {
+                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+                    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+                    curl_exec($ch);
+                    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                    curl_close($ch);
+                    if ($httpCode >= 200 && $httpCode < 300) {
+                        $sentViaApi = true;
+                        $warningQueued = true;
+                    }
+                }
+            }
+            if (!$sentViaApi) {
+                Repo::queue()->enqueue([
+                    'device_code'  => (string) $senderCode,
+                    'target_jid'   => $targetJid,
+                    'target_phone' => $targetPhone,
+                    'text'         => $warnText,
+                    'message_type' => 'text',
+                    'source'       => 'manual',
+                    'priority'     => 10,
+                    'created_by'   => (int) $user['id'],
+                ]);
+                $warningQueued = true;
+            }
+        }
+    }
+
+    $cmdId = Repo::commands()->enqueue((string) $device['device_code'], 'delete_session', [
+        'requested_by' => 'superadmin',
+    ]);
+
+    Repo::devices()->update((int) $device['id'], [
+        'status'              => 'disconnected',
+        'gateway_status_note' => 'Dinonaktifkan oleh Superadmin',
+    ]);
+
+    Audit::log('device.superadmin_disconnect', 'devices', (string) $device['id'], [
+        'device_code'    => $device['device_code'],
+        'warning_queued' => $warningQueued,
+        'command_id'     => $cmdId,
+    ]);
+
+    ApiResponse::ok([
+        'device_id'      => (int) $device['id'],
+        'device_code'    => (string) $device['device_code'],
+        'command_id'     => $cmdId,
+        'warning_queued' => $warningQueued,
+        'status'         => 'disconnected',
+    ]);
+});
+
 $R->get('/api/v1/devices/{id}/pairing-code', function (array $p): void {
     $user = Auth::require();
     $device = Repo::devices()->findById($p['id']);

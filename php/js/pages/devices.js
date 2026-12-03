@@ -134,44 +134,15 @@ const PageDevices = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Riwayat Device' }),
           el('div', { class: 'card-tools' }, [
-            searchToggle({
-              id: 'devSearch', placeholder: 'Cari nama, device code, atau nomor...', label: 'Cari device',
-              onSearch: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
-            }),
-            el('select', {
-              id: 'devStatusFilter',
-              'aria-label': 'Filter status device',
-              onchange: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
-            }, [
-              el('option', { value: '', text: 'Semua Status' }),
-              el('option', { value: 'connected', text: 'Terhubung (Online)' }),
-              el('option', { value: 'waiting_group', text: 'Menunggu QR / Sync' }),
-              el('option', { value: 'offline_group', text: 'Offline / Terputus' }),
-              (typeof WagwStore !== 'undefined' && WagwStore.user && WagwStore.user.role === 'superadmin')
-                ? el('option', { value: 'judol', text: '⚠ Terindikasi Judol' })
-                : null
-            ]),
-            el('select', {
-              id: 'devTypeFilter',
-              'aria-label': 'Filter tipe device',
-              onchange: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
-            }, [
-              el('option', { value: '', text: 'Semua Tipe' }),
-              el('option', { value: 'wa', text: 'WhatsApp QR' }),
-              el('option', { value: 'chrome', text: 'Ekstensi Chrome' })
-            ]),
-            dateFilterGroup('devFrom', 'devTo', function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }, 'Filter Riwayat Device'),
             el('button', {
-              class: 'btn btn-sm', type: 'button',
+              class: 'btn btn-sm',
+              type: 'button',
+              id: 'btnToggleDevFilter',
               onclick: function () {
-                ['devSearch', 'devStatusFilter', 'devTypeFilter', 'devFrom', 'devTo'].forEach(function (id) {
-                  const node = $id(id);
-                  if (node) node.value = '';
-                });
-                PageDevices.paging.offset = 0;
-                PageDevices.refresh();
+                const d = $id('devFilterDrawer');
+                if (d) d.style.display = d.style.display === 'none' ? 'flex' : 'none';
               }
-            }, 'Reset'),
+            }, [icon('filter', 14), el('span', { class: 'btn-text', text: 'Filter' })]),
             el('button', {
               class: 'btn btn-primary btn-sm hanya-admin', type: 'button', onclick: openAddDevice
             }, [icon('plus', 14), el('span', { class: 'btn-text', text: 'Buat Device' })]),
@@ -181,6 +152,46 @@ const PageDevices = {
               title: 'Refresh Data', 'aria-label': 'Refresh Data'
             }, [icon('refresh', 14), el('span', { class: 'btn-text', text: 'Refresh' })])
           ])
+        ]),
+        el('div', { id: 'devFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+          searchToggle({
+            id: 'devSearch', placeholder: 'Cari nama, device code, atau nomor...', label: 'Cari device',
+            onSearch: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
+          }),
+          el('select', {
+            id: 'devStatusFilter',
+            'aria-label': 'Filter status device',
+            onchange: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
+          }, [
+            el('option', { value: '', text: 'Semua Status' }),
+            el('option', { value: 'connected', text: 'Terhubung (Online)' }),
+            el('option', { value: 'waiting_group', text: 'Menunggu QR / Sync' }),
+            el('option', { value: 'offline_group', text: 'Offline / Terputus' }),
+            (typeof WagwStore !== 'undefined' && WagwStore.user && WagwStore.user.role === 'superadmin')
+              ? el('option', { value: 'judol', text: '⚠ Terindikasi Judol' })
+              : null
+          ]),
+          el('select', {
+            id: 'devTypeFilter',
+            'aria-label': 'Filter tipe device',
+            onchange: function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }
+          }, [
+            el('option', { value: '', text: 'Semua Tipe' }),
+            el('option', { value: 'wa', text: 'WhatsApp QR' }),
+            el('option', { value: 'chrome', text: 'Ekstensi Chrome' })
+          ]),
+          dateFilterGroup('devFrom', 'devTo', function () { PageDevices.paging.offset = 0; PageDevices.refresh(); }, 'Filter Riwayat Device'),
+          el('button', {
+            class: 'btn btn-sm', type: 'button',
+            onclick: function () {
+              ['devSearch', 'devStatusFilter', 'devTypeFilter', 'devFrom', 'devTo'].forEach(function (id) {
+                const node = $id(id);
+                if (node) node.value = '';
+              });
+              PageDevices.paging.offset = 0;
+              PageDevices.refresh();
+            }
+          }, 'Reset')
         ]),
         el('div', { id: 'deviceUpdated', class: 'cell-sub', style: 'margin-bottom:8px' }),
         body,
@@ -450,6 +461,12 @@ function deviceRow(d) {
       : el('span', { class: 'badge badge-muted', text: 'belum diisi' })),
     el('td', { 'data-label': 'Status' }, [
       statusBadge(d.status),
+      (d.status === 'connected' && (d.is_stale_connected || Number(d.connected_days || 0) >= 7))
+        ? el('div', {
+            style: 'margin-top:3px;display:inline-block;padding:1px 7px;border-radius:6px;background:rgba(245,158,11,0.16);color:#b45309;font-size:11px;font-weight:700;',
+            text: '⚠ ' + (Number(d.connected_days || 0) > 0 ? Number(d.connected_days) + ' hari' : 'Aktif > 7 hari')
+          })
+        : null,
       el('div', { class: 'cell-sub',
         text: d.last_seen_at ? 'Heartbeat: ' + fmtAgo(d.last_seen_at) : 'Belum pernah aktif' }),
       // Dipotong di tabel; klik untuk membaca utuh di detail.
@@ -497,6 +514,7 @@ function deviceRow(d) {
         deviceActionBtn('Edit', 'edit', d, openEditDevice, false, true),
         deviceActionBtn('Ubah ID', 'hash', d, changeDeviceId, false, true),
         deviceActionBtn('Restart', 'refresh', d, restartDevice, false, true),
+        (isSuper && d.status === 'connected') ? deviceActionBtn('Disconnect', 'x', d, disconnectDevice, false, true) : null,
         deviceActionBtn('Hapus', 'trash', d, deleteDevice, false, true)
       ]))
   ]);
@@ -1272,6 +1290,21 @@ function restartDevice(d) {
     if (!yes) return;
     Api.restartDevice(d.id).then(function (r) {
       Toast.ok(r.message || 'Perintah restart diantrikan.');
+    }).catch(Toast.apiError);
+  });
+}
+
+function disconnectDevice(d) {
+  confirmDialog({
+    title: 'Disconnect device "' + (d.name || d.device_code) + '"?',
+    body: 'Sebelum diputus, pesan peringatan WhatsApp "Akun WA-Blast Anda Akan dinonaktifkan . jika ingin menggunakannya lagi upgrade ke PRO" akan dikirim ke user.',
+    okText: 'Disconnect',
+    danger: true
+  }).then(function (yes) {
+    if (!yes) return;
+    Api.post('/devices/' + encodeURIComponent(d.id) + '/disconnect', {}).then(function (r) {
+      Toast.ok((r && r.message) || 'Device diputuskan.');
+      PageDevices.refresh();
     }).catch(Toast.apiError);
   });
 }

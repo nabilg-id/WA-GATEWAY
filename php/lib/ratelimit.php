@@ -181,7 +181,18 @@ final class RateLimit
                     'remaining' => 999999999,
                 ];
             }
-            $proLimit = $tier === 'yearly' ? 25000 : 10000;
+            $proLimit = $tier === 'yearly'
+                ? max(0, Settings::getInt('PRO_YEARLY_MESSAGE_LIMIT', 0))
+                : max(0, Settings::getInt('PRO_MONTHLY_MESSAGE_LIMIT', 0));
+            if ($proLimit <= 0) {
+                return [
+                    'is_pro'    => true,
+                    'unlimited' => true,
+                    'limit'     => 999999999,
+                    'used'      => 0,
+                    'remaining' => 999999999,
+                ];
+            }
             $monthStart = date('Y-m-01 00:00:00');
             $monthly = $uid > 0 ? (int) Db::fetchValue(
                 "SELECT COUNT(*) FROM messages m INNER JOIN devices d ON d.id = m.device_id WHERE d.created_by = ? AND m.direction = 'out' AND m.created_at >= ?",

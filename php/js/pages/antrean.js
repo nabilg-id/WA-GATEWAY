@@ -95,20 +95,29 @@ const PageAntrean = {
         el('div', { class: 'card-head' }, [
           el('h3', { text: 'Antrean Pesan' }),
           el('div', { class: 'card-tools' }, [
-            searchToggle({
-              id: 'antreanSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari antrean',
-              onSearch: function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }
-            }),
-            filterDatePicker('antreanFrom', 'Dari', 'Dibuat dari tanggal',
-              function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }),
-            filterDatePicker('antreanTo', 'Sampai', 'Dibuat sampai tanggal',
-              function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }),
-            devSel, statusSel, srcSel,
+            el('button', {
+              class: 'btn btn-sm', type: 'button',
+              onclick: function () {
+                const d = $id('antreanFilterDrawer');
+                if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
+              }
+            }, [icon('filter', 14), 'Filter']),
             el('button', {
               class: 'btn btn-sm', type: 'button',
               onclick: function () { PageAntrean.load(); }
             }, [icon('refresh', 14), 'Refresh'])
           ])
+        ]),
+        el('div', { id: 'antreanFilterDrawer', class: 'dev-filter-bar', style: 'display:none;margin-bottom:12px;' }, [
+          searchToggle({
+            id: 'antreanSearch', placeholder: 'Cari nomor atau isi pesan...', label: 'Cari antrean',
+            onSearch: function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }
+          }),
+          filterDatePicker('antreanFrom', 'Dari', 'Dibuat dari tanggal',
+            function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }),
+          filterDatePicker('antreanTo', 'Sampai', 'Dibuat sampai tanggal',
+            function () { PageAntrean.filters.offset = 0; PageAntrean.load(); }),
+          devSel, statusSel, srcSel
         ]),
         el('div', { id: 'antreanTable' }, loadingState('Memuat antrean...')),
         el('div', { id: 'antreanPager' })
@@ -172,6 +181,9 @@ const PageAntrean = {
               ])
             ]),
             el('tbody', {}, items.map(function (q) {
+              const u = (window.App && window.App.user) || {};
+              const isPro = !!(u.has_pro_access || u.subscription_tier === 'pro' || u.role === 'superadmin');
+              const isPendingUpgrade = q.status === 'pending_upgrade';
               return el('tr', {}, [
                 el('td', { class: 'nowrap', 'data-label': 'Waktu' },
                   el('div', { class: 'cell-sub', text: fmtShort(q.created_at) })),
@@ -182,9 +194,43 @@ const PageAntrean = {
                 el('td', { 'data-label': 'Pesan', style: 'white-space:pre-wrap;word-break:break-word',
                   text: truncate(q.text || '(kosong)', 110) }),
                 el('td', { class: 'nowrap', 'data-label': 'Status' }, [
-                  statusBadge(q.status),
+                  isPendingUpgrade
+                    ? el('span', { class: 'badge badge-warn', text: 'Pending (Perlu PRO)' })
+                    : statusBadge(q.status),
                   ' ',
                   sourceBadge(q.source),
+                  (isPendingUpgrade && isPro)
+                    ? el('div', { style: 'margin-top:6px' }, el('button', {
+                        type: 'button',
+                        class: 'btn btn-sm btn-primary',
+                        text: 'Kirim Sekarang',
+                        onclick: function () {
+                          const btn = this;
+                          btn.disabled = true;
+                          const endpoint = q.campaign_id
+                            ? '/api/v1/blast/' + encodeURIComponent(q.campaign_id) + '/release-pending'
+                            : '/api/v1/outbox/' + encodeURIComponent(q.id) + '/release';
+                          const req = (typeof Api.post === 'function')
+                            ? Api.post(endpoint, {})
+                            : fetch(endpoint, {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: '{}'
+                              }).then(function (resp) {
+                                if (!resp.ok) throw new Error('Gagal memproses (' + resp.status + ')');
+                                return resp.json();
+                              });
+                          req.then(function () {
+                            if (window.Toast && Toast.ok) Toast.ok('Pesan berhasil dijadwalkan untuk dikirim.');
+                            PageAntrean.load();
+                          }).catch(function (err) {
+                            btn.disabled = false;
+                            if (window.Toast && Toast.apiError) Toast.apiError(err);
+                          });
+                        }
+                      }))
+                    : null,
                   q.error ? el('div', { class: 'cell-sub', style: 'color:var(--danger);white-space:normal',
                     text: truncate(q.error, 70) }) : null
                 ])
