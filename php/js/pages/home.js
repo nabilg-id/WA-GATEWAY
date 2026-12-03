@@ -1433,10 +1433,15 @@ PageHome.openUserFullModal = function (u) {
   if (!u) return;
   const existing = $id('saUserDetailModal');
   if (existing) existing.remove();
+  const onEsc = function (e) {
+    if (e.key === 'Escape') close();
+  };
   const close = function () {
+    document.removeEventListener('keydown', onEsc);
     const m = $id('saUserDetailModal');
     if (m) m.remove();
   };
+  document.addEventListener('keydown', onEsc);
   const isJudol = Number(u.is_blocked_judol || 0) === 1 || Number(u.judol_violation_count || 0) > 0;
   const rows = [
     ['ID User', '#' + (u.id || '-')],
