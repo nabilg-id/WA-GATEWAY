@@ -78,6 +78,7 @@ const PageInbox = {
             '<textarea id="inbox-reply-input" class="form-input inbox-reply-input" rows="1" placeholder="Tulis balasan... (Enter untuk kirim, Shift+Enter baris baru)" disabled></textarea>' +
             '<button id="inbox-send-btn" class="btn btn-primary" type="submit" disabled>Kirim</button>' +
           '</form>' +
+          '<div id="inbox-send-status" class="cell-sub" style="padding:0 14px 8px;display:none;font-size:11.5px;"></div>' +
         '</section>' +
       '</div>';
 
@@ -352,6 +353,11 @@ const PageInbox = {
     this._sending = true;
     if (btn) btn.disabled = true;
 
+    const statusEl = $id('inbox-send-status');
+    if (statusEl) {
+      statusEl.textContent = 'Mengirim pesan ke antrean VPS (±3-5 detik)...';
+      statusEl.style.display = 'block';
+    }
     try {
       await Api.post('/inbox/send', {
         device_id: chat.device_id || '',
@@ -359,9 +365,21 @@ const PageInbox = {
         text: text
       });
       input.value = '';
+      if (statusEl) {
+        statusEl.textContent = 'Masuk antrean! Menunggu dikirim oleh VPS (±3-5 detik)...';
+      }
+      const self = this;
+      setTimeout(function () {
+        if (statusEl) statusEl.style.display = 'none';
+        if (self._activeChat) {
+          self._loadMessages(self._activeChat, true);
+          self._loadChats();
+        }
+      }, 3500);
       await this._loadMessages(this._activeChat, true);
       this._loadChats();
     } catch (err) {
+      if (statusEl) statusEl.style.display = 'none';
       if (typeof Toast !== 'undefined') {
         Toast.error('Gagal mengirim pesan: ' + (err && err.message ? err.message : 'Unknown error'));
       }
