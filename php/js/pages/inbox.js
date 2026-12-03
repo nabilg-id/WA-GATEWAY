@@ -33,24 +33,25 @@ const PageInbox = {
 
     const wrap = el('div', { class: 'inbox-page' });
     wrap.innerHTML =
-      '<div class="card inbox-topbar">' +
-        '<div class="card-body inbox-topbar-row">' +
-          '<div class="inbox-filter-group">' +
-            '<label class="form-label" for="inbox-device-btn">Device</label>' +
-            '<button id="inbox-device-btn" class="form-input" type="button" style="text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;">' +
-              '<span id="inbox-device-btn-text">Semua Device</span><span>▾</span>' +
+      '<div class="card inbox-topbar" style="border-radius:14px;border:1px solid var(--border,#e2e8f0);box-shadow:0 4px 20px rgba(15,23,42,0.04);">' +
+        '<div class="card-body inbox-topbar-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;padding:14px 18px;align-items:end;">' +
+          '<div class="inbox-filter-group" style="min-width:0;">' +
+            '<label class="form-label" for="inbox-device-btn" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#64748b);margin-bottom:6px;">Device</label>' +
+            '<button id="inbox-device-btn" class="form-input" type="button" style="width:100%;min-width:0;overflow:hidden;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;border-radius:10px;padding:9px 12px;background:var(--bg-2,#f8fafc);border:1px solid var(--border,#cbd5e1);font-weight:500;transition:all .15s ease;">' +
+              '<span id="inbox-device-btn-text" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Semua Device</span><span style="flex-shrink:0;opacity:0.6;font-size:11px;">▼</span>' +
             '</button>' +
             '<input type="hidden" id="inbox-device" value="" />' +
           '</div>' +
-          '<div class="inbox-filter-group">' +
-            '<label class="form-label" for="inbox-campaign">Campaign</label>' +
-            '<select id="inbox-campaign" class="form-input">' +
-              '<option value="">Semua Campaign</option>' +
-            '</select>' +
+          '<div class="inbox-filter-group" style="min-width:0;">' +
+            '<label class="form-label" for="inbox-campaign-btn" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#64748b);margin-bottom:6px;">Campaign / Broadcast</label>' +
+            '<button id="inbox-campaign-btn" class="form-input" type="button" style="width:100%;min-width:0;overflow:hidden;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;border-radius:10px;padding:9px 12px;background:var(--bg-2,#f8fafc);border:1px solid var(--border,#cbd5e1);font-weight:500;transition:all .15s ease;">' +
+              '<span id="inbox-campaign-btn-text" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Semua Campaign</span><span style="flex-shrink:0;opacity:0.6;font-size:11px;">▼</span>' +
+            '</button>' +
+            '<input type="hidden" id="inbox-campaign" value="" />' +
           '</div>' +
-          '<div class="inbox-filter-group inbox-search-group">' +
-            '<label class="form-label" for="inbox-search">Cari Kontak / Nomor / Pesan</label>' +
-            '<input id="inbox-search" class="form-input" type="search" placeholder="Ketik nama, nomor HP, atau isi pesan..." />' +
+          '<div class="inbox-filter-group inbox-search-group" style="min-width:0;">' +
+            '<label class="form-label" for="inbox-search" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#64748b);margin-bottom:6px;">Cari Kontak / Nomor / Pesan</label>' +
+            '<input id="inbox-search" class="form-input" type="search" placeholder="Ketik nama, nomor HP, atau isi pesan..." style="width:100%;min-width:0;box-sizing:border-box;border-radius:10px;padding:9px 12px;background:var(--bg-2,#f8fafc);border:1px solid var(--border,#cbd5e1);" />' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -122,6 +123,18 @@ const PageInbox = {
         self._loadChats();
       });
     }
+    const devBtn = wrap.querySelector('#inbox-device-btn');
+    if (devBtn) {
+      devBtn.addEventListener('click', function () {
+        self._openDeviceModal();
+      });
+    }
+    const campBtn = wrap.querySelector('#inbox-campaign-btn');
+    if (campBtn) {
+      campBtn.addEventListener('click', function () {
+        self._openCampaignModal();
+      });
+    }
     if (campaignSel) {
       campaignSel.addEventListener('change', function () {
         self._loadChats();
@@ -184,17 +197,26 @@ const PageInbox = {
 
   async _loadCampaigns(deviceId) {
     const campSel = $id('inbox-campaign');
-    if (!campSel) return;
+    const campTxt = $id('inbox-campaign-btn-text');
+    if (campSel) campSel.value = '';
+    if (campTxt) campTxt.textContent = 'Semua Campaign';
     const qs = deviceId ? ('?device_id=' + encodeURIComponent(deviceId)) : '';
     const campRes = await Api.get('/inbox/campaigns' + qs).catch(function () { return null; });
     if (campRes) {
       const list = Array.isArray(campRes.items) ? campRes.items : (Array.isArray(campRes.campaigns) ? campRes.campaigns : (Array.isArray(campRes.data) ? campRes.data : []));
       this._campaigns = list;
-      campSel.innerHTML = '<option value="">Semua Campaign</option>' + list.map(function (c) {
-        const id = c.id || c.campaign_id || '';
-        const label = c.name || c.title || ('Campaign #' + id);
-        return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
-      }).join('');
+      if (deviceId) {
+        if (list.length === 0) {
+          if (campTxt) campTxt.textContent = 'Belum membuat campaign';
+        } else if (list.length === 1) {
+          const c = list[0];
+          const cid = String(c.id || c.campaign_id || '');
+          if (campSel) campSel.value = cid;
+          if (campTxt) campTxt.textContent = c.name || c.title || ('Campaign #' + cid);
+        } else {
+          if (campTxt) campTxt.textContent = 'Semua Campaign (' + list.length + ')';
+        }
+      }
     }
   },
 
@@ -215,7 +237,7 @@ const PageInbox = {
 
     const modal = el('div', {
       id: 'inboxDevicePickerModal',
-      style: 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:12px;'
+      style: 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;'
     });
     modal.addEventListener('click', function (e) {
       if (e.target && e.target.id === 'inboxDevicePickerModal') close();
@@ -287,6 +309,131 @@ const PageInbox = {
           })
         ]);
         row.addEventListener('click', function () { selectDevice(d); });
+        listEl.appendChild(row);
+      });
+    };
+
+    renderList('');
+    if (searchEl) {
+      searchEl.focus();
+      searchEl.addEventListener('input', function () { renderList(searchEl.value); });
+    }
+  },
+
+  _openCampaignModal() {
+    const self = this;
+    const existing = $id('inboxCampaignPickerModal');
+    if (existing) existing.remove();
+
+    const onEsc = function (e) {
+      if (e.key === 'Escape') close();
+    };
+    const close = function () {
+      document.removeEventListener('keydown', onEsc);
+      const m = $id('inboxCampaignPickerModal');
+      if (m) m.remove();
+    };
+    document.addEventListener('keydown', onEsc);
+
+    const modal = el('div', {
+      id: 'inboxCampaignPickerModal',
+      style: 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;'
+    });
+    modal.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'inboxCampaignPickerModal') close();
+    });
+
+    const box = el('div', {
+      style: 'background:var(--bg-card,#fff);color:var(--text,#111827);border-radius:14px;width:100%;max-width:560px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.3);overflow:hidden;'
+    });
+    box.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border,#e5e7eb);">' +
+        '<strong style="font-size:15px;">Pilih Campaign</strong>' +
+        '<button type="button" id="inboxCampModalClose" class="btn btn-sm btn-secondary">✕ Tutup</button>' +
+      '</div>' +
+      '<div style="padding:12px 16px;border-bottom:1px solid var(--border,#e5e7eb);display:flex;gap:8px;">' +
+        '<input type="search" id="inboxCampModalSearch" class="form-input" placeholder="Cari nama campaign, device, atau @username..." style="flex:1;" />' +
+        '<button type="button" id="inboxCampModalAll" class="btn btn-sm btn-secondary">Semua Campaign</button>' +
+      '</div>' +
+      '<div id="inboxCampModalList" style="padding:10px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>';
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+
+    const searchEl = box.querySelector('#inboxCampModalSearch');
+    const listEl = box.querySelector('#inboxCampModalList');
+    const closeBtn = box.querySelector('#inboxCampModalClose');
+    const allBtn = box.querySelector('#inboxCampModalAll');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+
+    const selectCampaign = function (c) {
+      const campSel = $id('inbox-campaign');
+      const btnTxt = $id('inbox-campaign-btn-text');
+      const newId = c ? String(c.id || c.campaign_id || '') : '';
+      const label = c ? (c.name || c.title || ('Campaign #' + newId)) : 'Semua Campaign';
+      if (campSel) campSel.value = newId;
+      if (btnTxt) btnTxt.textContent = label;
+
+      // Sinkronkan device otomatis saat memilih campaign milik device tertentu
+      if (c && (c.device_id || c.device_code)) {
+        const devSel = $id('inbox-device');
+        const devTxt = $id('inbox-device-btn-text');
+        const matchedDev = self._devices.find(function (d) {
+          return (c.device_id && String(d.id) === String(c.device_id)) ||
+                 (c.device_code && d.device_code === c.device_code);
+        });
+        if (matchedDev) {
+          if (devSel) devSel.value = String(matchedDev.id);
+          if (devTxt) devTxt.textContent = self._deviceLabel(matchedDev);
+        } else if (c.device_id) {
+          if (devSel) devSel.value = String(c.device_id);
+          if (devTxt) devTxt.textContent = c.device_name || ('Device #' + c.device_id);
+        }
+      }
+
+      close();
+      self._loadChats();
+    };
+
+    if (allBtn) {
+      allBtn.addEventListener('click', function () { selectCampaign(null); });
+    }
+
+    const list = Array.isArray(self._campaigns) ? self._campaigns : [];
+    const renderList = function (q) {
+      const kw = String(q || '').trim().toLowerCase();
+      const filtered = list.filter(function (c) {
+        if (!kw) return true;
+        const txt = [c.name, c.title, c.device_name, c.owner_username, c.id].filter(Boolean).join(' ').toLowerCase();
+        return txt.indexOf(kw) !== -1;
+      });
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="cell-sub" style="padding:16px;text-align:center;">Campaign tidak ditemukan.</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      filtered.forEach(function (c) {
+        const id = c.id || c.campaign_id || '';
+        const title = c.name || c.title || ('Campaign #' + id);
+        const matchedDev = self._devices.find(function (d) {
+          return (c.device_id && String(d.id) === String(c.device_id)) ||
+                 (c.device_code && d.device_code === c.device_code);
+        });
+        const devName = matchedDev ? (matchedDev.name || ('Device #' + matchedDev.id)) : (c.device_name || c.device_code || '');
+        const ownerName = matchedDev && matchedDev.owner_username ? matchedDev.owner_username : (c.owner_username || '');
+        const sub = [devName ? ('Device: ' + devName) : '', ownerName ? ('@' + ownerName) : ''].filter(Boolean).join(' · ');
+        const row = el('button', {
+          type: 'button',
+          class: 'btn',
+          style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;text-align:left;width:100%;border:1px solid var(--border,#e5e7eb);background:var(--bg-2,#f9fafb);border-radius:10px;'
+        }, [
+          el('div', { style: 'min-width:0;' }, [
+            el('div', { style: 'font-weight:700;font-size:13px;', text: title }),
+            sub ? el('div', { class: 'cell-sub mono', text: sub }) : el('span')
+          ]),
+          el('span', { class: 'badge badge-muted', text: '#' + id })
+        ]);
+        row.addEventListener('click', function () { selectCampaign(c); });
         listEl.appendChild(row);
       });
     };
