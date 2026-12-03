@@ -172,7 +172,7 @@ const PageInbox = {
 
       const devSel = $id('inbox-device');
       if (devSel && devRes) {
-        const list = Array.isArray(devRes.devices) ? devRes.devices : (Array.isArray(devRes.data) ? devRes.data : []);
+        const list = Array.isArray(devRes.items) ? devRes.items : (Array.isArray(devRes.devices) ? devRes.devices : (Array.isArray(devRes.data) ? devRes.data : []));
         this._devices = list;
         devSel.innerHTML = '<option value="">Semua Device</option>' + list.map(function (d) {
           const id = d.id || d.device_id || '';
@@ -183,7 +183,7 @@ const PageInbox = {
 
       const campSel = $id('inbox-campaign');
       if (campSel && campRes) {
-        const list = Array.isArray(campRes.campaigns) ? campRes.campaigns : (Array.isArray(campRes.data) ? campRes.data : []);
+        const list = Array.isArray(campRes.items) ? campRes.items : (Array.isArray(campRes.campaigns) ? campRes.campaigns : (Array.isArray(campRes.data) ? campRes.data : []));
         this._campaigns = list;
         campSel.innerHTML = '<option value="">Semua Campaign</option>' + list.map(function (c) {
           const id = c.id || c.campaign_id || '';
