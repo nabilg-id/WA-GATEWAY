@@ -104,6 +104,7 @@ $R->get('/api/v1/inbox/chats', function (array $p): void {
          ) c
          JOIN messages lm ON lm.id = c.last_id
          LEFT JOIN devices d ON d.id = lm.device_id
+         LEFT JOIN users u ON u.id = d.created_by
          LEFT JOIN contacts ct ON ct.jid = lm.chat_jid AND ct.owner_id = COALESCE(d.created_by, 0)
          ORDER BY c.last_at DESC",
         $params

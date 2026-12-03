@@ -240,7 +240,8 @@ const PageInbox = {
     listEl.innerHTML = chats.map(function (c, idx) {
       const chatJid = c.chat_jid || c.remote_jid || '';
       const phone = c.sender_phone || c.phone || c.contact_phone || (chatJid ? chatJid.replace(/@.*/, '') : '');
-      const name = c.sender_name || c.contact_name || c.name || phone || 'Tanpa Nama';
+      const name = c.chat_name || c.sender_name || c.contact_name || c.name || phone || 'Tanpa Nama';
+      const devLabel = (c.device_name || c.device_code || 'Device #' + (c.device_id || '?')) + (c.owner_username ? ' (@' + c.owner_username + ')' : '');
       const preview = c.last_text || c.last_message || c.message || '';
       const time = self._formatTime(c.last_at || c.last_time || c.updated_at || c.created_at || '');
       const isActive = self._activeChat &&
@@ -252,7 +253,7 @@ const PageInbox = {
             '<span class="inbox-chat-name">' + esc(name) + '</span>' +
             '<span class="inbox-chat-time">' + esc(time) + '</span>' +
           '</div>' +
-          '<div class="inbox-chat-sub">' + esc(phone) + '</div>' +
+          '<div class="inbox-chat-sub">' + esc(phone) + ' · ' + esc(devLabel) + '</div>' +
           '<div class="inbox-chat-preview">' + esc(preview) + '</div>' +
         '</button>'
       );
