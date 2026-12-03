@@ -168,27 +168,6 @@ function homeGrid(d) {
         el('div', { class: 'home-quota-val', text: tier === 'DEMO' || tier === 'FREE' ? 'FREE / DEMO' : 'PRO (' + tier + ')' })
       ])
     ]),
-    el('div', { class: 'card home-onboard-card' }, [
-      el('div', { class: 'home-onboard-head' }, [
-        el('strong', { text: 'Langkah memulai' }),
-        el('span', { class: 'cell-sub', text: doneCount + ' dari 3 selesai' })
-      ]),
-      el('div', { class: 'home-onboard-bar' }, [
-        el('div', { class: 'home-onboard-fill', style: 'width:' + pct + '%;' })
-      ]),
-      el('div', { class: 'home-onboard-list' }, steps.map(function (s) {
-        return el('div', { class: 'home-onboard-item' }, [
-          el('div', { class: 'home-onboard-left' }, [
-            el('span', { class: 'home-step-dot' + (s.done ? ' done' : ''), text: s.done ? '✓' : String(s.num) }),
-            el('div', {}, [
-              el('div', { style: 'font-weight:600;font-size:13px;', text: s.title }),
-              el('div', { class: 'cell-sub', text: s.desc })
-            ])
-          ]),
-          el('a', { class: 'btn btn-sm', href: s.href, text: s.btn })
-        ]);
-      }))
-    ]),
     el('div', { class: 'home-kpi-grid' }, kpis.map(function (k) {
       return el('a', { class: 'card home-kpi-card', href: k.href, style: 'text-decoration:none;color:inherit;' }, [
         el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' }, [
