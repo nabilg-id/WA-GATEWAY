@@ -20,7 +20,7 @@ const PageInbox = {
         '<h3>Akses Ditolak</h3>' +
         '<p class="muted" style="margin-top:6px;">Halaman Inbox Chat hanya tersedia untuk Superadmin.</p>' +
         '</div>';
-      return denied;
+      return { node: denied, mount: function () {} };
     }
 
     const wrap = el('div', { class: 'inbox-page' });
@@ -73,11 +73,17 @@ const PageInbox = {
         '</section>' +
       '</div>';
 
-    this._bind(wrap);
-    this._loadFilters();
-    this._loadChats();
-    this._startPolling();
-    return wrap;
+    const self = this;
+    return {
+      node: wrap,
+      mount: function () {
+        self._bind(wrap);
+        self._loadFilters();
+        self._loadChats();
+        self._startPolling();
+        return function () { self.unmount(); };
+      }
+    };
   },
 
   unmount() {
