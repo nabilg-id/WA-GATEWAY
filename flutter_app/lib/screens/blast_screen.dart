@@ -872,6 +872,8 @@ class _DetailSheetState extends State<_DetailSheet> {
     final c = widget.campaign;
     final from = _total == 0 ? 0 : _offset + 1;
     final to = _offset + _rows.length;
+    final hasPendingUpgrade = _rows.any((r) => '${r['send_status']}' == 'pending_upgrade');
+    final hasPro = ApiService().currentUser?.hasProAccess == true;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.9,
@@ -898,6 +900,18 @@ class _DetailSheetState extends State<_DetailSheet> {
                 },
                 style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
                 child: const Text('Hentikan'),
+              ),
+            if (hasPendingUpgrade && hasPro)
+              FilledButton(
+                onPressed: () async {
+                  final res = await ApiService().releasePendingBlast(c.id);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(res.ok ? 'Pesan tertunda dijadwalkan untuk dikirim.' : (res.error ?? 'Gagal')),
+                  ));
+                  if (res.ok) await _load(offset: _offset);
+                },
+                child: const Text('Kirim Sekarang / Jadwalkan Ulang'),
               ),
           ]),
           const SizedBox(height: 12),
@@ -976,7 +990,8 @@ class _DetailSheetState extends State<_DetailSheet> {
   }
 
   Widget _recipientRow(Map<String, dynamic> r) {
-    final replied = '${r['has_replied']}' == '1';
+    final replied = r['replied'] == true || '${r['has_replied']}' == '1';
+    final replyText = (r['reply_text'] ?? r['last_reply_text'] ?? '').toString();
     final forwarded = '${r['forwarded_to_owner']}' == '1';
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -993,9 +1008,12 @@ class _DetailSheetState extends State<_DetailSheet> {
             Text((r['send_status'] ?? 'pending').toString(), style: const TextStyle(fontSize: 12)),
             if ((r['send_error'] ?? '').toString().isNotEmpty)
               Text('${r['send_error']}', style: const TextStyle(fontSize: 11, color: Colors.red)),
+            const SizedBox(height: 4),
             if (replied) ...[
-              const SizedBox(height: 4),
-              Text((r['last_reply_text'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+              Text('Membalas: $replyText',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Colors.green, fontWeight: FontWeight.w500)),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -1003,7 +1021,8 @@ class _DetailSheetState extends State<_DetailSheet> {
                   child: Text(forwarded ? 'Diteruskan' : 'Teruskan'),
                 ),
               ),
-            ],
+            ] else
+              const Text('Belum membalas', style: TextStyle(fontSize: 12, color: Colors.grey)),
           ],
         ),
       ),
@@ -1255,10 +1274,26 @@ class _BlastFormState extends State<_BlastForm> {
     if (res.ok) {
       final d = res.data as Map<String, dynamic>? ?? {};
       final skipped = int.tryParse('${d['skipped'] ?? 0}') ?? 0;
+      final pendingUpgrade = int.tryParse('${d['pending_upgrade_count'] ?? 0}') ?? 0;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('"${d['name'] ?? ''}" dijadwalkan untuk ${d['total_contacts'] ?? recipients.length} nomor'
             '${skipped > 0 ? ', $skipped nomor dilewati (tidak valid, dobel, atau blacklist)' : ''}.'),
       ));
+      if (pendingUpgrade > 0) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Peringatan'),
+            content: const Text(
+              'Sebagian pesan tertunda (pending) karena limit paket Free. Upgrade ke PRO untuk mengirim sisanya.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+            ],
+          ),
+        );
+      }
+      if (!mounted) return;
       Navigator.pop(context, true);
     } else {
       _fail(res.error ?? 'Gagal membuat blast');
