@@ -36,10 +36,10 @@ const PageInbox = {
       '<div class="card inbox-topbar">' +
         '<div class="card-body inbox-topbar-row">' +
           '<div class="inbox-filter-group">' +
-            '<label class="form-label" for="inbox-device">Device</label>' +
-            '<select id="inbox-device" class="form-input">' +
-              '<option value="">Semua Device</option>' +
-            '</select>' +
+            '<label class="form-label" for="inbox-device-search">Device (Cari Nama / Nomor / @User)</label>' +
+            '<input id="inbox-device-search" class="form-input" list="inbox-device-list" placeholder="Semua Device (ketik untuk cari)..." autocomplete="off" />' +
+            '<datalist id="inbox-device-list"></datalist>' +
+            '<input type="hidden" id="inbox-device" value="" />' +
           '</div>' +
           '<div class="inbox-filter-group">' +
             '<label class="form-label" for="inbox-campaign">Campaign</label>' +
@@ -173,38 +173,56 @@ const PageInbox = {
     }, 2500);
   },
 
+  _deviceLabel(d) {
+    const id = d.id || d.device_id || '';
+    const name = d.name || ('Device #' + id);
+    const phone = d.phone_number ? ' · ' + d.phone_number : '';
+    const owner = d.owner_username ? ' · @' + d.owner_username : '';
+    return name + phone + owner;
+  },
+
+  async _loadCampaigns(deviceId) {
+    const campSel = $id('inbox-campaign');
+    if (!campSel) return;
+    const qs = deviceId ? ('?device_id=' + encodeURIComponent(deviceId)) : '';
+    const campRes = await Api.get('/inbox/campaigns' + qs).catch(function () { return null; });
+    if (campRes) {
+      const list = Array.isArray(campRes.items) ? campRes.items : (Array.isArray(campRes.campaigns) ? campRes.campaigns : (Array.isArray(campRes.data) ? campRes.data : []));
+      this._campaigns = list;
+      campSel.innerHTML = '<option value="">Semua Campaign</option>' + list.map(function (c) {
+        const id = c.id || c.campaign_id || '';
+        const label = c.name || c.title || ('Campaign #' + id);
+        return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
+      }).join('');
+    }
+  },
+
   async _loadFilters() {
     try {
-      const [devRes, campRes] = await Promise.all([
-        Api.get('/inbox/devices').catch(function () { return null; }),
-        Api.get('/inbox/campaigns').catch(function () { return null; })
-      ]);
-
+      const presetId = window._inboxPresetDeviceId || '';
+      const devRes = await Api.get('/inbox/devices').catch(function () { return null; });
+      const devListEl = $id('inbox-device-list');
+      const devSearchEl = $id('inbox-device-search');
       const devSel = $id('inbox-device');
-      if (devSel && devRes) {
+      if (devRes) {
         const list = Array.isArray(devRes.items) ? devRes.items : (Array.isArray(devRes.devices) ? devRes.devices : (Array.isArray(devRes.data) ? devRes.data : []));
         this._devices = list;
-        devSel.innerHTML = '<option value="">Semua Device</option>' + list.map(function (d) {
-          const id = d.id || d.device_id || '';
-          const label = d.name || d.phone || d.label || ('Device #' + id);
-          return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
-        }).join('');
-        if (window._inboxPresetDeviceId) {
-          devSel.value = window._inboxPresetDeviceId;
+        const self = this;
+        if (devListEl) {
+          devListEl.innerHTML = list.map(function (d) {
+            return '<option value="' + esc(self._deviceLabel(d)) + '"></option>';
+          }).join('');
+        }
+        if (presetId && devSel) {
+          devSel.value = presetId;
           window._inboxPresetDeviceId = '';
-          this._loadChats();
+          const matched = list.find(function (d) { return String(d.id) === String(presetId); });
+          if (matched && devSearchEl) devSearchEl.value = self._deviceLabel(matched);
         }
       }
-
-      const campSel = $id('inbox-campaign');
-      if (campSel && campRes) {
-        const list = Array.isArray(campRes.items) ? campRes.items : (Array.isArray(campRes.campaigns) ? campRes.campaigns : (Array.isArray(campRes.data) ? campRes.data : []));
-        this._campaigns = list;
-        campSel.innerHTML = '<option value="">Semua Campaign</option>' + list.map(function (c) {
-          const id = c.id || c.campaign_id || '';
-          const label = c.name || c.title || ('Campaign #' + id);
-          return '<option value="' + esc(String(id)) + '">' + esc(label) + '</option>';
-        }).join('');
+      await this._loadCampaigns(devSel ? devSel.value : '');
+      if (presetId) {
+        this._loadChats();
       }
     } catch (e) {
       // Abaikan error filter awal agar daftar chat tetap bisa dimuat
