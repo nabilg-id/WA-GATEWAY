@@ -258,9 +258,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFCD34D), size: 26),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Paket Free: Maksimal 10 pesan, 1 device, & 1 staf. Upgrade ke PRO untuk kuota lebih besar!',
+                      'misc.free_banner_limit'.tr(),
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
@@ -690,7 +690,7 @@ class _EcosystemPromoCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Ekosistem & Tools WA-Blast',
+                  'misc.ecosystem_title'.tr(),
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800,

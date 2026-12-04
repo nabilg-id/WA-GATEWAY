@@ -840,6 +840,8 @@
     "enter_wa_first": "Please enter WhatsApp number first",
     "pairing_code_failed": "Failed to generate pairing code",
     "device_connected": "Device {} is now connected to WhatsApp!",
-    "unlimited_messages": "Unlimited Messages"
+    "unlimited_messages": "Unlimited Messages",
+    "free_banner_limit": "Free Plan: Max 10 messages, 1 device, & 1 staff. Upgrade to PRO for higher quota!",
+    "ecosystem_title": "WA-Blast Ecosystem & Tools"
   }
 }
