@@ -779,6 +779,38 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
       el('div', { id: 'auditTable' }, loadingState('Memuat audit log...'))
     ], []);
 
+    const inboxVisEnabled = String(settings.INBOX_ENABLED_FOR_USERS || '0') === '1';
+    const inboxVisCard = settingModal('inbox_visibility', 'Fitur Inbox Chat User',
+      'Aktifkan atau nonaktifkan menu Inbox Chat untuk user biasa (default: hanya Superadmin).',
+      [
+        el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--border,#e5e7eb);border-radius:10px;' }, [
+          el('div', {}, [
+            el('div', { style: 'font-weight:700;font-size:13px;', text: 'Tampilkan Inbox Chat ke User' }),
+            el('div', { id: 'inboxVisStatusText', class: 'help', text: inboxVisEnabled ? 'Status: Aktif (User biasa bisa mengakses Inbox Chat)' : 'Status: Nonaktif (Hanya Superadmin)' })
+          ]),
+          el('button', {
+            type: 'button',
+            id: 'btnToggleInboxVis',
+            class: inboxVisEnabled ? 'btn btn-sm btn-danger' : 'btn btn-sm btn-primary',
+            text: inboxVisEnabled ? 'Nonaktifkan untuk User' : 'Aktifkan untuk User',
+            onclick: function () {
+              const btn = this;
+              const nextVal = btn.textContent.indexOf('Aktifkan') !== -1;
+              btn.disabled = true;
+              Api.post('/settings/inbox-visibility', { enabled: nextVal }).then(function (res) {
+                const on = !!(res && res.enabled);
+                window._inboxEnabledForUsers = on;
+                btn.className = on ? 'btn btn-sm btn-danger' : 'btn btn-sm btn-primary';
+                btn.textContent = on ? 'Nonaktifkan untuk User' : 'Aktifkan untuk User';
+                const st = $id('inboxVisStatusText');
+                if (st) st.textContent = on ? 'Status: Aktif (User biasa bisa mengakses Inbox Chat)' : 'Status: Nonaktif (Hanya Superadmin)';
+                Toast.ok(on ? 'Inbox Chat diaktifkan untuk user.' : 'Inbox Chat dinonaktifkan untuk user.');
+              }).catch(Toast.apiError).finally(function () { btn.disabled = false; });
+            }
+          })
+        ])
+      ], []);
+
     /* ---------- Paywuz Payment Gateway (Khusus Superadmin) ---------- */
     const pricingCard = settingModal('pricing', 'Tarif Paket & Kupon Promo',
       'Atur harga asli, harga coret (gimmick), dan kode kupon promo yang tersinkron ke landing page, web, dan mobile app.',
@@ -954,7 +986,7 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
     }
     const sections = [
       accountCard, ownerCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
-      pricingCard, paywuzCard, sessionBackupCard, opsCard, auditCard,
+      inboxVisCard, pricingCard, paywuzCard, sessionBackupCard, opsCard, auditCard,
     ];
     const node = el('div', {}, [
       el('div', { class: 'grid setting-grid' }, sections.filter(function (s) {

@@ -634,7 +634,7 @@ class _BlastScreenState extends State<BlastScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              blast.isFiltered ? 'Tidak ada blast yang cocok dengan filter' : 'Belum ada blast & schedule',
+              blast.isFiltered ? 'misc.no_blast_match'.tr() : 'misc.no_blast_yet'.tr(),
               textAlign: TextAlign.center,
             ),
           ),
@@ -894,7 +894,7 @@ class _DetailSheetState extends State<_DetailSheet> {
                   final res = await ApiService().cancelBlast(c.id);
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(res.ok ? 'Blast dihentikan.' : (res.error ?? 'Gagal')),
+                    content: Text(res.ok ? 'misc.blast_stopped'.tr() : (res.error ?? 'misc.failed'.tr())),
                   ));
                   if (res.ok) Navigator.pop(context);
                 },

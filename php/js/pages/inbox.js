@@ -21,7 +21,7 @@ const PageInbox = {
 
   render() {
     const user = typeof WagwStore !== 'undefined' ? WagwStore.user : null;
-    if (!user || user.role !== 'superadmin') {
+    if (!user || (user.role !== 'superadmin' && window._inboxEnabledForUsers !== true)) {
       const denied = el('div', { class: 'card' });
       denied.innerHTML =
         '<div class="card-body" style="text-align:center;padding:32px;">' +

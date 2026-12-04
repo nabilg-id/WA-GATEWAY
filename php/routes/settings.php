@@ -182,7 +182,9 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
     $devItems = Db::fetchAll(
         "SELECT d.id, d.name, d.device_code, d.phone_number, d.status, d.last_seen_at,
                 u.username AS owner_username, u.full_name AS owner_name,
-                (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out' AND DATE(m.created_at) = CURDATE()) AS sent_today
+                (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out' AND DATE(m.created_at) = CURDATE()) AS sent_today,
+                (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'out') AS messages_sent,
+                (SELECT COUNT(*) FROM messages m WHERE m.device_id = d.id AND m.direction = 'in') AS messages_received
            FROM devices d
            LEFT JOIN users u ON u.id = d.created_by
           WHERE d.deleted_at IS NULL
@@ -262,4 +264,20 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
         'device_items'       => $devItems,
         'chart_7d'           => $days,
     ]);
+});
+
+$R->get('/api/v1/settings/inbox-visibility', function (array $p): void {
+    Auth::requireAuth();
+    ApiResponse::ok([
+        'enabled' => Settings::get('INBOX_ENABLED_FOR_USERS', '0') === '1',
+    ]);
+});
+
+$R->post('/api/v1/settings/inbox-visibility', function (array $p): void {
+    Auth::requireSuperAdmin();
+    $b = Validate::jsonBody();
+    $enabled = !empty($b['enabled']);
+    Settings::set('INBOX_ENABLED_FOR_USERS', $enabled ? '1' : '0');
+    Audit::log('settings.inbox_visibility', 'settings', 'INBOX_ENABLED_FOR_USERS', ['enabled' => $enabled]);
+    ApiResponse::ok(['enabled' => $enabled]);
 });

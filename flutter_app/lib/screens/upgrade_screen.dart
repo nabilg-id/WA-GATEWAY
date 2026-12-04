@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -526,7 +527,7 @@ class _UpgradeScreenState extends State<UpgradeScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _buildFilterChip('all', 'Semua', isDark, emerald),
+                      _buildFilterChip('all', 'misc.all'.tr(), isDark, emerald),
                       const SizedBox(width: 8),
                       if (_qrisEnabled) ...[
                         _buildFilterChip('qris', 'QRIS / E-Wallet', isDark, emerald),
@@ -1086,7 +1087,7 @@ class _InvoicePaymentSheetState extends State<_InvoicePaymentSheet> {
                 TextButton(
                   onPressed: _cancelling ? null : _cancelInvoice,
                   child: Text(
-                    _cancelling ? 'Membatalkan...' : 'Batalkan & Ganti Metode Pembayaran',
+                    _cancelling ? 'misc.cancelling'.tr() : 'misc.cancel_and_change_method'.tr(),
                     style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -1188,7 +1189,7 @@ class _BillingHistorySheetState extends State<_BillingHistorySheet> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _items.isEmpty
-                    ? Center(child: Text('Belum ada riwayat transaksi.', style: TextStyle(color: textSub)))
+                    ? Center(child: Text('misc.no_tx_history'.tr(), style: TextStyle(color: textSub)))
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
                         itemCount: _items.length,
@@ -1289,7 +1290,7 @@ class _BillingHistorySheetState extends State<_BillingHistorySheet> {
                                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                       ),
-                                      child: Text(isBusy ? '...' : 'Batalkan', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                      child: Text(isBusy ? '...' : 'misc.cancel'.tr(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                                     ),
                                   ],
                                 ),

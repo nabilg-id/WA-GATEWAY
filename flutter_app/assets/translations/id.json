@@ -823,5 +823,23 @@
     "pro_trial": "Free Trial Pro ({} Hari)",
     "pro": "Paket Pro",
     "free": "Free"
+  },
+  "misc": {
+    "cancel": "Batal",
+    "save": "Simpan",
+    "close": "Tutup",
+    "all": "Semua",
+    "failed": "Gagal",
+    "ready_to_blast": "Siap Melakukan Blast Pesan",
+    "no_tx_history": "Belum ada riwayat transaksi.",
+    "cancelling": "Membatalkan...",
+    "cancel_and_change_method": "Batalkan & Ganti Metode Pembayaran",
+    "no_blast_match": "Tidak ada blast yang cocok dengan filter",
+    "no_blast_yet": "Belum ada blast & schedule",
+    "blast_stopped": "Blast dihentikan.",
+    "enter_wa_first": "Masukkan nomor WhatsApp terlebih dahulu",
+    "pairing_code_failed": "Gagal membuat kode pairing",
+    "device_connected": "Perangkat {} berhasil terhubung ke WhatsApp!",
+    "unlimited_messages": "Unlimited Pesan"
   }
 }

@@ -1127,6 +1127,9 @@ class ApiService {
   Future<({bool ok, String? error, dynamic data})> cancelBlast(int id) =>
       _write('POST', '/api/v1/blast/campaigns/$id/cancel');
 
+  Future<({bool ok, String? error, dynamic data})> releasePendingBlast(int id) =>
+      _write('POST', '/api/v1/blast/$id/release-pending');
+
   /// Nomor tujuan kampanye (detail modal). Sama dengan Api.blastRecipients di blast.js.
   Future<({List<Map<String, dynamic>> items, int total})> getBlastRecipients(int campaignId,
       {int limit = 20, int offset = 0}) async {

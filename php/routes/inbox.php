@@ -176,6 +176,16 @@ $R->post('/api/v1/inbox/send', function (array $p): void {
         ApiResponse::validation(['fields' => ['text' => 'Pesan maksimal 4096 karakter.']]);
     }
 
+    $totalQuota = RateLimit::checkTotalQuota($user);
+    if (!$totalQuota['allowed']) {
+        ApiResponse::fail((string) ($totalQuota['reason'] ?? 'Kuota paket Demo/Free habis.'), 403, ['upgrade_required' => true]);
+    }
+
+    $quota = RateLimit::checkSendQuota((string) $device['device_code']);
+    if (!$quota['allowed']) {
+        ApiResponse::tooManyRequests((string) ($quota['reason'] ?? 'Kuota paket Demo/Free habis.'), (int) ($quota['retry_after'] ?? 60));
+    }
+
     $targetPhone = Validate::normalizePhone($jid) ?: preg_replace('/@.*/', '', $jid);
     $sentViaApi = false;
     if (function_exists('curl_init')) {

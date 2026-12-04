@@ -1227,7 +1227,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Perangkat ${widget.device.name} berhasil terhubung ke WhatsApp!',
+                  'misc.device_connected'.tr(args: [widget.device.name]),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
@@ -1280,7 +1280,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
   Future<void> _requestPairingCode() async {
     final phone = _phoneCtrl.text.trim();
     if (phone.isEmpty) {
-      setState(() => _pairingError = 'Masukkan nomor WhatsApp terlebih dahulu');
+      setState(() => _pairingError = 'misc.enter_wa_first'.tr());
       return;
     }
 
@@ -1338,7 +1338,7 @@ class _ConnectDeviceSheetState extends State<_ConnectDeviceSheet> with TickerPro
       }
     } else {
       setState(() {
-        _pairingError = res['error'] ?? 'Gagal membuat kode pairing';
+        _pairingError = res['error'] ?? 'misc.pairing_code_failed'.tr();
         _isPairingLoading = false;
       });
     }

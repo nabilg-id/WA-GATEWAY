@@ -211,7 +211,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text('misc.cancel'.tr()),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -230,7 +230,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   }
                 }
               },
-              child: const Text('Simpan'),
+              child: Text('misc.save'.tr()),
             ),
           ],
         );

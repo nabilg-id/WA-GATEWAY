@@ -823,5 +823,23 @@
     "pro_trial": "Pro Trial ({} Days)",
     "pro": "Pro Plan",
     "free": "Free"
+  },
+  "misc": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close",
+    "all": "All",
+    "failed": "Failed",
+    "ready_to_blast": "Ready to Blast Messages",
+    "no_tx_history": "No transaction history yet.",
+    "cancelling": "Cancelling...",
+    "cancel_and_change_method": "Cancel & Change Payment Method",
+    "no_blast_match": "No blast matches the filter",
+    "no_blast_yet": "No blast & schedule yet",
+    "blast_stopped": "Blast stopped.",
+    "enter_wa_first": "Please enter WhatsApp number first",
+    "pairing_code_failed": "Failed to generate pairing code",
+    "device_connected": "Device {} is now connected to WhatsApp!",
+    "unlimited_messages": "Unlimited Messages"
   }
 }

@@ -229,6 +229,23 @@ final class ScheduleRepo
                 continue;
             }
 
+            $ownerUser = $owner > 0 ? Repo::users()->findById($owner) : null;
+            if ($ownerUser !== null) {
+                $totalQuota = RateLimit::checkTotalQuota($ownerUser);
+                if (!$totalQuota['allowed']) {
+                    $this->markResult($id, false, (string) ($totalQuota['reason'] ?? 'Kuota paket Demo/Free habis.'));
+                    $stats['failed']++;
+                    continue;
+                }
+            }
+
+            $quota = RateLimit::checkSendQuota($code);
+            if (!$quota['allowed']) {
+                $this->markResult($id, false, (string) ($quota['reason'] ?? 'Kuota paket Demo/Free habis.'));
+                $stats['failed']++;
+                continue;
+            }
+
             $wait = 0;
             $why  = '';
             $cMin = (int) Db::fetchValue(

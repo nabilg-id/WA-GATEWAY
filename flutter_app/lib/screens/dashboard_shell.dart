@@ -189,7 +189,7 @@ class _DashboardShellState extends State<DashboardShell> with SingleTickerProvid
                       child: const Icon(Icons.check, size: 14, color: Colors.white),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -230,12 +230,12 @@ class _DashboardShellState extends State<DashboardShell> with SingleTickerProvid
                       child: const Icon(Icons.campaign_rounded, size: 14, color: Colors.white),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Siap Melakukan Blast Pesan',
+                            'misc.ready_to_blast'.tr(),
                             style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                           ),
                           SizedBox(height: 2),
@@ -260,9 +260,9 @@ class _DashboardShellState extends State<DashboardShell> with SingleTickerProvid
                       color: primary,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Text(
-                        'Tutup',
+                        'misc.close'.tr(),
                         style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                       ),
                     ),

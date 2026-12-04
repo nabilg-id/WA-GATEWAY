@@ -758,20 +758,30 @@ PageHome.renderSuperadmin = function () {
             el('div', { class: 'cell-sub', style: 'color:#0284c7;font-weight:600;', text: 'Pemilik: ' + ownerTxt }),
             el('div', { class: 'cell-sub', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' }, [
               el('span', { text: dv.last_seen_at ? ('Aktif ' + fmtAgo(dv.last_seen_at)) : 'Belum pernah aktif' }),
-              el('button', {
-                type: 'button',
-                class: 'link-btn',
-                style: 'font-size:inherit;padding:0;color:var(--accent);font-weight:700;',
-                onclick: function () { PageHome.openDeviceMessagesModal(dv); }
-              }, fmtNum(dv.sent_today || 0) + ' kirim hari ini')
+              el('span', {
+                style: 'font-size:inherit;color:var(--accent);font-weight:700;',
+                text: fmtNum(dv.sent_today || 0) + ' keluar hari ini'
+              })
             ]),
-            el('div', { style: 'margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;' }, [
-              el('button', {
-                type: 'button',
-                class: 'btn btn-sm',
-                style: 'padding:2px 8px;font-size:11px;',
-                text: 'Pesan',
-                onclick: function () { PageHome.openDeviceMessagesModal(dv); }
+            el('div', { style: 'margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center;' }, [
+              el('span', {
+                role: 'button',
+                tabindex: '0',
+                style: 'font-size:11px;font-weight:600;color:var(--primary,#16a34a);cursor:pointer;',
+                text: (Number(dv.messages_sent || 0) + ' keluar'),
+                onmouseenter: function () { this.style.textDecoration = 'underline'; },
+                onmouseleave: function () { this.style.textDecoration = 'none'; },
+                onclick: function () { PageHome.openDeviceMessagesModal(dv, 'out'); }
+              }),
+              el('span', { style: 'font-size:11px;color:var(--text-muted,#94a3b8);', text: '·' }),
+              el('span', {
+                role: 'button',
+                tabindex: '0',
+                style: 'font-size:11px;font-weight:600;color:var(--primary,#16a34a);cursor:pointer;',
+                text: (Number(dv.messages_received || 0) + ' masuk'),
+                onmouseenter: function () { this.style.textDecoration = 'underline'; },
+                onmouseleave: function () { this.style.textDecoration = 'none'; },
+                onclick: function () { PageHome.openDeviceMessagesModal(dv, 'in'); }
               }),
               el('button', {
                 type: 'button',
@@ -1485,73 +1495,72 @@ PageHome.openUserFullModal = function (u) {
 };
 
 
-PageHome.openDeviceMessagesModal = function (dv) {
+PageHome.openDeviceMessagesModal = function (dv, initialDir) {
   if (!dv || !dv.id) return;
   let offset = 0;
-  let dirFilter = 'out';
-  const limit = 25;
-  const wrap = el('div', { style: 'min-height:200px;' });
+  const dirFilter = initialDir === 'in' ? 'in' : 'out';
+  const limit = 20;
+  const listEl = el('div', { style: 'max-height:58vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;' });
+  const pagerEl = el('div', { style: 'margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;' });
 
   function load() {
-    clear(wrap);
-    wrap.appendChild(el('div', { style: 'display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;' }, [
-      ['out', 'Pesan Keluar'],
-      ['in', 'Pesan Masuk']
-    ].map(function (t) {
-      return el('button', {
-        type: 'button',
-        class: dirFilter === t[0] ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary',
-        text: t[1],
-        onclick: function () { dirFilter = t[0]; offset = 0; load(); }
-      });
-    })));
-    const listBox = el('div', {}, el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
-    wrap.appendChild(listBox);
+    clear(listEl);
+    clear(pagerEl);
+    listEl.appendChild(el('div', { class: 'cell-sub', text: 'Memuat pesan...' }));
 
     Api.get('/devices/' + encodeURIComponent(dv.id) + '/messages?direction=' + encodeURIComponent(dirFilter) + '&limit=' + limit + '&offset=' + offset).then(function (res) {
-      clear(listBox);
+      clear(listEl);
+      clear(pagerEl);
       const items = (res && res.items) ? res.items : [];
       const total = (res && res.total) ? res.total : 0;
       if (!items.length) {
-        listBox.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan pada tab ini.' }));
+        listEl.appendChild(el('div', { class: 'cell-sub', text: 'Belum ada pesan di device ini.' }));
         return;
       }
-      const rows = items.map(function (m) {
+      items.forEach(function (m) {
         const peer = m.sender_phone || (m.chat_jid || '').replace(/@.*/, '') || '-';
         const txt = String(m.body || m.message || m.text || m.message_text || '(kosong / media)');
-        return el('tr', {}, [
-          el('td', { 'data-label': 'Waktu', text: m.created_at || '-' }),
-          el('td', { 'data-label': 'Nomor', class: 'mono', text: peer }),
-          el('td', { 'data-label': 'Pesan', style: 'white-space:pre-wrap;word-break:break-word;max-width:420px;', text: txt }),
-          el('td', { 'data-label': 'Status' }, statusBadge(m.status || 'sent'))
-        ]);
+        const dirLabel = dirFilter === 'in' ? 'Masuk' : 'Keluar';
+        listEl.appendChild(el('div', {
+          style: 'border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:10px 12px;background:var(--bg-card,#fff);'
+        }, [
+          el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-muted,#6b7280);margin-bottom:4px;' }, [
+            el('span', { class: 'mono', text: dirLabel + ' · ' + peer + ' · ' + (m.source || 'manual') }),
+            el('span', { text: (m.created_at || '-') + ' · ' + (m.status || (dirFilter === 'in' ? 'received' : 'sent')) })
+          ]),
+          el('div', { style: 'font-size:12.5px;white-space:pre-wrap;word-break:break-word;', text: txt })
+        ]));
       });
-      listBox.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, [
-        el('thead', {}, el('tr', {}, [
-          el('th', {}, 'Waktu'), el('th', {}, 'Nomor'), el('th', {}, 'Pesan'), el('th', {}, 'Status')
-        ])),
-        el('tbody', {}, rows)
-      ])));
-      if (typeof pagerBar === 'function') {
-        listBox.appendChild(pagerBar({
-          total: total, limit: limit, offset: offset,
-          onChange: function (p) { offset = p.offset; load(); }
-        }));
+      pagerEl.appendChild(el('span', { class: 'cell-sub', text: (offset + 1) + '-' + Math.min(offset + items.length, total) + ' dari ' + total }));
+      if (offset + limit < total || offset > 0) {
+        const btns = el('div', { style: 'display:flex;gap:6px;' });
+        if (offset > 0) {
+          btns.appendChild(el('button', {
+            type: 'button', class: 'btn btn-sm', text: 'Sebelumnya',
+            onclick: function () { offset = Math.max(0, offset - limit); load(); }
+          }));
+        }
+        if (offset + limit < total) {
+          btns.appendChild(el('button', {
+            type: 'button', class: 'btn btn-sm', text: 'Berikutnya',
+            onclick: function () { offset += limit; load(); }
+          }));
+        }
+        pagerEl.appendChild(btns);
       }
     }).catch(function (err) {
-      clear(listBox);
-      listBox.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat pesan.' }));
+      clear(listEl);
+      listEl.appendChild(el('div', { class: 'cell-sub', text: (err && err.message) ? err.message : 'Gagal memuat pesan.' }));
     });
   }
 
-  PageHome.openSuperadminModal('Pesan Device - ' + (dv.name || dv.device_code || ('#' + dv.id)), {
-    render: function () {
-      return {
-        node: wrap,
-        mount: function () { load(); }
-      };
-    }
+  confirmDialog({
+    title: (dirFilter === 'in' ? 'Pesan Masuk: ' : 'Pesan Keluar: ') + (dv.name || dv.device_code || ('#' + dv.id)),
+    wide: true,
+    body: el('div', {}, [listEl, pagerEl]),
+    okText: 'Tutup'
   });
+  load();
 };
 
 PageHome.openDeviceFullModal = function (dv) {
