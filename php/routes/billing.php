@@ -302,6 +302,10 @@ $R->get('/api/v1/billing/status/{orderId}', function (array $p): void {
     // Hanya pemilik invoice atau superadmin yang boleh cek status
     $isOwner = (int) $inv['user_id'] === (int) $user['id'];
     $isSuper = ($user['role'] ?? '') === 'superadmin';
+
+    Db::query(
+        "UPDATE invoices SET status = 'expired' WHERE status = 'pending' AND created_at < DATE_SUB(NOW(), INTERVAL 24 HOUR)"
+    );
     if (!$isOwner && !$isSuper) {
         ApiResponse::forbidden('Bukan invoice milik akun Anda');
     }
@@ -372,6 +376,10 @@ $R->get('/api/v1/billing/history', function (array $p): void {
     $user = Auth::require();
     $userId = (int) $user['id'];
     $isSuper = ($user['role'] ?? '') === 'superadmin';
+
+    Db::query(
+        "UPDATE invoices SET status = 'expired' WHERE status = 'pending' AND created_at < DATE_SUB(NOW(), INTERVAL 24 HOUR)"
+    );
 
     if ($isSuper) {
         $rows = Db::fetchAll(

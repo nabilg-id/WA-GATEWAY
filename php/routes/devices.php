@@ -748,6 +748,71 @@ $R->post('/api/v1/devices/{id}/disconnect', function (array $p): void {
     ]);
 });
 
+$R->post('/api/v1/devices/{id}/send-promo', function (array $p): void {
+    $actor = Auth::requireSuperAdmin();
+    $device = Repo::devices()->findById((int) ($p['id'] ?? 0));
+    if (!$device) {
+        ApiResponse::notFound('Device tidak ditemukan.');
+    }
+
+    $b = Validate::jsonBody();
+    $message = trim((string) ($b['message'] ?? ''));
+    if ($message === '' || mb_strlen($message) > 2000) {
+        ApiResponse::validation(['fields' => ['message' => 'Pesan promo wajib diisi (maks 2000 karakter).']]);
+    }
+    $shouldDisconnect = !empty($b['disconnect']);
+
+    $targetPhone = Validate::normalizePhone((string) ($device['phone_number'] ?? ''));
+    if (!$targetPhone && !empty($device['created_by'])) {
+        $owner = Repo::users()->findById((int) $device['created_by']);
+        $targetPhone = Validate::normalizePhone((string) ($owner['phone'] ?? ''));
+    }
+    if (!$targetPhone) {
+        ApiResponse::fail('Nomor WhatsApp tujuan tidak ditemukan pada device maupun pemiliknya.', 422);
+    }
+
+    $senderCode = 'device_1785571975808';
+    $senderDev = Repo::devices()->findByCode($senderCode);
+    if (!$senderDev || ($senderDev['status'] ?? '') !== 'connected') {
+        $senderCode = (string) $device['device_code'];
+    }
+
+    $queueId = Repo::queue()->enqueue([
+        'device_code'  => $senderCode,
+        'target_jid'   => $targetPhone . '@s.whatsapp.net',
+        'target_phone' => $targetPhone,
+        'text'         => $message,
+        'source'       => 'manual',
+        'priority'     => 10,
+        'created_by'   => (int) $actor['id'],
+    ]);
+
+    if ($shouldDisconnect) {
+        Repo::commands()->enqueue((string) $device['device_code'], 'delete_session', [
+            'requested_by' => 'superadmin',
+        ]);
+        Repo::devices()->update((int) $device['id'], [
+            'status'              => 'disconnected',
+            'gateway_status_note' => 'Dinonaktifkan oleh Superadmin',
+        ]);
+    }
+
+    Audit::log('device.promo_sent', 'devices', (string) $device['id'], [
+        'device_code'  => $device['device_code'],
+        'target_phone' => $targetPhone,
+        'queue_id'     => $queueId,
+        'disconnected' => $shouldDisconnect,
+    ]);
+
+    ApiResponse::ok([
+        'sent'         => true,
+        'queue_id'     => $queueId,
+        'target_phone' => $targetPhone,
+        'disconnected' => $shouldDisconnect,
+        'message'      => 'Pesan promo berhasil dikirim ke ' . $targetPhone . ($shouldDisconnect ? ' dan device diputuskan.' : '.'),
+    ]);
+});
+
 $R->get('/api/v1/devices/{id}/pairing-code', function (array $p): void {
     $user = Auth::require();
     $device = Repo::devices()->findById($p['id']);

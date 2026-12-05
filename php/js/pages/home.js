@@ -478,6 +478,7 @@ PageHome.renderSuperadmin = function () {
   const totalUsers = all.length;
   const activeUsers = all.filter(function (u) { return u.status !== 'disabled'; }).length;
   const proUsers = all.filter(function (u) {
+    if (String(u.role || '').toLowerCase() === 'superadmin') return false;
     const t = String(u.subscription_tier || '').toLowerCase();
     return t === 'pro' || t === 'monthly' || t === 'yearly' || t === 'lifetime';
   }).length;
@@ -804,6 +805,13 @@ PageHome.renderSuperadmin = function () {
                 text: 'Detail Full',
                 onclick: function () { PageHome.openDeviceFullModal(dv); }
               }),
+              isOnline ? el('button', {
+                type: 'button',
+                class: 'btn btn-sm btn-primary',
+                style: 'padding:2px 8px;font-size:11px;',
+                text: 'Kirim Promo',
+                onclick: function () { PageHome.openDevicePromoModal(dv); }
+              }) : null,
               isOnline ? el('button', {
                 type: 'button',
                 class: 'btn btn-sm btn-danger',
@@ -1610,4 +1618,81 @@ const PageSuperadmin = {
       }
     };
   }
+};
+
+PageHome.openDevicePromoModal = function (dv) {
+  if (!dv || !dv.id) return;
+  const tplSelect = el('select', { class: 'form-input', style: 'width:100%;margin-bottom:10px;' }, [
+    el('option', { value: 'promo', text: 'Template: Promo Diskon Upgrade PRO' }),
+    el('option', { value: 'inactive', text: 'Template: Peringatan 7 Hari Tidak Aktif' }),
+    el('option', { value: 'custom', text: 'Custom (Tulis Pesan Sendiri)' })
+  ]);
+  const couponSelect = el('select', { class: 'form-input', style: 'width:100%;margin-bottom:10px;' }, [
+    el('option', { value: '', text: '-- Tanpa Kode Kupon Paywuz --' })
+  ]);
+  const msgArea = el('textarea', {
+    class: 'form-input',
+    rows: '6',
+    style: 'width:100%;resize:vertical;margin-bottom:10px;',
+    placeholder: 'Tulis pesan promo atau peringatan...'
+  });
+  const discCheck = el('input', { type: 'checkbox', id: 'promoDisconnectCheck' });
+
+  function applyTemplate() {
+    const devName = dv.name || dv.device_code || ('#' + dv.id);
+    const code = couponSelect.value;
+    const voucherLine = code ? ('\n\nGunakan kode voucher Paywuz: *' + code + '* saat checkout untuk mendapatkan potongan spesial!') : '';
+    if (tplSelect.value === 'promo') {
+      msgArea.value = 'Halo! Kami melihat perangkat WA-Blast Anda (*' + devName + '*) belum mengirim pesan dalam beberapa hari terakhir.\n\nYuk upgrade ke *Paket PRO* sekarang untuk kuota lebih besar dan fitur lengkap!' + voucherLine;
+    } else if (tplSelect.value === 'inactive') {
+      msgArea.value = 'Halo! Perangkat WA-Blast Anda (*' + devName + '*) terdeteksi terhubung namun tidak ada aktivitas pengiriman selama 7 hari terakhir.\n\nUntuk menjaga stabilitas server, perangkat yang tidak aktif akan diputus sementara. Silakan aktifkan kembali atau upgrade ke *PRO*.' + voucherLine;
+    }
+  }
+
+  tplSelect.addEventListener('change', applyTemplate);
+  couponSelect.addEventListener('change', applyTemplate);
+  applyTemplate();
+
+  Api.get('/settings').then(function (res) {
+    const raw = res && res.PROMO_COUPONS ? res.PROMO_COUPONS : '[]';
+    let list = [];
+    try { list = typeof raw === 'string' ? JSON.parse(raw) : (Array.isArray(raw) ? raw : []); } catch (_) {}
+    list.forEach(function (c) {
+      if (!c || !c.code || c.active === false) return;
+      const disc = c.discount_percent ? (c.discount_percent + '%') : ('Rp ' + fmtNum(c.discount_amount || 0));
+      couponSelect.appendChild(el('option', { value: String(c.code), text: String(c.code) + ' (Diskon ' + disc + ')' }));
+    });
+  }).catch(function () {});
+
+  confirmDialog({
+    title: 'Kirim Promo / Pesan: ' + (dv.name || dv.device_code || ('#' + dv.id)),
+    wide: true,
+    body: el('div', {}, [
+      el('label', { class: 'form-label', text: 'Pilih Template Pesan' }),
+      tplSelect,
+      el('label', { class: 'form-label', text: 'Sisipkan Kode Kupon Paywuz (Opsional)' }),
+      couponSelect,
+      el('label', { class: 'form-label', text: 'Isi Pesan WhatsApp' }),
+      msgArea,
+      el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;' }, [
+        discCheck,
+        el('span', { text: 'Sekaligus Disconnect device setelah pesan dikirim' })
+      ])
+    ]),
+    okText: 'Kirim Sekarang'
+  }).then(function (yes) {
+    if (!yes) return;
+    const text = String(msgArea.value || '').trim();
+    if (!text) {
+      Toast.error('Pesan tidak boleh kosong.');
+      return;
+    }
+    Api.post('/devices/' + encodeURIComponent(dv.id) + '/send-promo', {
+      message: text,
+      disconnect: !!discCheck.checked
+    }).then(function (r) {
+      Toast.ok((r && r.message) || 'Pesan promo berhasil dikirim.');
+      PageHome.loadSuperadmin();
+    }).catch(Toast.apiError);
+  });
 };
