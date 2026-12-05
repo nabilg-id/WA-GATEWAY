@@ -19,6 +19,8 @@ const PageHome = {
   saSort: 'newest',
   saDevFilter: 'all',
   saUsers: [],
+  saChartRange: 'day',
+  saChart: [],
 
   render: async function () {
     setHeadActions(null);
@@ -444,15 +446,18 @@ PageHome.switchTab = function (tab) {
 PageHome.loadSuperadmin = function (silent) {
   const pane = $id('homeSuperadminPane');
   if (!pane) return Promise.resolve();
+  const chartRange = PageHome.saChartRange;
   if (!silent) {
     renderInto(pane, loadingState('Memuat Dashboard Superadmin...'));
   }
   return Promise.all([
     Api.accounts(),
-    Api.get('/superadmin/overview').catch(function () { return null; })
+    Api.get('/superadmin/overview').catch(function () { return null; }),
+    Api.get('/superadmin/chart?range=' + encodeURIComponent(chartRange)).catch(function () { return null; })
   ]).then(function (results) {
     const list = results[0];
     const ov = results[1];
+    const chart = results[2];
     const arr = Array.isArray(list) ? list.slice() : [];
     arr.sort(function (a, b) {
       const ta = a.created_at ? new Date(String(a.created_at).replace(/-/g, '/')).getTime() : 0;
@@ -462,6 +467,9 @@ PageHome.loadSuperadmin = function (silent) {
     });
     PageHome.saUsers = arr;
     PageHome.saOverview = ov || { users_today: 0, messages_today: 0, devices_connected: 0, chart_7d: [] };
+    if (chartRange === PageHome.saChartRange) {
+      PageHome.saChart = chart && Array.isArray(chart.buckets) ? chart.buckets : [];
+    }
     if (!silent) PageHome.saPage = 1;
     PageHome.renderSuperadmin();
   }).catch(function (err) {
@@ -470,6 +478,144 @@ PageHome.loadSuperadmin = function (silent) {
     }
   });
 };
+
+PageHome.setSuperadminChartRange = function (range) {
+  if (!['day', 'month', 'year', 'all'].includes(range) || range === PageHome.saChartRange) return;
+  PageHome.saChartRange = range;
+  PageHome.loadSuperadmin(true);
+};
+
+function superadminChartCard() {
+  const days = Array.isArray(PageHome.saChart) ? PageHome.saChart : [];
+  const rangeLabels = { day: 'Harian', month: 'Bulanan', year: 'Tahunan', all: 'Semua' };
+  const totals = days.reduce(function (sum, d) {
+    sum.users += Number(d.users) || 0;
+    sum.messages += Number(d.messages) || 0;
+    sum.payments += Number(d.payments) || 0;
+    return sum;
+  }, { users: 0, messages: 0, payments: 0 });
+  const ranges = [['day', 'Harian'], ['month', 'Bulanan'], ['year', 'Tahunan'], ['all', 'Semua']];
+  const controls = el('div', { class: 'chips', role: 'group', 'aria-label': 'Rentang grafik Superadmin' }, ranges.map(function (item) {
+    const active = PageHome.saChartRange === item[0];
+    return el('button', {
+      type: 'button',
+      class: 'btn btn-sm' + (active ? ' btn-primary' : ' btn-secondary'),
+      'aria-pressed': String(active),
+      onclick: function () { PageHome.setSuperadminChartRange(item[0]); }
+    }, item[1]);
+  }));
+  const svgWrap = el('div', { style: 'overflow-x:auto;-webkit-overflow-scrolling:touch;' });
+  if (days.length) {
+    const W = 1000, H = 280, PL = 52, PR = 18, PT = 16, PB = 34;
+    const plotH = H - PT - PB;
+    const plotW = W - PL - PR;
+    const maxU = Math.max(1, ...days.map(function (d) { return Number(d.users) || 0; }));
+    const maxM = Math.max(1, ...days.map(function (d) { return Number(d.messages) || 0; }));
+    const maxP = Math.max(1, ...days.map(function (d) { return Number(d.payments) || 0; }));
+    const series = [
+      { key: 'users', label: 'User daftar', color: '#16a34a', max: maxU },
+      { key: 'messages', label: 'Pesan terkirim', color: '#2563eb', max: maxM },
+      { key: 'payments', label: 'Pembayaran', color: '#f59e0b', max: maxP }
+    ];
+    const xAt = function (i) { return days.length < 2 ? PL + plotW / 2 : PL + i * plotW / (days.length - 1); };
+    const yAt = function (d, s) { return PT + plotH - (plotH * (Number(d[s.key]) || 0) / s.max); };
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('class', 'home-chart-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Grafik user, pesan terkirim, dan pembayaran ' + (rangeLabels[PageHome.saChartRange] || ''));
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.style.cssText = 'width:100%;min-width:720px;height:260px;display:block;';
+    for (let g = 0; g <= 4; g++) {
+      const y = PT + plotH - plotH * g / 4;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', PL); line.setAttribute('x2', W - PR);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('class', 'home-chart-grid');
+      svg.appendChild(line);
+    }
+    series.forEach(function (s) {
+      const points = days.map(function (d, i) { return xAt(i).toFixed(1) + ',' + yAt(d, s).toFixed(1); }).join(' ');
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('fill', 'none'); line.setAttribute('stroke', s.color);
+      line.setAttribute('stroke-width', '3'); line.setAttribute('stroke-linejoin', 'round');
+      line.setAttribute('stroke-linecap', 'round'); line.setAttribute('points', points);
+      svg.appendChild(line);
+      days.forEach(function (d, i) {
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', xAt(i)); dot.setAttribute('cy', yAt(d, s)); dot.setAttribute('r', '5');
+        dot.setAttribute('fill', s.color); dot.setAttribute('stroke', '#fff'); dot.setAttribute('stroke-width', '2');
+        svg.appendChild(dot);
+      });
+    });
+    const labelStep = Math.max(1, Math.ceil(days.length / 10));
+    days.forEach(function (d, i) {
+      const x = xAt(i);
+      if (i % labelStep === 0 || i === days.length - 1) {
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('x', x); label.setAttribute('y', H - 8);
+        label.setAttribute('text-anchor', 'middle'); label.setAttribute('class', 'home-chart-axis');
+        label.textContent = String(d.label || ''); svg.appendChild(label);
+      }
+      const hit = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      const slot = days.length > 1 ? plotW / (days.length - 1) : plotW;
+      hit.setAttribute('x', Math.max(PL, x - slot / 2));
+      hit.setAttribute('y', PT); hit.setAttribute('width', Math.min(slot, W - PR - Math.max(PL, x - slot / 2)));
+      hit.setAttribute('height', plotH); hit.setAttribute('fill', 'transparent'); hit.style.cursor = 'pointer';
+      const showTip = function (ev) {
+        let tip = $id('superadminChartFloatTip');
+        if (!tip) {
+          tip = el('div', { id: 'superadminChartFloatTip', style: 'position:fixed;z-index:9999;pointer-events:none;background:rgba(15,23,42,0.96);color:#f8fafc;padding:10px 12px;border-radius:10px;font-size:12px;box-shadow:0 10px 25px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.12);min-width:180px;max-width:90vw;' });
+          document.body.appendChild(tip);
+        }
+        clear(tip);
+        const bucketTotal = series.reduce(function (sum, s) { return sum + (Number(d[s.key]) || 0); }, 0);
+        tip.appendChild(el('div', { style: 'display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12);' }, [
+          el('strong', { text: String(d.label || '') }),
+          el('strong', { style: 'color:#4ade80;', text: fmtNum(bucketTotal) + ' total' })
+        ]));
+        series.forEach(function (s) {
+          tip.appendChild(el('div', { style: 'display:flex;justify-content:space-between;gap:12px;margin-top:3px;' }, [
+            el('span', { style: 'color:' + s.color, text: s.label }),
+            el('strong', { text: fmtNum(Number(d[s.key]) || 0) })
+          ]));
+        });
+        const point = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+        tip.style.display = 'block';
+        tip.style.left = Math.max(8, Math.min(window.innerWidth - 210, (point.clientX || 0) + 12)) + 'px';
+        tip.style.top = Math.max(8, (point.clientY || 0) - 90) + 'px';
+      };
+      const hideTip = function () { const tip = $id('superadminChartFloatTip'); if (tip) tip.style.display = 'none'; };
+      hit.addEventListener('mouseenter', showTip); hit.addEventListener('mousemove', showTip);
+      hit.addEventListener('click', showTip); hit.addEventListener('mouseleave', hideTip);
+      svg.appendChild(hit);
+    });
+    svgWrap.appendChild(svg);
+  } else {
+    svgWrap.appendChild(el('div', { class: 'cell-sub', style: 'padding:24px 0;text-align:center;', text: 'Belum ada data untuk rentang ini.' }));
+  }
+
+  return el('div', { class: 'card', style: 'margin-bottom:14px;padding:16px 18px;overflow:hidden;' }, [
+    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;' }, [
+      el('div', {}, [
+        el('strong', { text: 'Grafik Line User, Pesan & Pembayaran' }),
+        el('div', { class: 'cell-sub', text: 'Arahkan kursor ke grafik untuk melihat rincian tiap periode. Skala garis disesuaikan per metrik.' })
+      ]),
+      controls
+    ]),
+    el('div', { class: 'chips home-chart-totals' }, [
+      el('span', { class: 'home-chart-total', text: 'User: ' + fmtNum(totals.users) }),
+      el('span', { class: 'home-chart-total', text: 'Pesan: ' + fmtNum(totals.messages) }),
+      el('span', { class: 'home-chart-total', text: 'Pembayaran: ' + fmtNum(totals.payments) })
+    ]),
+    svgWrap,
+    el('div', { class: 'home-chart-legend' }, [
+      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot', style: 'background:#16a34a;' }), 'User daftar']),
+      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot', style: 'background:#2563eb;' }), 'Pesan terkirim']),
+      el('span', { class: 'home-chart-key' }, [el('i', { class: 'home-chart-dot', style: 'background:#f59e0b;' }), 'Pembayaran'])
+    ])
+  ]);
+}
 
 PageHome.renderSuperadmin = function () {
   const pane = $id('homeSuperadminPane');
@@ -606,73 +752,7 @@ PageHome.renderSuperadmin = function () {
         el('div', { class: 'cell-sub', text: 'Pantauan & blokir otomatis' })
       ])
     ]),
-    (function () {
-      const days = (PageHome.saOverview && Array.isArray(PageHome.saOverview.chart_7d)) ? PageHome.saOverview.chart_7d : [];
-      if (!days.length) return null;
-      const maxU = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.users || 0; })));
-      const maxM = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.messages || 0; })));
-      const maxP = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.payments || 0; })));
-      const w = 560;
-      const h = 120;
-      const padX = 28;
-      const padY = 16;
-      const stepX = days.length > 1 ? (w - padX * 2) / (days.length - 1) : 0;
-      const ptsU = days.map(function (d, i) {
-        const x = padX + i * stepX;
-        const y = h - padY - (((d.users || 0) / maxU) * (h - padY * 2));
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      }).join(' ');
-      const ptsM = days.map(function (d, i) {
-        const x = padX + i * stepX;
-        const y = h - padY - (((d.messages || 0) / maxM) * (h - padY * 2));
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      }).join(' ');
-      const ptsP = days.map(function (d, i) {
-        const x = padX + i * stepX;
-        const y = h - padY - (((d.payments || 0) / maxP) * (h - padY * 2));
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      }).join(' ');
-      const svgWrap = el('div', { style: 'overflow-x:auto;-webkit-overflow-scrolling:touch;' });
-      const dotsU = days.map(function (d, i) {
-        const x = (padX + i * stepX).toFixed(1);
-        const y = (h - padY - (((d.users || 0) / maxU) * (h - padY * 2))).toFixed(1);
-        return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#16a34a"><title>User ' + d.label + ': ' + (d.users || 0) + '</title></circle>';
-      }).join('');
-      const dotsM = days.map(function (d, i) {
-        const x = (padX + i * stepX).toFixed(1);
-        const y = (h - padY - (((d.messages || 0) / maxM) * (h - padY * 2))).toFixed(1);
-        return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#2563eb"><title>Pesan ' + d.label + ': ' + (d.messages || 0) + '</title></circle>';
-      }).join('');
-      const dotsP = days.map(function (d, i) {
-        const x = (padX + i * stepX).toFixed(1);
-        const y = (h - padY - (((d.payments || 0) / maxP) * (h - padY * 2))).toFixed(1);
-        return '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#f59e0b"><title>Pembayaran ' + d.label + ': ' + (d.payments || 0) + '</title></circle>';
-      }).join('');
-      svgWrap.innerHTML =
-        '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;min-width:340px;height:130px;display:block;">' +
-        '<line x1="' + padX + '" y1="' + (h - padY) + '" x2="' + (w - padX) + '" y2="' + (h - padY) + '" stroke="rgba(148,163,184,0.35)" stroke-width="1"/>' +
-        '<polyline fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsU + '"/>' +
-        '<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsM + '"/>' +
-        '<polyline fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + ptsP + '"/>' +
-        dotsU + dotsM + dotsP +
-        '</svg>' +
-        '<div style="display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:6px;text-align:center;min-width:340px;margin-top:4px;">' +
-        days.map(function (d) {
-          return '<div><div style="font-size:11px;color:var(--text-muted);">' + d.label + '</div><div style="font-size:10px;color:var(--text-muted);">' + (d.users || 0) + 'u / ' + (d.messages || 0) + 'p / ' + (d.payments || 0) + 'tx</div></div>';
-        }).join('') +
-        '</div>';
-      return el('div', { class: 'card', style: 'margin-bottom:14px;padding:14px 18px;' }, [
-        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;' }, [
-          el('strong', { text: 'Grafik Line 7 Hari Terakhir (User, Pesan & Pembayaran)' }),
-          el('div', { style: 'display:flex;gap:12px;font-size:12px;' }, [
-            el('span', { style: 'color:#16a34a;font-weight:600;', text: '● User Daftar' }),
-            el('span', { style: 'color:#2563eb;font-weight:600;', text: '● Pesan Terkirim' }),
-            el('span', { style: 'color:#f59e0b;font-weight:600;', text: '● Pembayaran' })
-          ])
-        ]),
-        svgWrap
-      ]);
-    })(),
+    superadminChartCard(),
     (function () {
       const rawDevs = (PageHome.saOverview && Array.isArray(PageHome.saOverview.device_items))
         ? PageHome.saOverview.device_items.slice()

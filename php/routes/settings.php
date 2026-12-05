@@ -266,6 +266,74 @@ $R->get('/api/v1/superadmin/overview', function (array $p): void {
     ]);
 });
 
+$R->get('/api/v1/superadmin/chart', function (array $p): void {
+    Auth::requireSuperAdmin();
+    // Route params contain only path placeholders; query parameters come from Validate::query().
+    $range = Validate::str(Validate::query(), 'range', 'day');
+    if (!in_array($range, ['day', 'month', 'year', 'all'], true)) {
+        $range = 'day';
+    }
+
+    $today = new DateTimeImmutable('today');
+    $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    $buckets = [];
+    if ($range === 'day') {
+        for ($i = 29; $i >= 0; $i--) {
+            $d = $today->modify("-{$i} days");
+            $buckets[$d->format('Y-m-d')] = ['label' => $d->format('d/m'), 'users' => 0, 'messages' => 0, 'payments' => 0];
+        }
+        $fmt = '%Y-%m-%d';
+        $start = $today->modify('-29 days')->format('Y-m-d 00:00:00');
+    } elseif ($range === 'month') {
+        $monthStart = $today->modify('first day of this month');
+        for ($i = 11; $i >= 0; $i--) {
+            $d = $monthStart->modify("-{$i} months");
+            $buckets[$d->format('Y-m')] = ['label' => $months[(int) $d->format('n') - 1] . ' ' . $d->format('Y'), 'users' => 0, 'messages' => 0, 'payments' => 0];
+        }
+        $fmt = '%Y-%m';
+        $start = $monthStart->modify('-11 months')->format('Y-m-d 00:00:00');
+    } else {
+        if ($range === 'all') {
+            $earliest = null;
+            foreach (['users', 'messages', 'invoices'] as $table) {
+                try {
+                    $candidate = Db::fetchValue("SELECT MIN(created_at) FROM {$table}");
+                    if ($candidate && (!$earliest || (string) $candidate < (string) $earliest)) {
+                        $earliest = (string) $candidate;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+            $firstYear = $earliest ? (int) date('Y', strtotime((string) $earliest)) : (int) $today->format('Y');
+        } else {
+            $firstYear = (int) $today->format('Y') - 4;
+        }
+        $lastYear = (int) $today->format('Y');
+        for ($year = $firstYear; $year <= $lastYear; $year++) {
+            $buckets[(string) $year] = ['label' => (string) $year, 'users' => 0, 'messages' => 0, 'payments' => 0];
+        }
+        $fmt = '%Y';
+        $start = $firstYear . '-01-01 00:00:00';
+    }
+
+    $fill = static function (string $sql, string $field) use (&$buckets, $fmt, $start): void {
+        foreach (Db::fetchAll($sql, [$start]) as $row) {
+            $key = (string) $row['bucket'];
+            if (isset($buckets[$key])) {
+                $buckets[$key][$field] = (int) $row['total'];
+            }
+        }
+    };
+    $fill("SELECT DATE_FORMAT(created_at, '{$fmt}') AS bucket, COUNT(*) AS total FROM users WHERE created_at >= ? GROUP BY bucket", 'users');
+    $fill("SELECT DATE_FORMAT(created_at, '{$fmt}') AS bucket, COUNT(*) AS total FROM messages WHERE direction = 'out' AND created_at >= ? GROUP BY bucket", 'messages');
+    try {
+        $fill("SELECT DATE_FORMAT(created_at, '{$fmt}') AS bucket, COUNT(*) AS total FROM invoices WHERE status = 'paid' AND created_at >= ? GROUP BY bucket", 'payments');
+    } catch (\Throwable $e) {
+    }
+
+    ApiResponse::ok(['range' => $range, 'buckets' => array_values($buckets)]);
+});
+
 $R->get('/api/v1/settings/inbox-visibility', function (array $p): void {
     Auth::requireAuth();
     ApiResponse::ok([
