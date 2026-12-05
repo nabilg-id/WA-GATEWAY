@@ -236,6 +236,12 @@ final class GoogleAuth
             if (!in_array('google_id', $cols, true)) {
                 Db::query('ALTER TABLE `users` ADD COLUMN `google_id` VARCHAR(64) NULL AFTER `email`');
             }
+            if (!in_array('terms_accepted_at', $cols, true)) {
+                Db::query('ALTER TABLE `users` ADD COLUMN `terms_accepted_at` DATETIME NULL');
+            }
+            if (!in_array('terms_version', $cols, true)) {
+                Db::query('ALTER TABLE `users` ADD COLUMN `terms_version` VARCHAR(64) NULL');
+            }
         } catch (Throwable $e) {
             // Abaikan jika sudah ada atau izin terbatas
         }
@@ -247,7 +253,7 @@ final class GoogleAuth
      * @param array{google_id:string,email:string,name:string,picture?:string} $profile
      * @param string $ip
      * @param string $action 'auto' | 'login' | 'register'
-     * @param array{username?:string,full_name?:string,gender?:string,birth_date?:string} $extra
+     * @param array{username?:string,full_name?:string,gender?:string,birth_date?:string,accepted_terms?:bool} $extra
      * @return array{ok:bool,error:string,unregistered?:bool,profile?:array<string,mixed>,fields?:array<string,string>,user?:array<string,mixed>}
      */
     /** Foto profil dari Google kalau aman dipakai; null kalau tidak ada. */
@@ -267,6 +273,14 @@ final class GoogleAuth
 
         if ($googleId === '' || $email === '') {
             return ['ok' => false, 'error' => 'Data profil Google tidak lengkap (email/sub kosong).'];
+        }
+
+        if (in_array($action, ['', 'auto', 'register'], true) && empty($extra['accepted_terms'])) {
+            return [
+                'ok' => false,
+                'error' => 'Persetujuan Syarat & Ketentuan wajib dicentang.',
+                'fields' => ['accepted_terms' => 'Persetujuan Syarat & Ketentuan wajib dicentang.'],
+            ];
         }
 
         // 1. Cari user berdasarkan google_id
@@ -420,6 +434,8 @@ final class GoogleAuth
                 'avatar_url'    => self::fotoGoogle($profile),
                 'role'          => $role,
                 'status'        => 'active',
+                'terms_accepted_at' => date('Y-m-d H:i:s'),
+                'terms_version' => 'islamic-use-2026-12-05',
                 'created_at'    => date('Y-m-d H:i:s'),
                 ] + $paketDemo);
 

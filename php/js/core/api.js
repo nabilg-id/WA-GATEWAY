@@ -188,11 +188,12 @@ const Api = {
    * Endpoint publik, jadi csrf: false - belum ada session untuk
    * dibandingkan. Server yang memutuskan apakah pendaftaran dibuka.
    */
-  register(username, password, phone, fullName, gender, birthDate) {
+  register(username, password, phone, fullName, gender, birthDate, acceptedTerms) {
     const body = { username: username, password: password, phone: phone };
     if (fullName) { body.full_name = fullName; }
     if (gender) { body.gender = gender; }
     if (birthDate) { body.birth_date = birthDate; }
+    if (acceptedTerms) { body.accepted_terms = true; }
     return Api.request('POST', '/auth/register', body,
       { csrf: false, retryCsrf: false });
   },

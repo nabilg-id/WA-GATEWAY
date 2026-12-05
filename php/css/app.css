@@ -161,6 +161,12 @@ a:hover { text-decoration: underline; }
   padding: 24px 16px;
 }
 
+/* Form daftar jauh lebih tinggi daripada viewport; pusatkan hanya jika muat.
+   Kalau tidak, mulai dari atas agar logo/header tidak terdorong ke luar layar. */
+@media (max-height: 900px) {
+  .login-body { align-items: flex-start; }
+}
+
 .login-card {
   width: 100%;
   max-width: 420px;

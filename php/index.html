@@ -12,6 +12,38 @@
   /* Ganti form login <-> daftar tanpa reload halaman. */
   .login-form { display: block; }
   .login-form[hidden] { display: none; }
+  #registerForm .terms-field { margin: 10px 0 14px; }
+  #registerForm .terms-label {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
+    gap: 9px;
+    font-size: 12px;
+    line-height: 1.45;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  #registerForm .terms-label input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    min-height: 16px;
+    margin: 1px 0 0;
+    padding: 0;
+    accent-color: var(--accent);
+  }
+  #registerForm .terms-label a { color: var(--accent); text-decoration: underline; }
+  .register-brand { margin: 0 0 12px; text-align: center; }
+  .register-brand img {
+    display: block;
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    border-radius: 18px;
+    margin: 0 auto 6px;
+    box-shadow: 0 8px 20px rgba(16,185,129,.25);
+  }
+  .register-brand div { font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
+  .register-brand span { color: var(--accent); }
 
   .login-switch {
     margin-top: 16px;
@@ -403,7 +435,7 @@
   </div>
 
   <div style="margin-bottom:14px;display:flex;justify-content:center;">
-    <img src="img/logo-auth.png" alt="WA-Blast Logo" style="width:72px;height:72px;object-fit:contain;border-radius:18px;box-shadow:0 8px 20px rgba(16,185,129,0.25);">
+    <img id="authLogo" src="img/logo-auth.png" alt="WA-Blast Logo" style="width:72px;height:72px;object-fit:contain;border-radius:18px;box-shadow:0 8px 20px rgba(16,185,129,0.25);">
   </div>
   <h1>WA<span class="brand-dot">-</span>Blast</h1>
 
@@ -453,6 +485,10 @@
 
   <!-- ============ Daftar ============ -->
   <div class="login-form" id="registerView" hidden>
+    <div class="register-brand" aria-hidden="true">
+      <img src="img/logo-auth.png" alt="">
+      <div>WA<span>-</span>Blast</div>
+    </div>
     <p class="subtitle" id="registerSubtitle">Buat akun baru</p>
 
     <form id="registerForm" autocomplete="on" novalidate>
@@ -526,6 +562,13 @@
 </div>
       </div>
 
+      <div class="terms-field">
+        <label class="terms-label" for="regAcceptTerms">
+          <input type="checkbox" id="regAcceptTerms" required>
+          <span>Saya menyetujui <a href="terms.php" target="_blank" rel="noopener">Syarat &amp; Ketentuan</a>, termasuk larangan penggunaan untuk promosi atau transaksi riba (termasuk KPR berbunga), judi, penipuan, dan aktivitas terlarang lainnya.</span>
+        </label>
+      </div>
+
       <button type="submit" class="login-btn" id="registerBtn">
         <span id="regBtnText">Daftar</span>
       </button>
@@ -597,6 +640,7 @@
 
   var loginView    = $id('loginView');
   var registerView = $id('registerView');
+  var authLogo = $id('authLogo');
   var switchBox    = $id('switch');
   var toRegister   = $id('toRegister');
   var toLogin      = $id('toLogin');
@@ -639,6 +683,7 @@
   function showLogin() {
     loginView.hidden = false;
     registerView.hidden = true;
+    if (authLogo) authLogo.style.display = '';
     toRegister.hidden = false;
     toLogin.hidden = true;
     if (pendingGoogleCred) pendingGoogleCred.value = '';
@@ -660,6 +705,7 @@
   function showRegister() {
     loginView.hidden = true;
     registerView.hidden = false;
+    if (authLogo) authLogo.style.display = '';
     toRegister.hidden = true;
     toLogin.hidden = false;
     hideAlert();
@@ -1030,6 +1076,13 @@
     var b = regBirthDate ? regBirthDate.value : '';
     var googleCred = pendingGoogleCred ? pendingGoogleCred.value : '';
 
+    var acceptTerms = $id('regAcceptTerms');
+    if (!acceptTerms || !acceptTerms.checked) {
+      showAlert('Centang persetujuan Syarat & Ketentuan sebelum mendaftar.');
+      if (acceptTerms) acceptTerms.focus();
+      return;
+    }
+
     // Validasi basic di browser. Server tetap memvalidasi ulang.
     if (u.length < 3) {
       showAlert('Username minimal 3 karakter.');
@@ -1077,9 +1130,10 @@
           full_name: regFullName.value.trim(),
           phone: fullPhone,
           gender: g,
-          birth_date: b
+          birth_date: b,
+          accepted_terms: true
         })
-      : Api.register(u, p, fullPhone, regFullName.value.trim(), g, b);
+      : Api.register(u, p, fullPhone, regFullName.value.trim(), g, b, true);
 
     regPromise
       .then(function (d) {

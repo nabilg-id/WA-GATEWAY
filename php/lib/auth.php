@@ -238,6 +238,12 @@ final class Auth
                     Db::query('ALTER TABLE `users` ADD UNIQUE KEY `uq_users_phone` (`phone`)');
                 } catch (Throwable $e) {}
             }
+            if (!in_array('terms_accepted_at', $cols, true)) {
+                Db::query('ALTER TABLE `users` ADD COLUMN `terms_accepted_at` DATETIME NULL');
+            }
+            if (!in_array('terms_version', $cols, true)) {
+                Db::query('ALTER TABLE `users` ADD COLUMN `terms_version` VARCHAR(64) NULL');
+            }
         } catch (Throwable $e) {
             // Abaikan jika tabel belum ada atau izin terbatas
         }
@@ -249,11 +255,16 @@ final class Auth
         string $fullName = '',
         ?string $gender = null,
         ?string $birthDate = null,
-        string $phone = ''
+        string $phone = '',
+        bool $acceptedTerms = false
     ): array {
         self::ensureSchema();
 
         $fail = ['ok' => false, 'error' => '', 'fields' => [], 'id' => 0];
+        if (!$acceptedTerms) {
+            $fail['fields']['accepted_terms'] = 'Persetujuan Syarat & Ketentuan wajib dicentang.';
+            return $fail;
+        }
 
         // Akun pertama selalu boleh dibuat, walau saklar ditutup: tanpa itu
         // instalasi kosong tidak punya admin, dan tidak ada yang bisa
@@ -381,6 +392,8 @@ final class Auth
                 'birth_date'    => $birthDate,
                 'role'          => $role,
                 'status'        => 'active',
+                'terms_accepted_at' => date('Y-m-d H:i:s'),
+                'terms_version' => 'islamic-use-2026-12-05',
                 'created_at'    => date('Y-m-d H:i:s'),
             ] + $paketDemo);
         } catch (PDOException $e) {

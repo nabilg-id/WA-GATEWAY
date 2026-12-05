@@ -87,11 +87,14 @@ $R->post('/api/v1/auth/register', function (array $p): void {
     // pemanggil bisa menulis role=admin dan mengambil alih dashboard.
     $errors = Validate::rejectUnknown(
         $body,
-        ['username', 'password', 'phone', 'full_name', 'gender', 'birth_date'],
-        ['username', 'password', 'phone']
+        ['username', 'password', 'phone', 'full_name', 'gender', 'birth_date', 'accepted_terms'],
+        ['username', 'password', 'phone', 'accepted_terms']
     );
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
+    }
+    if (!Validate::bool($body, 'accepted_terms', false)) {
+        ApiResponse::validation(['fields' => ['accepted_terms' => 'Persetujuan Syarat & Ketentuan wajib dicentang.']]);
     }
 
     $username  = trim(Validate::str($body, 'username'));
@@ -102,7 +105,7 @@ $R->post('/api/v1/auth/register', function (array $p): void {
     $birthDate = isset($body['birth_date']) ? trim((string) $body['birth_date']) : null;
     $ip        = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 
-    $res = Auth::register($username, $password, $fullName, $gender, $birthDate, $phone);
+    $res = Auth::register($username, $password, $fullName, $gender, $birthDate, $phone, true);
 
     if (!$res['ok']) {
         if ($res['fields'] !== []) {
@@ -172,10 +175,15 @@ $R->post('/api/v1/auth/google', function (array $p): void {
     $body   = Validate::body();
     $errors = Validate::rejectUnknown($body, [
         'credential', 'code', 'redirect_uri', 'action',
-        'username', 'full_name', 'phone', 'gender', 'birth_date'
+        'username', 'full_name', 'phone', 'gender', 'birth_date', 'accepted_terms'
     ]);
     if ($errors) {
         ApiResponse::validation(['fields' => $errors]);
+    }
+
+    $action = trim(Validate::str($body, 'action'));
+    if (in_array($action, ['', 'auto', 'register'], true) && !Validate::bool($body, 'accepted_terms', false)) {
+        ApiResponse::validation(['fields' => ['accepted_terms' => 'Persetujuan Syarat & Ketentuan wajib dicentang.']]);
     }
 
     $credential  = trim(Validate::str($body, 'credential'));
@@ -213,6 +221,7 @@ $R->post('/api/v1/auth/google', function (array $p): void {
         'phone'      => trim(Validate::str($body, 'phone')),
         'gender'     => trim(Validate::str($body, 'gender')),
         'birth_date' => trim(Validate::str($body, 'birth_date')),
+        'accepted_terms' => Validate::bool($body, 'accepted_terms', false),
     ];
 
     // 3. Login atau register

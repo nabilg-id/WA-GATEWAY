@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   -- Token 64 hex dipakai Node.js (VPS) untuk memanggil /api/v1/gateway/*
   `api_token`            CHAR(64)     NULL,
   `api_token_created_at` DATETIME     NULL,
+  `terms_accepted_at`    DATETIME     NULL,
+  `terms_version`        VARCHAR(64)  NULL,
 
   -- API key Gemini milik pengguna ini. Bot memakai kunci pemilik
   -- device, jadi kuota dibayar oleh orang yang device-nya - bukan
