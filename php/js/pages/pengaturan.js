@@ -528,6 +528,34 @@ const PagePengaturan = {
       }, [icon('refresh', 13), 'Rotasi Token'])
     ]);
 
+    const accountApiTokenCard = settingModal('accountApiToken', 'API Token Integrasi',
+      'Untuk menghubungkan WA Contact Saver ke WA Gateway', [
+      el('div', { class: 'alert alert-info' }, [
+        el('strong', { text: 'Khusus Superadmin. ' }),
+        'Token ini memberi akses sebagai akun Superadmin. Simpan hanya di aplikasi tepercaya.'
+      ]),
+      el('div', { class: 'form-row' }, [
+        el('label', { text: 'API Token akun' }),
+        el('div', { class: 'token-box', id: 'accountApiTokenBox', text: '•••••••••••••••• (tersembunyi)' }),
+        el('div', { class: 'gem-row' }, [
+          el('button', { class: 'btn btn-sm', type: 'button', id: 'accountApiTokenReveal',
+            onclick: toggleAccountApiTokenReveal }, 'Tampilkan / Salin'),
+          el('button', { class: 'btn btn-sm', type: 'button', id: 'accountApiTokenCopy',
+            onclick: copyAccountApiToken }, 'Salin Token')
+        ]),
+        el('div', { class: 'gem-row', id: 'accountApiTokenPasswordRow', style: 'display:none' }, [
+          el('div', { class: 'grow' }, [
+            el('input', { type: 'password', id: 'accountApiTokenPassword', autocomplete: 'current-password',
+              placeholder: 'Password akun Superadmin', 'aria-label': 'Password akun Superadmin',
+              onkeydown: function (e) { if (e.key === 'Enter') revealAccountApiToken(); } })
+          ]),
+          el('button', { class: 'btn btn-sm btn-primary', type: 'button', id: 'accountApiTokenConfirm',
+            onclick: revealAccountApiToken }, 'Verifikasi & Tampilkan')
+        ]),
+        el('div', { class: 'help', text: 'Token hanya ditampilkan setelah password diverifikasi. Token Bridge Node.js berbeda.' })
+      ])
+    ]);
+
     /* ---------- anti-ban ---------- */
     // Di frontend disajikan dalam satuan DETIK agar ramah bagi pengguna awam,
     // dikonversi otomatis ke ms saat disimpan ke database/server.
@@ -983,9 +1011,10 @@ const schedulePresetRow = el('div', { class: 'preset-row', id: 'schedPreset' }, 
     // Token bridge hanya untuk superadmin
     if (me.role !== 'superadmin') {
       tokenCard.tile.classList.add('hanya-superadmin');
+      accountApiTokenCard.tile.classList.add('hanya-superadmin');
     }
     const sections = [
-      accountCard, ownerCard, tokenCard, antiBanCard, humanTypingCard, scheduleCard,
+      accountCard, ownerCard, tokenCard, accountApiTokenCard, antiBanCard, humanTypingCard, scheduleCard,
       inboxVisCard, pricingCard, paywuzCard, sessionBackupCard, opsCard, auditCard,
     ];
     const node = el('div', {}, [
@@ -1472,6 +1501,49 @@ function copyToken() {
   }).catch(function () {
     Toast.error('Browser menolak copy otomatis. Salin manual dari kotak token.');
   });
+}
+
+const ACCOUNT_API_TOKEN_HIDDEN = '•••••••••••••••• (tersembunyi)';
+
+function toggleAccountApiTokenReveal() {
+  const box = $id('accountApiTokenBox');
+  const row = $id('accountApiTokenPasswordRow');
+  const pw = $id('accountApiTokenPassword');
+  if (!box || !row) return;
+  if (box.textContent !== ACCOUNT_API_TOKEN_HIDDEN) {
+    box.textContent = ACCOUNT_API_TOKEN_HIDDEN;
+    row.style.display = 'none';
+    return;
+  }
+  row.style.display = row.style.display === 'none' ? '' : 'none';
+  if (row.style.display === '') pw.focus();
+}
+
+function revealAccountApiToken() {
+  const pw = $id('accountApiTokenPassword');
+  const go = $id('accountApiTokenConfirm');
+  if (!pw || !pw.value) { Toast.warn('Masukkan password akun Superadmin.'); return; }
+  if (go) go.disabled = true;
+  Api.revealAccountApiToken(pw.value).then(function (r) {
+    pw.value = '';
+    const box = $id('accountApiTokenBox');
+    const row = $id('accountApiTokenPasswordRow');
+    if (box) box.textContent = (r && r.token) || '';
+    if (row) row.style.display = 'none';
+  }).catch(Toast.apiError).then(function () {
+    if (go) go.disabled = false;
+  });
+}
+
+function copyAccountApiToken() {
+  const box = $id('accountApiTokenBox');
+  const token = box ? box.textContent : '';
+  if (!token || token === ACCOUNT_API_TOKEN_HIDDEN) {
+    Toast.warn('Tampilkan dan verifikasi API token dulu.');
+    return;
+  }
+  copyText(token).then(function () { Toast.ok('API token integrasi disalin.'); })
+    .catch(function () { Toast.error('Gagal menyalin token. Salin manual dari kotak token.'); });
 }
 
 function loadAudit() {

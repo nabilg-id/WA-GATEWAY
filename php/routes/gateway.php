@@ -54,6 +54,34 @@ $R->post('/api/v1/settings/gateway-token/reveal', function (array $p): void {
     ApiResponse::ok(['token' => $token]);
 });
 
+// Lihat API token akun Superadmin untuk integrasi aplikasi eksternal.
+$R->post('/api/v1/settings/account-api-token/reveal', function (array $p): void {
+    $user = Auth::requireSuperAdmin();
+    Auth::requireCsrf();
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['password'], ['password']);
+    if ($errors) ApiResponse::validation(['fields' => $errors]);
+
+    $userId = (int) $user['id'];
+    $rl = RateLimit::hit(RateLimit::PROFILE_LOGIN, 'account-token-reveal:' . $userId);
+    if (!$rl['allowed']) {
+        ApiResponse::fail('Terlalu banyak percobaan. Coba lagi dalam ' . $rl['retry_after'] . ' detik.', 429);
+    }
+    if (!Auth::passwordMatches($userId, (string) $body['password'])) {
+        Audit::log('account_api_token.reveal_failed', 'users', (string) $userId, []);
+        ApiResponse::fail('Password salah.', 422);
+    }
+
+    $row = Db::fetchOne('SELECT api_token FROM users WHERE id = ? AND status = ? LIMIT 1', [$userId, 'active']);
+    if ($row === null || empty($row['api_token'])) {
+        $token = ApiToken::rotate($userId);
+    } else {
+        $token = (string) $row['api_token'];
+    }
+    Audit::log('account_api_token.revealed', 'users', (string) $userId, []);
+    ApiResponse::ok(['token' => $token]);
+});
+
 // Laporkan hasil pengiriman satu pesan dari antrean.
 //
 // Dipisah dari /gateway/events/message karena yang ini hanya menyentuh

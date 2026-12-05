@@ -6,6 +6,101 @@ declare(strict_types=1);
 
 BlastMigration::ensureTables();
 
+/** Autentikasi integrasi eksternal dengan api_token akun, bukan token bridge Node. */
+function blast_require_superadmin_api_token(): array
+{
+    $token = Auth::extractBearerToken();
+    if ($token === null) {
+        ApiResponse::unauthorized('Kirim API token akun pada Authorization: Bearer <token>.');
+    }
+    $user = Db::fetchOne(
+        'SELECT id, username, full_name, phone, role, owner_id, subscription_tier,
+                subscription_until, status
+         FROM users WHERE api_token = ? AND status = ? LIMIT 1',
+        [$token, 'active']
+    );
+    if ($user === null) {
+        ApiResponse::unauthorized('API token akun tidak valid.');
+    }
+    if (($user['role'] ?? '') !== 'superadmin') {
+        ApiResponse::forbidden('Endpoint ini hanya untuk Super Admin.');
+    }
+    return $user;
+}
+
+// JSON import endpoint for approved integrations. Uses the Superadmin API token.
+$R->post('/api/v1/blast/import-json', function (array $p): void {
+    blast_require_superadmin_api_token();
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['recipients', 'contacts', 'save_contacts']);
+    if ($errors) ApiResponse::validation(['fields' => $errors]);
+    $rows = $body['recipients'] ?? $body['contacts'] ?? null;
+    if (!is_array($rows) || count($rows) > 5000) {
+        ApiResponse::validation(['fields' => ['recipients' => 'Kirim array recipients/contacts maksimal 5000 kontak.']]);
+    }
+    $items = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) continue;
+        $rawPhone = trim((string) ($row['phone'] ?? $row['phone_number'] ?? $row['nomor'] ?? ''));
+        $phone = Validate::normalizePhone($rawPhone) ?? '';
+        if ($phone === '') continue;
+        $items[] = ['phone' => $phone, 'name' => trim((string) ($row['name'] ?? $row['nama'] ?? $row['display_name'] ?? ''))];
+    }
+    if (Validate::bool($body, 'save_contacts', true) && $items !== []) {
+        Repo::contacts()->saveFromBlast($items);
+    }
+    ApiResponse::ok([
+        'recipients' => $items,
+        'count' => count($items),
+        'saved_to_contacts' => Validate::bool($body, 'save_contacts', true),
+    ]);
+});
+
+// Import JSON langsung ke kontak milik Superadmin (untuk WA Contact Saver).
+$R->post('/api/v1/blast/import-json/preview', function (array $p): void {
+    blast_require_superadmin_api_token();
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['recipients', 'contacts']);
+    if ($errors) ApiResponse::validation(['fields' => $errors]);
+    $rows = $body['recipients'] ?? $body['contacts'] ?? null;
+    if (!is_array($rows) || count($rows) > 5000) {
+        ApiResponse::validation(['fields' => ['recipients' => 'Kirim array recipients/contacts maksimal 5000 kontak.']]);
+    }
+    $items = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) continue;
+        $phone = Validate::normalizePhone((string) ($row['phone'] ?? $row['phone_number'] ?? $row['nomor'] ?? ''));
+        if ($phone !== null) {
+            $items[] = ['phone' => $phone, 'name' => trim((string) ($row['name'] ?? $row['nama'] ?? $row['display_name'] ?? ''))];
+        }
+    }
+    ApiResponse::ok(['recipients' => $items, 'count' => count($items), 'preview' => true]);
+});
+
+$R->post('/api/v1/blast/import-json/contacts', function (array $p): void {
+    blast_require_superadmin_api_token();
+    $body = Validate::body();
+    $errors = Validate::rejectUnknown($body, ['recipients', 'contacts']);
+    if ($errors) ApiResponse::validation(['fields' => $errors]);
+    $rows = $body['recipients'] ?? $body['contacts'] ?? null;
+    if (!is_array($rows) || $rows === [] || count($rows) > 5000) {
+        ApiResponse::validation(['fields' => ['recipients' => 'Kirim 1 sampai 5000 kontak dalam recipients/contacts.']]);
+    }
+    $items = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) continue;
+        $phone = Validate::normalizePhone((string) ($row['phone'] ?? $row['phone_number'] ?? $row['nomor'] ?? ''));
+        if ($phone !== null) {
+            $items[] = ['phone' => $phone, 'name' => trim((string) ($row['name'] ?? $row['nama'] ?? $row['display_name'] ?? ''))];
+        }
+    }
+    if ($items === []) {
+        ApiResponse::validation(['fields' => ['recipients' => 'Tidak ada nomor valid untuk diimpor.']]);
+    }
+    Repo::contacts()->saveFromBlast($items);
+    ApiResponse::ok(['imported' => count($items), 'contacts' => $items], null, 201);
+});
+
 // ---------------------------------------------------------------------------
 // GET /api/v1/blast/campaigns - Daftar kampanye blast
 // ---------------------------------------------------------------------------

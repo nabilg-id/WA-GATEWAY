@@ -445,6 +445,7 @@ Router.register('/blast', PageBlast);
       Router.register('/users', PageUsers);
       Router.register('/servers', PageServers);
       Router.register('/app-customizer', PageAppCustomizer);
+      Router.register('/api-docs', PageApiDocs);
 
       // Badge jumlah device + antrean di sidebar dimuat SEBELUM router diinisialisasi
       // agar WagwStore.devices terisi sebelum halaman render (terutama saat refresh di #/home)

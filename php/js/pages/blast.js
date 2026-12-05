@@ -433,7 +433,9 @@ PageBlast.openForm = function () {
       el('label', { text: 'Nomor WA Tujuan *' }),
       el('div', { class: 'chips', style: 'margin-bottom:10px' }, [
         modeBtn('manual', 'MANUAL'),
-        modeBtn('import', 'Import (csv/xlsx)'),
+        modeBtn('import', 'Import (csv/xlsx/json)'),
+        (window.App && window.App.user && window.App.user.role === 'superadmin')
+          ? modeBtn('api', 'By API (JSON)') : null,
         modeBtn('kontak', 'Kontak')
       ]),
       el('div', { id: 'blastTargetBox' })
@@ -538,7 +540,7 @@ function delayNum(id, label, def) {
 PageBlast.setMode = function (mode) {
   PageBlast.mode = mode;
   PageBlast.importRows = null;
-  ['manual', 'import', 'kontak'].forEach(function (m) {
+  ['manual', 'import', 'api', 'kontak'].forEach(function (m) {
     const b = $id('blastMode_' + m);
     if (b) b.className = 'btn btn-sm' + (m === mode ? ' btn-primary' : '');
   });
@@ -557,11 +559,23 @@ PageBlast.setMode = function (mode) {
 
   if (mode === 'import') {
     renderInto(box, el('div', {}, [
-      el('input', { type: 'file', id: 'blastFile', accept: '.xlsx,.csv,.tsv,.txt',
+      el('input', { type: 'file', id: 'blastFile', accept: '.xlsx,.csv,.tsv,.txt,.json',
         onchange: PageBlast.readFile }),
       el('div', { class: 'help', text: 'Baris pertama berisi judul kolom, minimal "nomor". '
         + 'Isi pesan diambil dari kolom PESAN di bawah.' }),
       el('div', { id: 'blastImportInfo', style: 'margin-top:8px' })
+    ]));
+    return;
+  }
+
+  if (mode === 'api') {
+    if (!(window.App && window.App.user && window.App.user.role === 'superadmin')) return;
+    renderInto(box, el('div', {}, [
+      el('textarea', { id: 'blastApiJson', style: 'min-height:120px',
+        placeholder: '{"recipients":[{"phone":"62812...","name":"Nama"}]}' }),
+      el('button', { class: 'btn btn-sm btn-primary', type: 'button',
+        onclick: PageBlast.loadApiJson }, 'Muat JSON'),
+      el('div', { class: 'help', text: 'Kirim JSON dari aplikasi lain ke endpoint API yang dikelola Superadmin.' })
     ]));
     return;
   }
@@ -827,6 +841,7 @@ PageBlast.readFile = function () {
   renderInto(info, loadingState('Membaca file...'));
   const reader = new FileReader();
   const isXlsx = /\.xlsx$/i.test(file.name);
+  const isJson = /\.json$/i.test(file.name);
 
   reader.onerror = function () { renderInto(info, errorState(new Error('File gagal dibaca.'))); };
   reader.onload = function () {
@@ -837,6 +852,17 @@ PageBlast.readFile = function () {
       delay_min_sec: 60,
       delay_max_sec: 60
     };
+    if (isJson) {
+      try {
+        const data = JSON.parse(String(reader.result));
+        PageBlast.importRows = normalizeApiRecipients(data);
+        renderInto(info, el('span', { class: 'badge badge-ok', text: fmtNum(PageBlast.importRows.length) + ' nomor terbaca' }));
+      } catch (err) {
+        PageBlast.importRows = null;
+        renderInto(info, errorState(err));
+      }
+      return;
+    }
     if (isXlsx) {
       body.file_base64 = String(reader.result).split(',')[1] || '';
     } else {
@@ -868,6 +894,24 @@ PageBlast.readFile = function () {
   };
 
   if (isXlsx) reader.readAsDataURL(file); else reader.readAsText(file);
+};
+
+function normalizeApiRecipients(data) {
+  const rows = Array.isArray(data) ? data : (data && (data.recipients || data.contacts));
+  if (!Array.isArray(rows)) throw new Error('JSON harus berupa array kontak atau memiliki recipients/contacts.');
+  if (rows.length > 5000) throw new Error('Maksimal 5.000 kontak per import JSON.');
+  return rows.map(function (r) {
+    return { phone: String((r && (r.phone || r.phone_number || r.nomor)) || '').trim(),
+      name: String((r && (r.name || r.nama || r.display_name)) || '').trim() };
+  }).filter(function (r) { return r.phone; });
+}
+
+PageBlast.loadApiJson = function () {
+  if (!(window.App && window.App.user && window.App.user.role === 'superadmin')) return;
+  try {
+    PageBlast.importRows = normalizeApiRecipients(JSON.parse(val('blastApiJson')));
+    Toast.ok(fmtNum(PageBlast.importRows.length) + ' nomor dimuat.');
+  } catch (err) { Toast.apiError(err); }
 };
 
 /* ------------------------------------------------------------ template -- */
@@ -1035,6 +1079,7 @@ function blastRecipients() {
     return parseRecipientLines(ta && ta.value);
   }
   if (PageBlast.mode === 'import') return PageBlast.importRows || [];
+  if (PageBlast.mode === 'api') return PageBlast.importRows || [];
   return Object.keys(PageBlast.picked).map(function (k) { return PageBlast.picked[k]; });
 }
 
