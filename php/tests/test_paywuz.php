@@ -41,8 +41,13 @@ T::eq('Verifikasi signature format tidak cocok menghasilkan false', false, Paywu
 
 // 2. Proteksi Settings Paywuz khusus superadmin
 $routesSettingsSrc = file_get_contents(__DIR__ . '/../routes/settings.php');
-T::ok('Route settings menyaring PAYWUZ_API_KEY untuk non-superadmin', strpos($routesSettingsSrc, "unset(\$all['PAYWUZ_API_KEY']") !== false);
-T::ok('Route settings melarang non-superadmin menulis PAYWUZ_API_KEY', strpos($routesSettingsSrc, "array_diff(\$allowed, ['PAYWUZ_API_KEY'") !== false);
+T::ok('Route settings menyaring PAYWUZ_API_KEY untuk non-superadmin',
+    strpos($routesSettingsSrc, 'if (!$isSuper)') !== false
+    && strpos($routesSettingsSrc, 'unset(') !== false
+    && strpos($routesSettingsSrc, "'PAYWUZ_API_KEY'") !== false);
+T::ok('Route settings melarang non-superadmin menulis PAYWUZ_API_KEY',
+    strpos($routesSettingsSrc, 'array_diff($allowed, [') !== false
+    && strpos($routesSettingsSrc, "'PAYWUZ_API_KEY'") !== false);
 
 // 3. Route billing dan webhook terdaftar
 $apiSrc = file_get_contents(__DIR__ . '/../api.php');

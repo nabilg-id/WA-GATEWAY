@@ -461,10 +461,10 @@ function deviceRow(d) {
       : el('span', { class: 'badge badge-muted', text: 'belum diisi' })),
     el('td', { 'data-label': 'Status' }, [
       statusBadge(d.status),
-      (d.status === 'connected' && (d.is_stale_connected || Number(d.connected_days || 0) >= 7))
+      (d.status === 'connected' && d.is_inactive_7d)
         ? el('div', {
             style: 'margin-top:3px;display:inline-block;padding:1px 7px;border-radius:6px;background:rgba(245,158,11,0.16);color:#b45309;font-size:11px;font-weight:700;',
-            text: '⚠ ' + (Number(d.connected_days || 0) > 0 ? Number(d.connected_days) + ' hari' : 'Aktif > 7 hari')
+            text: '⚠ Tidak mengirim 7 hari'
           })
         : null,
       el('div', { class: 'cell-sub',
@@ -514,6 +514,16 @@ function deviceRow(d) {
         deviceActionBtn('Edit', 'edit', d, openEditDevice, false, true),
         deviceActionBtn('Ubah ID', 'hash', d, changeDeviceId, false, true),
         deviceActionBtn('Restart', 'refresh', d, restartDevice, false, true),
+        (isSuper && d.status === 'connected' && d.is_inactive_7d && typeof PageHome !== 'undefined')
+          ? el('button', {
+              class: 'btn btn-sm btn-primary',
+              type: 'button',
+              title: 'Kirim pesan promo/peringatan ke pemilik device',
+              'data-action': 'device-send-promo',
+              'data-id': String(d.id),
+              onclick: function () { PageHome.openDevicePromoModal(d, 'inactive'); }
+            }, [icon('send', 13), 'Kirim Promo'])
+          : null,
         (isSuper && d.status === 'connected') ? deviceActionBtn('Disconnect', 'x', d, disconnectDevice, false, true) : null,
         deviceActionBtn('Hapus', 'trash', d, deleteDevice, false, true)
       ]))

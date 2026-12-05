@@ -818,7 +818,7 @@ PageHome.renderSuperadmin = function () {
         ]),
         shown.length ? el('div', { class: 'grid grid-3' }, shown.map(function (dv) {
           const isOnline = dv.status === 'connected';
-          const isStale = isOnline && (dv.is_stale_connected || Number(dv.connected_days || 0) >= 7);
+          const isStale = isOnline && !!dv.is_inactive_7d;
           const ownerTxt = dv.owner_username ? ('@' + dv.owner_username + (dv.owner_name ? ' (' + dv.owner_name + ')' : '')) : 'Tanpa pemilik';
           return el('div', {
             style: 'border:1px solid ' + (isOnline ? 'rgba(22,163,74,0.45)' : 'var(--border)') +
@@ -830,7 +830,7 @@ PageHome.renderSuperadmin = function () {
               el('div', { style: 'display:flex;align-items:center;gap:4px;flex-shrink:0;' }, [
                 isStale ? el('span', {
                   style: 'padding:1px 6px;border-radius:6px;background:rgba(245,158,11,0.16);color:#b45309;font-size:10px;font-weight:700;',
-                  text: '⚠ ' + (Number(dv.connected_days || 0) > 0 ? Number(dv.connected_days) + 'h' : '>7h')
+                  text: 'Tidak mengirim 7 hari'
                 }) : null,
                 statusBadge(dv.status || 'offline')
               ])
@@ -1700,13 +1700,20 @@ const PageSuperadmin = {
   }
 };
 
-PageHome.openDevicePromoModal = function (dv) {
+PageHome.openDevicePromoModal = function (dv, initialTemplate) {
   if (!dv || !dv.id) return;
   const tplSelect = el('select', { class: 'form-input', style: 'width:100%;margin-bottom:10px;' }, [
     el('option', { value: 'promo', text: 'Template: Promo Diskon Upgrade PRO' }),
-    el('option', { value: 'inactive', text: 'Template: Peringatan 7 Hari Tidak Aktif' }),
+    el('option', {
+      value: 'inactive',
+      disabled: !dv.is_inactive_7d,
+      text: dv.is_inactive_7d ? 'Template: Peringatan 7 Hari Tidak Aktif' : 'Peringatan 7 Hari (khusus device bertanda badge)'
+    }),
     el('option', { value: 'custom', text: 'Custom (Tulis Pesan Sendiri)' })
   ]);
+  if (initialTemplate && ['promo', 'inactive', 'custom'].includes(initialTemplate)) {
+    tplSelect.value = initialTemplate;
+  }
   const couponSelect = el('select', { class: 'form-input', style: 'width:100%;margin-bottom:10px;' }, [
     el('option', { value: '', text: '-- Tanpa Kode Kupon Paywuz --' })
   ]);
@@ -1716,16 +1723,14 @@ PageHome.openDevicePromoModal = function (dv) {
     style: 'width:100%;resize:vertical;margin-bottom:10px;',
     placeholder: 'Tulis pesan promo atau peringatan...'
   });
-  const discCheck = el('input', { type: 'checkbox', id: 'promoDisconnectCheck' });
-
   function applyTemplate() {
     const devName = dv.name || dv.device_code || ('#' + dv.id);
     const code = couponSelect.value;
-    const voucherLine = code ? ('\n\nGunakan kode voucher Paywuz: *' + code + '* saat checkout untuk mendapatkan potongan spesial!') : '';
+    const voucherLine = code ? ('\n\nGunakan kode promo *' + code + '* saat checkout WA-Blast untuk mendapatkan diskon!') : '';
     if (tplSelect.value === 'promo') {
       msgArea.value = 'Halo! Kami melihat perangkat WA-Blast Anda (*' + devName + '*) belum mengirim pesan dalam beberapa hari terakhir.\n\nYuk upgrade ke *Paket PRO* sekarang untuk kuota lebih besar dan fitur lengkap!' + voucherLine;
     } else if (tplSelect.value === 'inactive') {
-      msgArea.value = 'Halo! Perangkat WA-Blast Anda (*' + devName + '*) terdeteksi terhubung namun tidak ada aktivitas pengiriman selama 7 hari terakhir.\n\nUntuk menjaga stabilitas server, perangkat yang tidak aktif akan diputus sementara. Silakan aktifkan kembali atau upgrade ke *PRO*.' + voucherLine;
+      msgArea.value = 'Halo! Perangkat WA-Blast Anda (*' + devName + '*) tidak mengirim pesan keluar selama 7 hari terakhir.\n\nYuk gunakan kembali WA-Blast Anda. Jika memerlukan kuota lebih besar, Anda bisa upgrade ke *PRO*.' + voucherLine;
     }
   }
 
@@ -1739,7 +1744,7 @@ PageHome.openDevicePromoModal = function (dv) {
     try { list = typeof raw === 'string' ? JSON.parse(raw) : (Array.isArray(raw) ? raw : []); } catch (_) {}
     list.forEach(function (c) {
       if (!c || !c.code || c.active === false) return;
-      const disc = c.discount_percent ? (c.discount_percent + '%') : ('Rp ' + fmtNum(c.discount_amount || 0));
+      const disc = Number(c.percent || 0) + '%';
       couponSelect.appendChild(el('option', { value: String(c.code), text: String(c.code) + ' (Diskon ' + disc + ')' }));
     });
   }).catch(function () {});
@@ -1754,10 +1759,7 @@ PageHome.openDevicePromoModal = function (dv) {
       couponSelect,
       el('label', { class: 'form-label', text: 'Isi Pesan WhatsApp' }),
       msgArea,
-      el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;' }, [
-        discCheck,
-        el('span', { text: 'Sekaligus Disconnect device setelah pesan dikirim' })
-      ])
+      el('div', { class: 'cell-sub', text: 'Pesan akan masuk antrean. Status terkirim mengikuti konfirmasi gateway. Disconnect dilakukan terpisah setelah pengiriman terkonfirmasi.' })
     ]),
     okText: 'Kirim Sekarang'
   }).then(function (yes) {
@@ -1769,9 +1771,9 @@ PageHome.openDevicePromoModal = function (dv) {
     }
     Api.post('/devices/' + encodeURIComponent(dv.id) + '/send-promo', {
       message: text,
-      disconnect: !!discCheck.checked
+      template: tplSelect.value
     }).then(function (r) {
-      Toast.ok((r && r.message) || 'Pesan promo berhasil dikirim.');
+      Toast.ok((r && r.message) || 'Pesan promo masuk antrean.');
       PageHome.loadSuperadmin();
     }).catch(Toast.apiError);
   });

@@ -84,7 +84,7 @@ T::ok('daftar superadmin memuat semua device uji', count($lihatSup) === 4);
 // Setiap route satu device harus memanggil guard. Kalau ada yang hilang,
 // route itu membuka device milik orang lain tanpa ada yang tahu.
 $srcDevRoute = (string) file_get_contents($root . '/routes/devices.php');
-T::eq('9 route satu device memanggil guard (tulis devices_guard atau baca devices_guard_baca)', 9,
+T::eq('11 route satu device memanggil guard (tulis devices_guard atau baca devices_guard_baca)', 11,
     substr_count($srcDevRoute, 'devices_guard($device);') + substr_count($srcDevRoute, 'devices_guard_baca($device);'));
 T::ok('daftar device memakai viewer', strpos($srcDevRoute, 'Repo::devices()->list($q, $user)') !== false);
 

@@ -25,6 +25,17 @@ require $root . '/lib/apitoken.php';
 require $root . '/lib/router.php';
 require $root . '/lib/repository.php';
 
+T::group('Device inactivity badge: tujuh hari tanpa pesan keluar');
+$clock = strtotime('2026-12-05 12:00:00');
+T::eq('terakhir kirim lebih dari tujuh hari ditandai', true,
+    DeviceRepo::hasNoOutboundForDays('2026-11-28 11:59:59', '2026-11-01 00:00:00', 7, $clock));
+T::eq('pesan keluar kurang dari tujuh hari tidak ditandai', false,
+    DeviceRepo::hasNoOutboundForDays('2026-11-28 12:00:01', '2026-11-01 00:00:00', 7, $clock));
+T::eq('device belum pernah kirim memakai tanggal dibuat', true,
+    DeviceRepo::hasNoOutboundForDays(null, '2026-11-28 11:59:59', 7, $clock));
+T::eq('tanggal aktivitas tidak diketahui tidak ditandai', false,
+    DeviceRepo::hasNoOutboundForDays(null, null, 7, $clock));
+
 // ===========================================================================
 T::group('Validate::normalizePhone - normalisasi nomor Indonesia');
 

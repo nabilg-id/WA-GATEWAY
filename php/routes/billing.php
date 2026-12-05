@@ -165,25 +165,37 @@ $R->post('/api/v1/billing/create', function (array $p): void {
 
     // Validasi & terapkan kupon promo jika diisi (support multi-kupon + kuota)
     $couponInput = strtoupper(trim((string) ($body['coupon_code'] ?? $body['voucher'] ?? '')));
+    $couponLockHeld = false;
+    $matchedCouponIdx = null;
+    $coupons = [];
     if ($couponInput !== '') {
+        // Serialisasi reservasi kuota agar dua checkout bersamaan tidak
+        // menggunakan slot terakhir kupon yang sama.
+        $couponLockHeld = (int) Db::fetchValue(
+            'SELECT GET_LOCK(?, 5)',
+            ['wagw_promo_coupon_quota']
+        ) === 1;
+        if (!$couponLockHeld) {
+            ApiResponse::fail('Kuota promo sedang diproses. Coba lagi sebentar.', 503);
+        }
+
         $couponsRaw = (string) Settings::get('PROMO_COUPONS', '[]');
         $coupons = json_decode($couponsRaw, true);
         if (!is_array($coupons)) {
             $coupons = [];
         }
 
-        $matchedIdx = null;
         foreach ($coupons as $idx => $c) {
             if (!is_array($c)) continue;
             $cCode = strtoupper(trim((string) ($c['code'] ?? '')));
             if ($cCode !== '' && hash_equals($cCode, $couponInput)) {
-                $matchedIdx = $idx;
+                $matchedCouponIdx = $idx;
                 break;
             }
         }
 
-        if ($matchedIdx !== null) {
-            $c = $coupons[$matchedIdx];
+        if ($matchedCouponIdx !== null) {
+            $c = $coupons[$matchedCouponIdx];
             $pct = max(0, min(100, (int) ($c['percent'] ?? 0)));
             $maxUses = max(0, (int) ($c['max_uses'] ?? 0));
             $usedCount = max(0, (int) ($c['used_count'] ?? 0));
@@ -194,8 +206,6 @@ $R->post('/api/v1/billing/create', function (array $p): void {
                 ApiResponse::validation(['fields' => ['coupon_code' => 'Kuota kupon sudah habis / expired.']]);
             }
             $amount = max(1000, (int) round($amount * (100 - $pct) / 100));
-            $coupons[$matchedIdx]['used_count'] = $usedCount + 1;
-            Settings::set('PROMO_COUPONS', json_encode(array_values($coupons)));
         } else {
             // Fallback ke single-coupon lama jika ada
             $activeCoupon = strtoupper(trim((string) Settings::get('PROMO_COUPON_CODE', '')));
@@ -239,6 +249,9 @@ $R->post('/api/v1/billing/create', function (array $p): void {
     $pwRes = Paywuz::createTransaction($orderId, $amount, $method, 60, null, $customer);
 
     if (!$pwRes['ok']) {
+        if ($couponLockHeld) {
+            Db::fetchValue('SELECT RELEASE_LOCK(?)', ['wagw_promo_coupon_quota']);
+        }
         ApiResponse::fail('Gagal membuat transaksi Paywuz: ' . ($pwRes['error'] ?: 'Unknown error'), 502);
     }
 
@@ -265,6 +278,15 @@ $R->post('/api/v1/billing/create', function (array $p): void {
         'status'         => 'pending',
         'raw_response'   => json_encode($data),
     ]);
+
+    if ($matchedCouponIdx !== null) {
+        $usedCount = max(0, (int) ($coupons[$matchedCouponIdx]['used_count'] ?? 0));
+        $coupons[$matchedCouponIdx]['used_count'] = $usedCount + 1;
+        Settings::set('PROMO_COUPONS', json_encode(array_values($coupons)));
+    }
+    if ($couponLockHeld) {
+        Db::fetchValue('SELECT RELEASE_LOCK(?)', ['wagw_promo_coupon_quota']);
+    }
 
     // Ambil fee dan total pembayaran riil dari Paywuz v2
     $feeData = $data['fee'] ?? [];

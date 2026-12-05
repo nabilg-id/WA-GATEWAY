@@ -10,6 +10,16 @@ declare(strict_types=1);
 
 final class DeviceRepo
 {
+    public static function hasNoOutboundForDays(?string $lastOutboundAt, ?string $createdAt, int $days = 7, ?int $now = null): bool
+    {
+        $lastActivity = trim((string) ($lastOutboundAt ?: $createdAt));
+        $lastActivityTs = $lastActivity !== '' ? strtotime($lastActivity) : false;
+        if ($lastActivityTs === false) {
+            return false;
+        }
+        return $lastActivityTs <= ($now ?? time()) - (max(1, $days) * 86400);
+    }
+
     /**
      * Tandai device yang heartbeat-nya basi sebagai 'offline'.
      *
@@ -239,19 +249,22 @@ final class DeviceRepo
             $connectedDays = 0;
             $isStaleConnected = false;
             if (($r['status'] ?? '') === 'connected') {
+                // updated_at berubah saat heartbeat, jadi tidak bisa dipakai
+                // untuk mengukur lama device tidak mengirim pesan.
                 $refTime = !empty($r['connected_at'])
                     ? (string) $r['connected_at']
                     : (!empty($r['updated_at']) ? (string) $r['updated_at'] : (string) ($r['created_at'] ?? ''));
-                $ts = $refTime !== '' ? strtotime($refTime) : false;
-                if ($ts !== false) {
-                    $connectedDays = (int) floor(max(0, time() - $ts) / 86400);
-                    $lastOutTs = !empty($r['last_out_at']) ? strtotime((string) $r['last_out_at']) : false;
-                    $idleOutDays = $lastOutTs !== false ? (int) floor(max(0, time() - $lastOutTs) / 86400) : $connectedDays;
-                    $isStaleConnected = $connectedDays >= 7 && $idleOutDays >= 7;
-                }
+                $refTs = $refTime !== '' ? strtotime($refTime) : false;
+                $connectedDays = $refTs === false ? 0 : (int) floor(max(0, time() - $refTs) / 86400);
+                $isStaleConnected = self::hasNoOutboundForDays(
+                    !empty($r['last_out_at']) ? (string) $r['last_out_at'] : null,
+                    (string) ($r['created_at'] ?? ''),
+                    7
+                );
             }
             $rows[$i]['connected_days'] = $connectedDays;
             $rows[$i]['is_stale_connected'] = $isStaleConnected;
+            $rows[$i]['is_inactive_7d'] = $isStaleConnected;
             try {
                 $fb = (int) Db::fetchValue(
                     "SELECT COUNT(*) FROM messages WHERE device_id = ? AND direction = 'out' AND text LIKE '%FEEDBACK BROADCAST MASUK%'",

@@ -750,17 +750,38 @@ $R->post('/api/v1/devices/{id}/disconnect', function (array $p): void {
 
 $R->post('/api/v1/devices/{id}/send-promo', function (array $p): void {
     $actor = Auth::requireSuperAdmin();
+    Auth::requireCsrf();
     $device = Repo::devices()->findById((int) ($p['id'] ?? 0));
     if (!$device) {
         ApiResponse::notFound('Device tidak ditemukan.');
     }
 
     $b = Validate::jsonBody();
+    $template = trim((string) ($b['template'] ?? 'custom'));
+    if (!in_array($template, ['promo', 'inactive', 'custom'], true)) {
+        ApiResponse::validation(['fields' => ['template' => 'Template pesan tidak dikenal.']]);
+    }
     $message = trim((string) ($b['message'] ?? ''));
     if ($message === '' || mb_strlen($message) > 2000) {
         ApiResponse::validation(['fields' => ['message' => 'Pesan promo wajib diisi (maks 2000 karakter).']]);
     }
-    $shouldDisconnect = !empty($b['disconnect']);
+
+    if ($template === 'inactive') {
+        if (($device['status'] ?? '') !== 'connected') {
+            ApiResponse::fail('Template peringatan 7 hari hanya dapat dipakai untuk device yang sedang terhubung.', 422);
+        }
+        $lastOutAt = Db::fetchValue(
+            "SELECT MAX(created_at) FROM messages WHERE device_id = ? AND direction = 'out'",
+            [(int) $device['id']]
+        );
+        if (!DeviceRepo::hasNoOutboundForDays(
+            $lastOutAt !== null ? (string) $lastOutAt : null,
+            (string) ($device['created_at'] ?? ''),
+            7
+        )) {
+            ApiResponse::fail('Device ini belum memenuhi syarat: belum genap 7 hari tanpa pesan keluar.', 422);
+        }
+    }
 
     $targetPhone = Validate::normalizePhone((string) ($device['phone_number'] ?? ''));
     if (!$targetPhone && !empty($device['created_by'])) {
@@ -771,10 +792,13 @@ $R->post('/api/v1/devices/{id}/send-promo', function (array $p): void {
         ApiResponse::fail('Nomor WhatsApp tujuan tidak ditemukan pada device maupun pemiliknya.', 422);
     }
 
-    $senderCode = 'device_1785571975808';
+    $senderCode = trim((string) Settings::get('PROMO_SENDER_DEVICE_CODE', 'device_1785571975808'));
+    if ($senderCode === '') {
+        ApiResponse::fail('Device pengirim promo belum dikonfigurasi.', 503);
+    }
     $senderDev = Repo::devices()->findByCode($senderCode);
-    if (!$senderDev || ($senderDev['status'] ?? '') !== 'connected') {
-        $senderCode = (string) $device['device_code'];
+    if (!$senderDev || ($senderDev['status'] ?? '') !== 'connected' || (int) $senderDev['id'] === (int) $device['id']) {
+        ApiResponse::fail('Device pengirim promo tidak tersedia/terhubung atau sama dengan device tujuan.', 503);
     }
 
     $queueId = Repo::queue()->enqueue([
@@ -787,30 +811,20 @@ $R->post('/api/v1/devices/{id}/send-promo', function (array $p): void {
         'created_by'   => (int) $actor['id'],
     ]);
 
-    if ($shouldDisconnect) {
-        Repo::commands()->enqueue((string) $device['device_code'], 'delete_session', [
-            'requested_by' => 'superadmin',
-        ]);
-        Repo::devices()->update((int) $device['id'], [
-            'status'              => 'disconnected',
-            'gateway_status_note' => 'Dinonaktifkan oleh Superadmin',
-        ]);
-    }
-
-    Audit::log('device.promo_sent', 'devices', (string) $device['id'], [
+    Audit::log('device.promo_queued', 'devices', (string) $device['id'], [
         'device_code'  => $device['device_code'],
         'target_phone' => $targetPhone,
         'queue_id'     => $queueId,
-        'disconnected' => $shouldDisconnect,
+        'template'     => $template,
     ]);
 
     ApiResponse::ok([
-        'sent'         => true,
+        'sent'         => false,
+        'status'       => 'queued',
         'queue_id'     => $queueId,
         'target_phone' => $targetPhone,
-        'disconnected' => $shouldDisconnect,
-        'message'      => 'Pesan promo berhasil dikirim ke ' . $targetPhone . ($shouldDisconnect ? ' dan device diputuskan.' : '.'),
-    ]);
+        'message'      => 'Pesan promo masuk antrean untuk ' . $targetPhone . '. Status terkirim akan diperbarui setelah gateway memprosesnya.',
+    ], null, 202);
 });
 
 $R->get('/api/v1/devices/{id}/pairing-code', function (array $p): void {
